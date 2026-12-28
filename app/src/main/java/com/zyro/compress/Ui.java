@@ -72,8 +72,10 @@ public final class Ui {
     }
 
     public static GradientDrawable glass(Context c, Palette p, float radiusDp) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(p.card);
+        GradientDrawable d = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            p.dark ? new int[]{0x1CFFFFFF, 0x0DFFFFFF}
+                   : new int[]{0xD9FFFFFF, 0x99FFFFFF});
         d.setCornerRadius(dp(c, radiusDp));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         return d;
@@ -148,6 +150,7 @@ public final class Ui {
         int pad = dp(c, 16);
         l.setPadding(pad, pad, pad, pad);
         l.setLayoutParams(matchWrap());
+        l.setElevation(dp(c, 6));
         return l;
     }
 
@@ -184,11 +187,11 @@ public final class Ui {
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
         if (selected) {
-            b.setBackground(gradient(c, 999));
+            b.setBackground(gradient(c, 14));
         } else {
             GradientDrawable d = new GradientDrawable();
             d.setColor(p.chip);
-            d.setCornerRadius(dp(c, 999));
+            d.setCornerRadius(dp(c, 14));
             d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
             b.setBackground(d);
         }
@@ -205,8 +208,15 @@ public final class Ui {
     public static TextView passBadge(Context c, boolean pass) {
         TextView b = text(c, pass ? "PASS ✓" : "OVER LIMIT", 11, Color.WHITE, true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(pass ? gradient(c, 999)
-            : solid(c, 0xFF6B4FA1, 999));
+        GradientDrawable badge = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            pass ? new int[]{0x332F7BFF, 0x33E84FA3}
+                 : new int[]{0x336B4FA1, 0x336B4FA1});
+        badge.setCornerRadius(dp(c, 10));
+        badge.setStroke(Math.max(1, dp(c, 1)),
+            pass ? PINK : 0xFF6B4FA1);
+        b.setBackground(badge);
+        b.setTextColor(pass ? 0xFFF0A6CE : Color.WHITE);
         b.setPadding(dp(c, 11), dp(c, 5), dp(c, 11), dp(c, 5));
         b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -321,4 +331,344 @@ public final class Ui {
         v.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
         return v;
     }
+
+    /** Letterspaced small label, board style. */
+    public static TextView spacedLabel(Context c, String s, float sizeSp,
+                                       int color, float spacing) {
+        TextView t = text(c, s, sizeSp, color, true);
+        t.setLetterSpacing(spacing);
+        return t;
+    }
+
+    public static void ripple(View v, Palette p) {
+        android.graphics.drawable.RippleDrawable ripple =
+            new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(
+                    p.dark ? 0x33FFFFFF : 0x2214142E),
+                v.getBackground(), null);
+        v.setBackground(ripple);
+    }
+
+    /**
+     * One consistent gradient line-icon set drawn on canvas, replacing
+     * dated system glyphs. Names: compress, trim, convert, history,
+     * home, files, settings, bell, play, scan, batch, custom, resize,
+     * audio, gif, speed, compare, search, chevron, share, trash, check,
+     * plus, spark, clock, folder, sliders, star, info, x, arrow.
+     */
+    public static final class IconView extends View {
+        private final String name;
+        private final int color; // 0 = gradient
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        public IconView(Context c, String name, int color) {
+            super(c);
+            this.name = name;
+            this.color = color;
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float u = Math.min(w, h) / 24f;
+            canvas.translate((w - 24 * u) / 2f, (h - 24 * u) / 2f);
+            canvas.scale(u, u);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.9f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            if (color == 0) {
+                paint.setShader(new LinearGradient(0, 0, 24, 24,
+                    new int[]{BLUE, VIOLET, PINK}, null,
+                    Shader.TileMode.CLAMP));
+            } else {
+                paint.setShader(null);
+                paint.setColor(color);
+            }
+            Path p = new Path();
+            switch (name) {
+                case "compress":
+                    line(canvas, 5, 5, 19, 5); line(canvas, 5, 19, 19, 19);
+                    p.moveTo(10, 9); p.lineTo(16, 12); p.lineTo(10, 15);
+                    p.close(); fillPath(canvas, p); break;
+                case "trim":
+                    circle(canvas, 6, 7, 2.6f); circle(canvas, 6, 17, 2.6f);
+                    line(canvas, 8.2f, 8.6f, 20, 18);
+                    line(canvas, 8.2f, 15.4f, 20, 6); break;
+                case "convert":
+                    p.moveTo(4, 8); p.lineTo(16, 8);
+                    p.moveTo(13, 4.5f); p.lineTo(16.5f, 8); p.lineTo(13, 11.5f);
+                    p.moveTo(20, 16); p.lineTo(8, 16);
+                    p.moveTo(11, 12.5f); p.lineTo(7.5f, 16); p.lineTo(11, 19.5f);
+                    canvas.drawPath(p, paint); break;
+                case "history":
+                case "clock":
+                    circle(canvas, 12, 12, 8.5f);
+                    line(canvas, 12, 7.5f, 12, 12); line(canvas, 12, 12, 15.5f, 14);
+                    break;
+                case "home":
+                    p.moveTo(4, 11); p.lineTo(12, 4); p.lineTo(20, 11);
+                    p.moveTo(6.5f, 9.5f); p.lineTo(6.5f, 20); p.lineTo(17.5f, 20);
+                    p.lineTo(17.5f, 9.5f);
+                    canvas.drawPath(p, paint); break;
+                case "files":
+                case "folder":
+                    p.moveTo(3.5f, 7); p.lineTo(9, 7); p.lineTo(11, 9.5f);
+                    p.lineTo(20.5f, 9.5f); p.lineTo(20.5f, 18.5f);
+                    p.lineTo(3.5f, 18.5f); p.close();
+                    canvas.drawPath(p, paint); break;
+                case "settings":
+                case "sliders":
+                    line(canvas, 4, 7, 20, 7); line(canvas, 4, 12, 20, 12);
+                    line(canvas, 4, 17, 20, 17);
+                    circle(canvas, 9, 7, 2.2f); circle(canvas, 15, 12, 2.2f);
+                    circle(canvas, 8, 17, 2.2f); break;
+                case "bell":
+                    p.moveTo(6, 16); p.lineTo(6, 11);
+                    p.cubicTo(6, 7, 8.5f, 4.5f, 12, 4.5f);
+                    p.cubicTo(15.5f, 4.5f, 18, 7, 18, 11);
+                    p.lineTo(18, 16); p.lineTo(20, 18.5f); p.lineTo(4, 18.5f);
+                    p.close(); canvas.drawPath(p, paint);
+                    line(canvas, 10, 21, 14, 21); break;
+                case "play":
+                    p.moveTo(8, 5.5f); p.lineTo(19, 12); p.lineTo(8, 18.5f);
+                    p.close(); fillPath(canvas, p); break;
+                case "scan":
+                    circle(canvas, 11, 11, 6.5f);
+                    line(canvas, 16, 16, 20.5f, 20.5f); break;
+                case "batch":
+                    rect(canvas, 4, 8, 13, 20, 2.5f);
+                    p.moveTo(8, 8); p.lineTo(8, 5.5f);
+                    p.quadTo(8, 4, 9.5f, 4); p.lineTo(18.5f, 4);
+                    p.quadTo(20, 4, 20, 5.5f); p.lineTo(20, 15);
+                    canvas.drawPath(p, paint); break;
+                case "custom":
+                    line(canvas, 12, 4, 12, 20); line(canvas, 4, 12, 20, 12);
+                    circle(canvas, 12, 12, 8.5f); break;
+                case "resize":
+                    p.moveTo(9, 4); p.lineTo(4, 4); p.lineTo(4, 9);
+                    p.moveTo(15, 20); p.lineTo(20, 20); p.lineTo(20, 15);
+                    p.moveTo(4, 4); p.lineTo(10, 10);
+                    p.moveTo(20, 20); p.lineTo(14, 14);
+                    canvas.drawPath(p, paint); break;
+                case "audio":
+                    p.moveTo(4, 10); p.lineTo(8, 10); p.lineTo(14, 5);
+                    p.lineTo(14, 19); p.lineTo(8, 14); p.lineTo(4, 14);
+                    p.close(); canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(17, 9); p.quadTo(19.5f, 12, 17, 15);
+                    canvas.drawPath(p, paint); break;
+                case "gif":
+                    rect(canvas, 3.5f, 5, 20.5f, 19, 3);
+                    p.moveTo(10, 9.5f); p.lineTo(15.5f, 12); p.lineTo(10, 14.5f);
+                    p.close(); fillPath(canvas, p); break;
+                case "speed":
+                    p.moveTo(4, 18); p.arcTo(new RectF(4, 5, 20, 21), 180, 180);
+                    canvas.drawPath(p, paint);
+                    line(canvas, 12, 13, 16, 8.5f);
+                    circle(canvas, 12, 13, 1.4f); break;
+                case "compare":
+                    rect(canvas, 3.5f, 5, 11, 19, 2);
+                    rect(canvas, 13, 5, 20.5f, 19, 2); break;
+                case "search":
+                    circle(canvas, 11, 11, 6.5f);
+                    line(canvas, 16, 16, 20.5f, 20.5f); break;
+                case "chevron":
+                    p.moveTo(9, 5); p.lineTo(16, 12); p.lineTo(9, 19);
+                    canvas.drawPath(p, paint); break;
+                case "share":
+                    line(canvas, 12, 15, 12, 4);
+                    p.moveTo(7.5f, 8); p.lineTo(12, 3.5f); p.lineTo(16.5f, 8);
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(5, 13); p.lineTo(5, 19.5f); p.lineTo(19, 19.5f);
+                    p.lineTo(19, 13); canvas.drawPath(p, paint); break;
+                case "trash":
+                    line(canvas, 4, 7, 20, 7);
+                    p.moveTo(6, 7); p.lineTo(7, 20); p.lineTo(17, 20);
+                    p.lineTo(18, 7); canvas.drawPath(p, paint);
+                    line(canvas, 9.5f, 7, 9.5f, 4.5f);
+                    line(canvas, 14.5f, 7, 14.5f, 4.5f); break;
+                case "check":
+                    p.moveTo(4.5f, 12.5f); p.lineTo(9.5f, 17.5f);
+                    p.lineTo(19.5f, 6.5f); canvas.drawPath(p, paint); break;
+                case "plus":
+                    line(canvas, 12, 5, 12, 19); line(canvas, 5, 12, 19, 12);
+                    break;
+                case "spark":
+                    p.moveTo(12, 3.5f); p.lineTo(14, 10); p.lineTo(20.5f, 12);
+                    p.lineTo(14, 14); p.lineTo(12, 20.5f); p.lineTo(10, 14);
+                    p.lineTo(3.5f, 12); p.lineTo(10, 10); p.close();
+                    canvas.drawPath(p, paint); break;
+                case "star":
+                    p.moveTo(12, 4); p.lineTo(14.6f, 9.6f); p.lineTo(20.5f, 10.2f);
+                    p.lineTo(16, 14); p.lineTo(17.4f, 20); p.lineTo(12, 16.8f);
+                    p.lineTo(6.6f, 20); p.lineTo(8, 14); p.lineTo(3.5f, 10.2f);
+                    p.lineTo(9.4f, 9.6f); p.close();
+                    canvas.drawPath(p, paint); break;
+                case "info":
+                    circle(canvas, 12, 12, 8.5f);
+                    line(canvas, 12, 11, 12, 16.5f);
+                    circle(canvas, 12, 7.8f, 0.6f); break;
+                case "x":
+                    line(canvas, 6, 6, 18, 18); line(canvas, 18, 6, 6, 18);
+                    break;
+                case "arrow":
+                    line(canvas, 4, 12, 19, 12);
+                    p.moveTo(14, 6); p.lineTo(20, 12); p.lineTo(14, 18);
+                    canvas.drawPath(p, paint); break;
+                case "gauge":
+                    rect(canvas, 4, 6, 20, 18, 3);
+                    line(canvas, 4, 12, 20, 12); break;
+                default:
+                    circle(canvas, 12, 12, 7);
+            }
+        }
+        private void line(Canvas c, float x1, float y1, float x2, float y2) {
+            c.drawLine(x1, y1, x2, y2, paint);
+        }
+        private void circle(Canvas c, float x, float y, float r) {
+            c.drawCircle(x, y, r, paint);
+        }
+        private void rect(Canvas c, float l, float t, float r, float b,
+                          float rad) {
+            c.drawRoundRect(new RectF(l, t, r, b), rad, rad, paint);
+        }
+        private void fillPath(Canvas c, Path p) {
+            Paint.Style old = paint.getStyle();
+            paint.setStyle(Paint.Style.FILL);
+            c.drawPath(p, paint);
+            paint.setStyle(old);
+        }
+    }
+
+    public static IconView icon(Context c, String name, int sizeDp) {
+        IconView v = new IconView(c, name, 0);
+        v.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
+        return v;
+    }
+
+    public static IconView icon(Context c, String name, int sizeDp, int color) {
+        IconView v = new IconView(c, name, color);
+        v.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
+        return v;
+    }
+
+    /** Glass icon tile with a gradient line icon, board style. */
+    public static FrameLayout iconTile2(Context c, Palette p, String name,
+                                        int sizeDp) {
+        FrameLayout f = new FrameLayout(c);
+        GradientDrawable d = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            p.dark ? new int[]{0x2E2F7BFF, 0x2EE84FA3}
+                   : new int[]{0x1F2F7BFF, 0x1FE84FA3});
+        d.setCornerRadius(dp(c, sizeDp * 0.32f));
+        d.setStroke(Math.max(1, dp(c, 1)),
+            p.dark ? 0x33FFFFFF : 0x1F14142E);
+        f.setBackground(d);
+        f.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
+        IconView iv = icon(c, name, Math.round(sizeDp * 0.58f));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            dp(c, Math.round(sizeDp * 0.58f)),
+            dp(c, Math.round(sizeDp * 0.58f)));
+        lp.gravity = Gravity.CENTER;
+        f.addView(iv, lp);
+        return f;
+    }
+
+    /**
+     * Platform Pass hero background: rich gradient, big translucent
+     * play ribbon sweeping from the right, soft glow, hairline border.
+     */
+    public static final class HeroView extends FrameLayout {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        public HeroView(Context c) {
+            super(c);
+            setWillNotDraw(false);
+            setElevation(dp(c, 10));
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float r = dp(getContext(), 26);
+            RectF rect = new RectF(0, 0, w, h);
+            Path clip = new Path();
+            clip.addRoundRect(rect, r, r, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clip);
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{0xFF1D4ED8, BLUE, VIOLET, PINK},
+                new float[]{0f, 0.35f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(rect, paint);
+            // sweeping play ribbon
+            Path ribbon = new Path();
+            ribbon.moveTo(w * 0.58f, h * 1.05f);
+            ribbon.cubicTo(w * 0.72f, h * 0.55f, w * 0.80f, h * 0.42f,
+                w * 1.02f, h * 0.30f);
+            ribbon.lineTo(w * 1.02f, h * 0.72f);
+            ribbon.cubicTo(w * 0.86f, h * 0.82f, w * 0.76f, h * 0.95f,
+                w * 0.72f, h * 1.05f);
+            ribbon.close();
+            paint.setShader(new LinearGradient(w * 0.55f, h, w, 0,
+                new int[]{0x00FFFFFF, 0x59FFFFFF, 0x26FFFFFF}, null,
+                Shader.TileMode.CLAMP));
+            canvas.drawPath(ribbon, paint);
+            // big play triangle ghost
+            Path play = new Path();
+            play.moveTo(w * 0.70f, h * 0.16f);
+            play.lineTo(w * 0.94f, h * 0.50f);
+            play.lineTo(w * 0.70f, h * 0.84f);
+            play.close();
+            paint.setShader(null);
+            paint.setColor(0x2EFFFFFF);
+            canvas.drawPath(play, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, w * 0.004f));
+            paint.setColor(0x40FFFFFF);
+            canvas.drawPath(play, paint);
+            paint.setStyle(Paint.Style.FILL);
+            // top light
+            paint.setShader(new LinearGradient(0, 0, 0, h * 0.5f,
+                0x2EFFFFFF, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h * 0.5f, paint);
+            canvas.restore();
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, dp(getContext(), 1)));
+            paint.setColor(0x40FFFFFF);
+            canvas.drawRoundRect(rect, r, r, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    /** Bottom wave glow for splash, board style. */
+    public static final class WaveView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        public WaveView(Context c) { super(c); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            Path wave = new Path();
+            wave.moveTo(0, h);
+            wave.cubicTo(w * 0.25f, h * 0.25f, w * 0.45f, h * 0.9f,
+                w * 0.72f, h * 0.45f);
+            wave.cubicTo(w * 0.88f, h * 0.2f, w * 0.96f, h * 0.35f, w, h * 0.3f);
+            wave.lineTo(w, h);
+            wave.close();
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{0x332F7BFF, 0x337C5CFF, 0x33E84FA3}, null,
+                Shader.TileMode.CLAMP));
+            canvas.drawPath(wave, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, w * 0.004f));
+            paint.setShader(new LinearGradient(0, 0, w, 0,
+                new int[]{BLUE, VIOLET, PINK}, null, Shader.TileMode.CLAMP));
+            Path edge = new Path();
+            edge.moveTo(0, h);
+            edge.cubicTo(w * 0.25f, h * 0.25f, w * 0.45f, h * 0.9f,
+                w * 0.72f, h * 0.45f);
+            edge.cubicTo(w * 0.88f, h * 0.2f, w * 0.96f, h * 0.35f, w, h * 0.3f);
+            canvas.drawPath(edge, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+    }
+
 }

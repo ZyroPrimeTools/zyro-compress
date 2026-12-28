@@ -144,4 +144,255 @@ public final class Logic {
         if (chosen <= 0) return original;
         return Math.min(chosen, original);
     }
+
+    // -------------------------------------------------- presets (editable)
+
+    /** Editable quality preset, Compressor style. height 0 = original. */
+    public static final class QualityPreset {
+        public String name;
+        public int height;       // 0 original
+        public int fps;          // 0 original
+        public int sizePercent;  // of original size
+        public int audioKbps;
+        public QualityPreset(String name, int height, int fps,
+                             int sizePercent, int audioKbps) {
+            this.name = name; this.height = height; this.fps = fps;
+            this.sizePercent = sizePercent; this.audioKbps = audioKbps;
+        }
+        public String encode() {
+            return name + "|" + height + "|" + fps + "|" + sizePercent
+                + "|" + audioKbps;
+        }
+        public static QualityPreset decode(String raw) {
+            try {
+                String[] p = raw.split("\\|", -1);
+                return new QualityPreset(p[0], Integer.parseInt(p[1]),
+                    Integer.parseInt(p[2]), Integer.parseInt(p[3]),
+                    Integer.parseInt(p[4]));
+            } catch (Exception e) { return null; }
+        }
+        public String summary() {
+            return (height == 0 ? "Original" : height + "p") + " · "
+                + (fps == 0 ? "Original fps" : fps + "fps") + " · "
+                + sizePercent + "% size · " + audioKbps + "k audio";
+        }
+    }
+
+    public static QualityPreset[] defaultQualityPresets() {
+        return new QualityPreset[]{
+            new QualityPreset("High", 0, 0, 70, 320),
+            new QualityPreset("Medium", 1080, 30, 40, 192),
+            new QualityPreset("Low", 720, 30, 20, 128),
+        };
+    }
+
+    /** Editable target-size preset, Compressor style. */
+    public static final class TargetPreset {
+        public String name;
+        public double sizeMb;
+        public TargetPreset(String name, double sizeMb) {
+            this.name = name; this.sizeMb = sizeMb;
+        }
+        public long bytes() { return Math.round(sizeMb * 1024 * 1024); }
+        public String encode() { return name + "|" + sizeMb; }
+        public static TargetPreset decode(String raw) {
+            try {
+                int i = raw.lastIndexOf('|');
+                return new TargetPreset(raw.substring(0, i),
+                    Double.parseDouble(raw.substring(i + 1)));
+            } catch (Exception e) { return null; }
+        }
+        public String sizeLabel() {
+            if (sizeMb >= 1024) return trimNum(sizeMb / 1024) + " GB";
+            return trimNum(sizeMb) + " MB";
+        }
+    }
+
+    public static TargetPreset[] defaultTargetPresets() {
+        return new TargetPreset[]{
+            new TargetPreset("GitHub", 10),
+            new TargetPreset("Discord", 20),
+            new TargetPreset("Email", 25),
+            new TargetPreset("Stories / Nitro Basic", 50),
+            new TargetPreset("Messenger / BlueSky", 100),
+            new TargetPreset("Nitro / Reels", 500),
+            new TargetPreset("Twitter / X", 512),
+            new TargetPreset("WhatsApp / Telegram", 2048),
+            new TargetPreset("TG Premium / Feed", 4096),
+            new TargetPreset("X Premium", 8192),
+        };
+    }
+
+    // -------------------------------------------------- filename builder
+
+    /** Tokens the filename builder can arrange, Compressor style. */
+    public static final String[] NAME_TOKENS = {
+        "prefix", "name", "compressed", "suffix", "date", "time",
+        "random", "resolution", "framerate", "vbitrate", "abitrate",
+        "encoding", "audiostatus", "preset",
+    };
+
+    public static String tokenLabel(String token) {
+        switch (token) {
+            case "prefix": return "Prefix";
+            case "name": return "Original Name";
+            case "compressed": return "Compressed";
+            case "suffix": return "Suffix";
+            case "date": return "Date";
+            case "time": return "Time";
+            case "random": return "Random #";
+            case "resolution": return "Resolution";
+            case "framerate": return "Framerate";
+            case "vbitrate": return "Video Bitrate";
+            case "abitrate": return "Audio Bitrate";
+            case "encoding": return "Encoding";
+            case "audiostatus": return "Audio Status";
+            case "preset": return "Preset";
+            default: return token;
+        }
+    }
+
+    public static final class NameContext {
+        public String originalName = "video.mp4";
+        public String prefix = "";
+        public String suffix = "";
+        public String date = "20261229";
+        public String time = "0315";
+        public int random = 42;
+        public int height = 1080;
+        public int fps = 30;
+        public int videoKbps = 2500;
+        public int audioKbps = 128;
+        public String encoding = "H265";
+        public boolean muted = false;
+        public String preset = "WhatsApp";
+    }
+
+    static String cleanPart(String s) {
+        if (s == null) return "";
+        return s.replaceAll("[^A-Za-z0-9_-]", "").trim();
+    }
+
+    /**
+     * Build a file name from ordered tokens joined with underscores.
+     * Empty parts are skipped so no double underscores appear.
+     */
+    public static String buildFileName(String[] tokens, NameContext ctx,
+                                       String extension) {
+        String base = ctx.originalName == null ? "video" : ctx.originalName;
+        int dot = base.lastIndexOf('.');
+        if (dot > 0) base = base.substring(0, dot);
+        base = cleanPart(base.replace(' ', '_'));
+        if (base.isEmpty()) base = "video";
+        StringBuilder sb = new StringBuilder();
+        if (tokens != null) {
+            for (String token : tokens) {
+                String part;
+                switch (token == null ? "" : token) {
+                    case "prefix": part = cleanPart(ctx.prefix); break;
+                    case "name": part = base; break;
+                    case "compressed": part = "compressed"; break;
+                    case "suffix": part = cleanPart(ctx.suffix); break;
+                    case "date": part = cleanPart(ctx.date); break;
+                    case "time": part = cleanPart(ctx.time); break;
+                    case "random": part = String.valueOf(ctx.random); break;
+                    case "resolution":
+                        part = ctx.height > 0 ? ctx.height + "p" : ""; break;
+                    case "framerate":
+                        part = ctx.fps > 0 ? ctx.fps + "fps" : ""; break;
+                    case "vbitrate":
+                        part = ctx.videoKbps > 0 ? ctx.videoKbps + "kbps" : "";
+                        break;
+                    case "abitrate":
+                        part = ctx.muted ? "" : ctx.audioKbps + "kbps"; break;
+                    case "encoding": part = cleanPart(ctx.encoding); break;
+                    case "audiostatus": part = ctx.muted ? "muted" : "audio";
+                        break;
+                    case "preset": part = cleanPart(
+                        ctx.preset == null ? "" : ctx.preset.replace(' ', '_'));
+                        break;
+                    default: part = "";
+                }
+                if (!part.isEmpty()) {
+                    if (sb.length() > 0) sb.append('_');
+                    sb.append(part);
+                }
+            }
+        }
+        if (sb.length() == 0) sb.append(base).append("_compressed");
+        return sb + "." + extension;
+    }
+
+    public static String[] parseTokens(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return new String[]{"name", "compressed"};
+        }
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String t : raw.split(",")) {
+            t = t.trim();
+            for (String known : NAME_TOKENS) {
+                if (known.equals(t)) { out.add(t); break; }
+            }
+        }
+        if (out.isEmpty()) return new String[]{"name", "compressed"};
+        return out.toArray(new String[0]);
+    }
+
+    public static String joinTokens(String[] tokens) {
+        StringBuilder sb = new StringBuilder();
+        for (String t : tokens) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(t);
+        }
+        return sb.toString();
+    }
+
+    // -------------------------------------------------- GIF planning
+
+    /** Frame timestamps (ms) for a GIF clip, evenly spaced. */
+    public static long[] gifFrameTimes(long startMs, int durationSec,
+                                       int fps) {
+        int frames = Math.max(2, durationSec * fps);
+        long[] times = new long[frames];
+        for (int i = 0; i < frames; i++) {
+            times[i] = startMs + Math.round(i * 1000.0 / fps);
+        }
+        return times;
+    }
+
+    public static int gifDelayCs(int fps) {
+        return Math.max(2, Math.round(100f / Math.max(1, fps)));
+    }
+
+    /** GIF output height keeping aspect, width capped, even numbers. */
+    public static int[] gifSize(int srcW, int srcH, int maxWidth) {
+        if (srcW <= 0 || srcH <= 0) return new int[]{maxWidth, maxWidth * 9 / 16};
+        int w = Math.min(srcW, maxWidth);
+        int h = Math.max(2, Math.round(w * (float) srcH / srcW));
+        return new int[]{w, h};
+    }
+
+    // -------------------------------------------------- settings search
+
+    /** True when every word of the query appears in the haystack. */
+    public static boolean matchesSearch(String query, String haystack) {
+        if (query == null || query.trim().isEmpty()) return true;
+        String hay = haystack == null ? "" : haystack.toLowerCase(Locale.US);
+        for (String word : query.toLowerCase(Locale.US).trim().split("\\s+")) {
+            if (!word.isEmpty() && !hay.contains(word)) return false;
+        }
+        return true;
+    }
+
+    /** Size in the user's chosen unit style for display options. */
+    public static String formatBytesUnit(long bytes, String unit) {
+        if ("MB".equals(unit)) {
+            return String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
+        }
+        if ("MiB".equals(unit)) {
+            return String.format(Locale.US, "%.1f MiB", bytes / 1048576.0);
+        }
+        return formatBytes(bytes);
+    }
+
 }

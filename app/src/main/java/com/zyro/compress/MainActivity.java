@@ -83,6 +83,10 @@ public class MainActivity extends Activity {
         Uri outputUri, inputUri;
         Boolean pass;
         boolean audio;
+        boolean gif;
+        boolean saved = true;
+        java.io.File tempFile;
+        String outputName;
     }
 
     interface JobCallback {
@@ -285,10 +289,28 @@ public class MainActivity extends Activity {
                     retried = true;
                 }
                 if (actual <= 0) throw new Exception("Output file was empty.");
-                Uri savedUri = Store.saveToGallery(
-                    this, tmp, outputName, prefs.saveFolder(), audio);
-                if (savedUri == null) {
-                    throw new Exception("Could not save to gallery.");
+                boolean autoSave = prefs.autoSave();
+                Uri savedUri = null;
+                File keptTemp = null;
+                if (autoSave) {
+                    savedUri = Store.saveToGallery(
+                        this, tmp, outputName, prefs.saveFolder(), audio);
+                    if (savedUri == null) {
+                        throw new Exception("Could not save to gallery.");
+                    }
+                } else {
+                    // Keep the finished file until the user taps Save on
+                    // the result screen. Nothing enters the gallery yet.
+                    keptTemp = new File(getCacheDir(),
+                        "result_" + System.currentTimeMillis() + "." + ext);
+                    try (java.io.InputStream in =
+                             new java.io.FileInputStream(tmp);
+                         java.io.OutputStream out =
+                             new java.io.FileOutputStream(keptTemp)) {
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
                 }
                 Boolean pass = limitBytes == null ? null
                     : Logic.isPass(actual, limitBytes);
@@ -313,12 +335,14 @@ public class MainActivity extends Activity {
                 entry.tool = toolLabel;
                 entry.inputBytes = info.sizeBytes;
                 entry.outputBytes = actual;
-                entry.outputUri = savedUri.toString();
+                entry.outputUri = savedUri == null ? "" : savedUri.toString();
                 entry.pass = pass;
                 entry.note = note.toString().trim();
-                List<Store.HistoryEntry> history = Store.loadHistory(this);
-                history.add(0, entry);
-                Store.saveHistory(this, history);
+                if (savedUri != null) {
+                    List<Store.HistoryEntry> history = Store.loadHistory(this);
+                    history.add(0, entry);
+                    Store.saveHistory(this, history);
+                }
 
                 ResultData data = new ResultData();
                 data.title = outputName;
@@ -330,6 +354,144 @@ public class MainActivity extends Activity {
                 data.note = note.toString().trim();
                 data.inputUri = info.uri;
                 data.audio = audio;
+                data.saved = savedUri != null;
+                data.tempFile = keptTemp;
+                data.outputName = outputName;
+                jobRunning = false;
+                notifyJobUi();
+                main.post(() -> callback.onDone(data));
+            } catch (Exception e) {
+                jobRunning = false;
+                String msg = cancelRequested
+                    ? "Cancelled. Nothing was saved."
+                    : (e.getMessage() == null ? "Something went wrong."
+                                              : e.getMessage());
+                jobError = msg;
+                notifyJobUi();
+                main.post(() -> callback.onError(msg));
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+        });
+    }
+
+
+    /** Output name from the filename builder settings. */
+    String buildOutputName(Store.VideoInfo info, String preset,
+                           String extension, int videoKbps, int audioKbps,
+                           boolean muted, boolean h265, int height, int fps) {
+        Logic.NameContext ctx = new Logic.NameContext();
+        ctx.originalName = info.name;
+        ctx.prefix = prefs.namePrefix();
+        ctx.suffix = prefs.nameSuffix();
+        ctx.date = dateStamp();
+        ctx.time = new SimpleDateFormat("HHmm", Locale.US).format(new Date());
+        ctx.random = (int) (System.currentTimeMillis() % 10000);
+        ctx.height = height > 0 ? height : info.height;
+        ctx.fps = fps;
+        ctx.videoKbps = videoKbps;
+        ctx.audioKbps = audioKbps;
+        ctx.encoding = h265 ? "H265" : "H264";
+        ctx.muted = muted;
+        ctx.preset = preset;
+        return Logic.buildFileName(
+            Logic.parseTokens(prefs.nameTokens()), ctx, extension);
+    }
+
+    /** Manual save for auto-save off results. Returns saved Uri or null. */
+    Uri saveResultNow(ResultData data) {
+        if (data.tempFile == null || !data.tempFile.exists()) return null;
+        Uri uri = data.gif
+            ? Store.saveGifToGallery(this, data.tempFile, data.outputName)
+            : Store.saveToGallery(this, data.tempFile, data.outputName,
+                prefs.saveFolder(), data.audio);
+        if (uri != null) {
+            data.outputUri = uri;
+            data.saved = true;
+            Store.HistoryEntry entry = new Store.HistoryEntry();
+            entry.id = System.currentTimeMillis();
+            entry.timeMs = System.currentTimeMillis();
+            entry.title = data.outputName;
+            entry.tool = data.tool;
+            entry.inputBytes = data.inputBytes;
+            entry.outputBytes = data.outputBytes;
+            entry.outputUri = uri.toString();
+            entry.pass = data.pass;
+            entry.note = data.note;
+            List<Store.HistoryEntry> history = Store.loadHistory(this);
+            history.add(0, entry);
+            Store.saveHistory(this, history);
+        }
+        return uri;
+    }
+
+    /** GIF job: real frames, real encoder, same result flow. */
+    void executeGifJob(Store.VideoInfo info, long startMs, int durationSec,
+                       int fps, int maxWidth, JobCallback callback) {
+        jobRunning = true;
+        cancelRequested = false;
+        jobError = null;
+        jobTitle = info.name;
+        jobStatus = "Creating GIF";
+        jobProgress = 0;
+        notifyJobUi();
+        executor.execute(() -> {
+            File tmp = new File(getCacheDir(),
+                "gif_" + System.currentTimeMillis() + ".gif");
+            try {
+                engine.runGif(info.uri, startMs, durationSec, fps, maxWidth,
+                    info.width, info.height, tmp, pct -> {
+                        jobProgress = pct;
+                        notifyJobUi();
+                    });
+                long actual = tmp.length();
+                String outputName = buildOutputName(info, "GIF", "gif",
+                    0, 0, true, true, 0, fps);
+                ResultData data = new ResultData();
+                data.title = outputName;
+                data.outputName = outputName;
+                data.tool = "To GIF";
+                data.inputBytes = info.sizeBytes;
+                data.outputBytes = actual;
+                data.inputUri = info.uri;
+                data.gif = true;
+                data.note = durationSec + "s · " + fps + "fps · "
+                    + maxWidth + "px wide";
+                if (prefs.autoSave()) {
+                    Uri savedUri = Store.saveGifToGallery(
+                        this, tmp, outputName);
+                    if (savedUri == null) {
+                        throw new Exception("Could not save GIF to gallery.");
+                    }
+                    data.outputUri = savedUri;
+                    data.saved = true;
+                    Store.HistoryEntry entry = new Store.HistoryEntry();
+                    entry.id = System.currentTimeMillis();
+                    entry.timeMs = System.currentTimeMillis();
+                    entry.title = outputName;
+                    entry.tool = "To GIF";
+                    entry.inputBytes = info.sizeBytes;
+                    entry.outputBytes = actual;
+                    entry.outputUri = savedUri.toString();
+                    entry.note = data.note;
+                    List<Store.HistoryEntry> history = Store.loadHistory(this);
+                    history.add(0, entry);
+                    Store.saveHistory(this, history);
+                } else {
+                    File kept = new File(getCacheDir(),
+                        "result_" + System.currentTimeMillis() + ".gif");
+                    try (java.io.InputStream in =
+                             new java.io.FileInputStream(tmp);
+                         java.io.OutputStream out =
+                             new java.io.FileOutputStream(kept)) {
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    data.saved = false;
+                    data.tempFile = kept;
+                }
                 jobRunning = false;
                 notifyJobUi();
                 main.post(() -> callback.onDone(data));
@@ -359,21 +521,21 @@ public class MainActivity extends Activity {
         LinearLayout col = Ui.column(this);
         col.setGravity(Gravity.CENTER);
         col.setPadding(Ui.dp(this, 32), 0, Ui.dp(this, 32), 0);
-        Ui.LogoView logo = Ui.logo(this, 128);
+        Ui.LogoView logo = Ui.logo(this, 152);
         LinearLayout logoRow = Ui.row(this);
         logoRow.setGravity(Gravity.CENTER);
         logoRow.addView(logo);
         col.addView(logoRow);
-        col.addView(Ui.spacer(this, 30));
+        logo.setElevation(Ui.dp(this, 24));
+        col.addView(Ui.spacer(this, 34));
 
         LinearLayout nameRow = Ui.row(this);
         nameRow.setGravity(Gravity.CENTER);
-        nameRow.addView(Ui.text(this, "ZYRO ", 31, palette.text, true));
-        nameRow.addView(Ui.gradientText(this, "Compress", 31));
+        nameRow.addView(Ui.text(this, "ZYRO Compress", 33, palette.text, true));
         nameRow.setAlpha(0f);
         col.addView(nameRow);
         col.addView(Ui.spacer(this, 7));
-        TextView sub = Ui.text(this, "VIDEO COMPRESSOR", 11, palette.muted, true);
+        TextView sub = Ui.text(this, "VIDEO COMPRESSOR", 11.5f, Ui.VIOLET, true);
         sub.setLetterSpacing(0.32f);
         sub.setGravity(Gravity.CENTER);
         sub.setAlpha(0f);
@@ -392,13 +554,22 @@ public class MainActivity extends Activity {
         track.addView(fill);
         col.addView(track);
         col.addView(Ui.spacer(this, 20));
-        TextView tag = Ui.text(this, "Bhejne ke qabil. Check karke.", 13,
+        TextView tag = Ui.text(this, "Compress. Share. Anywhere.", 13,
             palette.muted, false);
         tag.setGravity(Gravity.CENTER);
         tag.setAlpha(0f);
         col.addView(tag);
 
-        setScreen(col);
+        FrameLayout splashRoot = new FrameLayout(this);
+        splashRoot.addView(col, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        Ui.WaveView wave = new Ui.WaveView(this);
+        FrameLayout.LayoutParams waveLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 130));
+        waveLp.gravity = Gravity.BOTTOM;
+        splashRoot.addView(wave, waveLp);
+        setScreen(splashRoot);
 
         // Squeeze animation: bars press in, name reveals, line fills.
         final long start = System.currentTimeMillis() + 120;
@@ -443,6 +614,8 @@ public class MainActivity extends Activity {
         View screen;
         switch (tab) {
             case "Activity": screen = Screens.activity(this); break;
+            case "Compress": screen = Screens.compressHub(this); break;
+            case "Files":
             case "History": screen = Screens.history(this); break;
             case "Settings": screen = Screens.settings(this); break;
             default: screen = Screens.home(this); break;
@@ -479,30 +652,32 @@ public class MainActivity extends Activity {
         lp.setMargins(Ui.dp(this, 18), Ui.dp(this, 8),
             Ui.dp(this, 18), Ui.dp(this, 14));
         bar.setLayoutParams(lp);
-        String[] tabs = {"Home", "Activity", "History", "Settings"};
-        int[] icons = {
-            android.R.drawable.ic_menu_myplaces,
-            android.R.drawable.ic_media_play,
-            android.R.drawable.ic_menu_recent_history,
-            android.R.drawable.ic_menu_preferences,
-        };
+        String[] tabs = {"Home", "Compress", "Files", "Settings"};
+        String[] icons = {"home", "compress", "files", "settings"};
         for (int i = 0; i < tabs.length; i++) {
             final String tab = tabs[i];
-            boolean sel = tab.equals(selected);
+            boolean sel = tab.equals(selected)
+                || ("Files".equals(tab) && "History".equals(selected));
             LinearLayout item = Ui.column(this);
             item.setGravity(Gravity.CENTER);
-            if (sel) item.setBackground(Ui.gradient(this, 18));
+            if (sel) {
+                android.graphics.drawable.GradientDrawable selBg =
+                    new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable
+                            .Orientation.TL_BR,
+                        new int[]{0x592F7BFF, 0x597C5CFF, 0x59E84FA3});
+                selBg.setCornerRadius(Ui.dp(this, 18));
+                selBg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x40FFFFFF);
+                item.setBackground(selBg);
+            }
             item.setPadding(Ui.dp(this, 18), Ui.dp(this, 8),
                 Ui.dp(this, 18), Ui.dp(this, 8));
             item.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            ImageView iv = new ImageView(this);
-            iv.setImageResource(icons[i]);
-            iv.setColorFilter(sel ? Color.WHITE : palette.muted);
-            iv.setLayoutParams(Ui.lp(Ui.dp(this, 22), Ui.dp(this, 22)));
-            item.addView(iv);
+            item.addView(sel ? Ui.icon(this, icons[i], 23)
+                : Ui.icon(this, icons[i], 23, palette.muted));
             TextView label = Ui.text(this, tab, 10.5f,
-                sel ? Color.WHITE : palette.muted, true);
+                sel ? palette.text : palette.muted, true);
             label.setGravity(Gravity.CENTER);
             item.addView(label);
             item.setOnClickListener(v -> showMain(tab));
@@ -514,36 +689,66 @@ public class MainActivity extends Activity {
     View header(String subtitle) {
         LinearLayout row = Ui.row(this);
         row.setPadding(Ui.dp(this, 20), Ui.dp(this, 18),
-            Ui.dp(this, 20), Ui.dp(this, 8));
-        row.addView(Ui.logo(this, 42));
-        row.addView(Ui.hSpacer(this, 12));
+            Ui.dp(this, 20), Ui.dp(this, 10));
+        row.addView(Ui.logo(this, 38));
+        row.addView(Ui.hSpacer(this, 11));
         LinearLayout col = Ui.column(this);
-        LinearLayout nameRow = Ui.row(this);
-        nameRow.addView(Ui.text(this, "ZYRO ", 19, palette.text, true));
-        nameRow.addView(Ui.gradientText(this, "Compress", 19));
-        col.addView(nameRow);
-        col.addView(Ui.text(this, subtitle, 11.5f, palette.muted, false));
+        col.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        col.addView(Ui.text(this, "ZYRO Compress", 17.5f, palette.text, true));
+        if (subtitle != null && !subtitle.isEmpty()) {
+            col.addView(Ui.text(this, subtitle, 11.5f, palette.muted, false));
+        }
         row.addView(col);
+        FrameLayout bell = new FrameLayout(this);
+        bell.setBackground(Ui.glass(this, palette, 999));
+        bell.setLayoutParams(Ui.lp(Ui.dp(this, 42), Ui.dp(this, 42)));
+        Ui.IconView bellIcon = Ui.icon(this, "bell", 21, palette.text);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+            Ui.dp(this, 21), Ui.dp(this, 21));
+        blp.gravity = Gravity.CENTER;
+        bell.addView(bellIcon, blp);
+        if (jobRunning) {
+            View dot = new View(this);
+            dot.setBackground(Ui.gradient(this, 999));
+            FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 9), Ui.dp(this, 9));
+            dlp.gravity = Gravity.TOP | Gravity.END;
+            dlp.setMargins(0, Ui.dp(this, 8), Ui.dp(this, 9), 0);
+            bell.addView(dot, dlp);
+        }
+        bell.setOnClickListener(v -> showMain("Activity"));
+        row.addView(bell);
         return row;
     }
 
     View backHeader(String title, Runnable onBack) {
-        LinearLayout row = Ui.row(this);
-        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 16),
+        FrameLayout bar = new FrameLayout(this);
+        bar.setPadding(Ui.dp(this, 16), Ui.dp(this, 16),
             Ui.dp(this, 16), Ui.dp(this, 10));
         FrameLayout back = new FrameLayout(this);
-        back.setBackground(Ui.glass(this, palette, 13));
+        back.setBackground(Ui.glass(this, palette, 999));
         back.setLayoutParams(Ui.lp(Ui.dp(this, 40), Ui.dp(this, 40)));
-        TextView arrow = Ui.text(this, "←", 19, palette.text, true);
+        TextView arrow = Ui.text(this, "\u2190", 19, palette.text, true);
         arrow.setGravity(Gravity.CENTER);
         back.addView(arrow, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT));
         back.setOnClickListener(v -> onBack.run());
-        row.addView(back);
-        row.addView(Ui.hSpacer(this, 14));
-        row.addView(Ui.text(this, title, 20, palette.text, true));
-        return row;
+        FrameLayout.LayoutParams backLp = new FrameLayout.LayoutParams(
+            Ui.dp(this, 40), Ui.dp(this, 40));
+        backLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
+        bar.addView(back, backLp);
+        TextView titleView = Ui.text(this, title, 17.5f, palette.text, true);
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setSingleLine(true);
+        FrameLayout.LayoutParams titleLp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleLp.gravity = Gravity.CENTER;
+        titleLp.setMargins(Ui.dp(this, 52), 0, Ui.dp(this, 52), 0);
+        bar.addView(titleView, titleLp);
+        return bar;
     }
 
     ScrollView scroll(LinearLayout col) {

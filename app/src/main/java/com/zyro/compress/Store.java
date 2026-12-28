@@ -84,6 +84,98 @@ public final class Store {
         public void mute(boolean v) { sp.edit().putBoolean("mute", v).apply(); }
         public boolean haptics() { return sp.getBoolean("haptics", true); }
         public void haptics(boolean v) { sp.edit().putBoolean("haptics", v).apply(); }
+        // General (Compressor level)
+        public boolean autoSave() { return sp.getBoolean("autoSave", true); }
+        public void autoSave(boolean v) { sp.edit().putBoolean("autoSave", v).apply(); }
+        public String units() { return sp.getString("units", "Auto"); }
+        public void units(String v) { sp.edit().putString("units", v).apply(); }
+        public boolean showBitrate() { return sp.getBoolean("showBitrate", false); }
+        public void showBitrate(boolean v) { sp.edit().putBoolean("showBitrate", v).apply(); }
+        public boolean showSavedHome() { return sp.getBoolean("showSavedHome", true); }
+        public void showSavedHome(boolean v) { sp.edit().putBoolean("showSavedHome", v).apply(); }
+        public boolean showPresetTabs() { return sp.getBoolean("showPresetTabs", true); }
+        public void showPresetTabs(boolean v) { sp.edit().putBoolean("showPresetTabs", v).apply(); }
+        public String nameTokens() { return sp.getString("nameTokens", "name,compressed"); }
+        public void nameTokens(String v) { sp.edit().putString("nameTokens", v).apply(); }
+        public String namePrefix() { return sp.getString("namePrefix", ""); }
+        public void namePrefix(String v) { sp.edit().putString("namePrefix", v).apply(); }
+        public String nameSuffix() { return sp.getString("nameSuffix", ""); }
+        public void nameSuffix(String v) { sp.edit().putString("nameSuffix", v).apply(); }
+        // Video / audio defaults
+        public int targetRatio() { return sp.getInt("targetRatio", 70); }
+        public void targetRatio(int v) { sp.edit().putInt("targetRatio", v).apply(); }
+        public int volumePercent() { return sp.getInt("volumePercent", 100); }
+        public void volumePercent(int v) { sp.edit().putInt("volumePercent", v).apply(); }
+        // Editable presets, stored encoded, newline separated
+        public java.util.List<Logic.QualityPreset> qualityPresets() {
+            String raw = sp.getString("qualityPresets", "");
+            java.util.List<Logic.QualityPreset> out = new java.util.ArrayList<>();
+            if (raw != null && !raw.isEmpty()) {
+                for (String line : raw.split("\n")) {
+                    Logic.QualityPreset q = Logic.QualityPreset.decode(line);
+                    if (q != null) out.add(q);
+                }
+            }
+            if (out.isEmpty()) {
+                for (Logic.QualityPreset q : Logic.defaultQualityPresets()) out.add(q);
+            }
+            return out;
+        }
+        public void qualityPresets(java.util.List<Logic.QualityPreset> list) {
+            StringBuilder sb = new StringBuilder();
+            for (Logic.QualityPreset q : list) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(q.encode());
+            }
+            sp.edit().putString("qualityPresets", sb.toString()).apply();
+        }
+        public java.util.List<Logic.TargetPreset> targetPresets() {
+            String raw = sp.getString("targetPresets", "");
+            java.util.List<Logic.TargetPreset> out = new java.util.ArrayList<>();
+            if (raw != null && !raw.isEmpty()) {
+                for (String line : raw.split("\n")) {
+                    Logic.TargetPreset t = Logic.TargetPreset.decode(line);
+                    if (t != null) out.add(t);
+                }
+            }
+            if (out.isEmpty()) {
+                for (Logic.TargetPreset t : Logic.defaultTargetPresets()) out.add(t);
+            }
+            return out;
+        }
+        public void targetPresets(java.util.List<Logic.TargetPreset> list) {
+            StringBuilder sb = new StringBuilder();
+            for (Logic.TargetPreset t : list) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(t.encode());
+            }
+            sp.edit().putString("targetPresets", sb.toString()).apply();
+        }
+        public void resetSection(String section) {
+            SharedPreferences.Editor e = sp.edit();
+            switch (section) {
+                case "general":
+                    e.remove("autoSave").remove("saveFolder").remove("units")
+                     .remove("showBitrate").remove("showSavedHome")
+                     .remove("showPresetTabs").remove("nameTokens")
+                     .remove("namePrefix").remove("nameSuffix")
+                     .remove("namePattern");
+                    break;
+                case "presets":
+                    e.remove("qualityPresets").remove("targetPresets");
+                    break;
+                case "video":
+                    e.remove("h265").remove("height").remove("fps")
+                     .remove("targetRatio");
+                    break;
+                case "audio":
+                    e.remove("audioKbps").remove("mute").remove("volumePercent");
+                    break;
+                default:
+                    break;
+            }
+            e.apply();
+        }
         public void reset() { sp.edit().clear().apply(); }
     }
 
@@ -175,6 +267,61 @@ public final class Store {
         values.put(MediaStore.MediaColumns.IS_PENDING, 0);
         context.getContentResolver().update(uri, values, null, null);
         return uri;
+    }
+
+    /** Save a GIF into Pictures/ZyroCompress. */
+    public static Uri saveGifToGallery(Context context, File file,
+                                       String displayName) {
+        Uri collection = MediaStore.Images.Media
+            .getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "image/gif");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH,
+            Environment.DIRECTORY_PICTURES + "/ZyroCompress");
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri uri = context.getContentResolver().insert(collection, values);
+        if (uri == null) return null;
+        try (OutputStream out = context.getContentResolver().openOutputStream(uri);
+             InputStream in = new FileInputStream(file)) {
+            if (out == null) return null;
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        } catch (Exception e) {
+            try { context.getContentResolver().delete(uri, null, null); }
+            catch (Exception ignored) {}
+            return null;
+        }
+        values.clear();
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        context.getContentResolver().update(uri, values, null, null);
+        return uri;
+    }
+
+    /** One frame at a time position, scaled to fit maxWidth. */
+    public static Bitmap frameAt(Context context, Uri uri, long timeMs,
+                                 int maxWidth) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(context, uri);
+            Bitmap frame = r.getFrameAtTime(timeMs * 1000,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (frame == null) return null;
+            if (frame.getWidth() > maxWidth) {
+                int h = Math.max(2, Math.round(
+                    frame.getHeight() * (float) maxWidth / frame.getWidth()));
+                Bitmap scaled = Bitmap.createScaledBitmap(
+                    frame, maxWidth, h, true);
+                if (scaled != frame) frame.recycle();
+                return scaled;
+            }
+            return frame;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try { r.release(); } catch (Exception ignored) {}
+        }
     }
 
     /** Copy an untouched original (already under the limit) to gallery. */

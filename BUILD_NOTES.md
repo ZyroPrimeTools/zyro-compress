@@ -167,3 +167,101 @@ download/raw update.json.
 - Release: https://github.com/ZyroPrimeTools/zyro-compress/releases/tag/v1.0.1 (Latest, APK asset Zyro-Compress-v1.0.1.apk listed 2.84 MB, release page live-verified)
 - Source batch push BLOCKED: `github push-files` failed with `403 Resource not accessible by integration` on git/trees. The Muse GitHub App installation does not yet include the new zyro-compress repository. Fix: org admin adds zyro-compress to the Muse GitHub App installation repository selection, then re-run the same push-files command with ~/workspace/zyro-compress.paths (31 files, manifest checked clean: README.md, update.json, PRIVACY.md, source, tests; no secrets/keystore/binary/deps).
 - Until that push lands: repo README is still the generated one-liner (poster/download button NOT live yet) and raw feed https://raw.githubusercontent.com/ZyroPrimeTools/zyro-compress/main/update.json returns 404, so in-app update check will use the Releases API fallback. After push, verify README render, download button and raw feed (versionCode 2, tag v1.0.1, apkSize 2973034).
+
+## Publish complete (2026-12-29)
+- User selected zyro-compress in the Muse GitHub App; source push then succeeded in one batch (31 files, commit c1e9acdf).
+- Live verified: raw update.json (versionCode 2, v1.0.1, correct APK URL/size) and raw README (poster, direct download button, feature list).
+- Repo https://github.com/ZyroPrimeTools/zyro-compress · Release https://github.com/ZyroPrimeTools/zyro-compress/releases/tag/v1.0.1
+
+## v1.1.0 (versionCode 3): design board rework
+
+User checked v1.0.1 on his phone and said the design was not like the
+approved design board image, and pointed at reference app sizes
+(Compressor 67.83 MB, Compress Video 36.07 MB vs ours 2.9 MB). Size was
+not inflated artificially; the real gaps were design fidelity and tool
+depth, and those were fixed.
+
+Design fidelity changes, exact board target:
+- Splash: bigger glowing Logo A with elevation, white ZYRO Compress,
+  letterspaced violet VIDEO COMPRESSOR, gradient line, tagline
+  "Compress. Share. Anywhere.", bottom wave glow.
+- Home: logo + name header with glass bell (Activity, job dot), board
+  space-saved glass card with View pill, FEATURED Platform Pass hero
+  with custom gradient, sweeping play ribbon, ghost play triangle and
+  arrow circle, Tools section first with big glass tiles
+  (Compress/Trim/Convert/History) and See all, then Compress and
+  Video Tools sections, Recent, footer.
+- Floating glass tab bar exactly Home / Compress / Files / Settings,
+  selected tab translucent gradient with hairline border. Compress tab
+  is a hub with every compress mode and tool. Files is History.
+- Setup: big thumbnail card with play overlay (tap plays inline),
+  duration badge, filename, size/resolution/duration meta, logo mark;
+  Select platform 3-column chip grid with glyph, name and size;
+  Exact MB, saved preset and All presets chips; Quality row with
+  High/Balanced/Smallest; Estimated result card with outline PASS
+  badge; big gradient "Compress Video →" button; small note under it.
+- Own gradient line-icon set drawn on canvas (compress, trim scissors,
+  convert arrows, history clock, home, files, sliders, bell, scan,
+  batch, custom, resize, audio, gif, speed gauge, compare, search,
+  share, trash, check, spark, star, info and more). No system glyphs
+  in the UI. Glass cards now have gradient fill, hairline border,
+  elevation and ripple. Chips are rounded rectangles like the board.
+  PASS badge is the board outline style. Light theme kept premium.
+
+Tools, all wired:
+- Platform Pass all presets + Exact MB + saved target preset, estimate,
+  measured PASS, auto retry. Quick Compress now respects the target
+  ratio setting. Custom Size exact MB. Smart Scan. Batch queue.
+- Trim: film strip of real frames with selected range highlight and
+  range bar, start/end sliders, live clip length.
+- Resize, Convert H.264/H.265, Speed, Extract Audio M4A.
+- To GIF genuinely implemented: MediaMetadataRetriever frames plus
+  GifEncoder (median-cut 256 colour palette, LZW, GIF89a loop),
+  start/duration/fps/width options, saved to Pictures/ZyroCompress.
+- Compare sync play/pause/restart plus Swap. History filters
+  All/Today/This Week/Compressed/Tools/PASS, date groups, newest
+  first, share/open/delete, GIF mime. Activity live progress/cancel.
+  Recent and real stats from history.
+
+Settings, Compressor level, every setting has a real effect:
+- Settings home with search (multi-word match), app card with version,
+  section rows with icon tiles: General, Presets, Video, Audio,
+  Appearance, Updates, Premium, About.
+- General: auto-save (off means result screen manual Save, nothing
+  enters gallery before), save location, size units, display options
+  (show bitrate, space saved on Home, preset tabs in setup), filename
+  builder with tap-to-add/remove ordered chips for prefix, original
+  name, compressed, suffix, date, time, random, resolution, framerate,
+  video/audio bitrate, encoding, audio status, preset, prefix/suffix
+  fields and live preview. Used by setup, tools, batch and GIF names.
+- Presets: quality High/Medium/Low editable (name, height, fps, size
+  percent, audio) used by the setup Quality presets tab; target size
+  presets editable/add/delete (GitHub 10 MB through X Premium 8 GB
+  defaults), used in setup; per-section resets.
+- Video: codec, resolution, framerate, target size ratio slider.
+  Audio: bitrate chips, mute default, volume slider with a real PCM
+  gain AudioProcessor in the engine. Appearance theme/haptics.
+  Updates card unchanged. Premium compact and honest. About with
+  gradient Developer: Z.A.K., share, reset.
+
+Tests: 97/97 (30 Logic + 36 UpdateLogic + 31 ReworkTest: presets,
+filename builder, GIF planning, GIF encoder header/trailer/loop/LZW,
+settings search, units).
+
+Audit (v1.1.0): PASS unit tests, APK package/version (aapt2
+com.zyro.compress, versionCode 3, versionName 1.1.0), signing v3 same
+certificate as v1.0.1 (SHA-256 digest identical, verified with
+apksigner), zipalign, permissions unchanged, no-green scan clean
+(only Color.green() channel call), no em/en dash in source, version
+references, premium honesty, dummy buttons none (GIF real).
+NOT TESTED on device: design fidelity on the user's phone, hardware
+transcode/playback, GIF frame extraction quality and speed, trim
+strip rendering, volume gain audibility, both themes, update prompt
+from installed v1.0.1 to v1.1.0. Nothing is called perfect.
+
+Publish order for v1.1.0: GitHub Release v1.1.0 with APK asset first
+(browser route, connector has no release creation), then push
+README.md + update.json + source in one batch, then verify live
+README, download URL and raw update.json. Until the release exists,
+update.json must not be pushed, or installed v1.0.1 would be offered
+a download that 404s.

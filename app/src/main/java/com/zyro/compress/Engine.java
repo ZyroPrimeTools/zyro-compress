@@ -10,6 +10,7 @@ import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.audio.BaseAudioProcessor;
 import androidx.media3.common.audio.SonicAudioProcessor;
 import androidx.media3.effect.FrameDropEffect;
 import androidx.media3.effect.Presentation;
@@ -47,6 +48,7 @@ public final class Engine {
         public long trimStartMs = 0;
         public long trimEndMs = 0;
         public float speed = 1f;
+        public int volumePercent = 100;
 
         public JobSpec copy() {
             JobSpec s = new JobSpec();
@@ -55,7 +57,7 @@ public final class Engine {
             s.targetHeight = targetHeight; s.frameRate = frameRate;
             s.mute = mute; s.removeVideo = removeVideo;
             s.trimStartMs = trimStartMs; s.trimEndMs = trimEndMs;
-            s.speed = speed;
+            s.speed = speed; s.volumePercent = volumePercent;
             return s;
         }
     }
@@ -143,6 +145,9 @@ public final class Engine {
             // so real frame dropping does the framerate reduction.
             videoEffects.add(
                 FrameDropEffect.createDefaultFrameDropEffect(spec.frameRate));
+        }
+        if (spec.volumePercent != 100 && !spec.mute) {
+            audioProcessors.add(new VolumeProcessor(spec.volumePercent / 100f));
         }
         if (spec.speed != 1f) {
             SonicAudioProcessor sonic = new SonicAudioProcessor();
@@ -239,4 +244,81 @@ public final class Engine {
         }
         return "Compression failed. " + msg.substring(0, Math.min(140, msg.length()));
     }
+
+    /** Real PCM gain so the volume setting genuinely changes audio. */
+    static final class VolumeProcessor extends BaseAudioProcessor {
+        private final float gain;
+        private boolean pcm16;
+        VolumeProcessor(float gain) { this.gain = gain; }
+        @Override
+        protected AudioFormat onConfigure(AudioFormat input) {
+            // C.ENCODING_PCM_16BIT == 2
+            pcm16 = input.encoding == 2;
+            return input;
+        }
+        @Override public boolean isActive() { return pcm16 && gain != 1f; }
+        @Override public void queueInput(java.nio.ByteBuffer input) {
+            int remaining = input.remaining();
+            java.nio.ByteBuffer out = replaceOutputBuffer(remaining);
+            java.nio.ByteOrder order = input.order();
+            input.order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            out.order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            while (input.remaining() >= 2) {
+                int sample = input.getShort();
+                int scaled = Math.round(sample * gain);
+                if (scaled > Short.MAX_VALUE) scaled = Short.MAX_VALUE;
+                if (scaled < Short.MIN_VALUE) scaled = Short.MIN_VALUE;
+                out.putShort((short) scaled);
+            }
+            if (input.hasRemaining()) out.put(input.get());
+            input.order(order);
+            out.flip();
+        }
+    }
+
+    /**
+     * Genuine GIF creation: extract real frames from the video and
+     * encode them with GifEncoder. Blocking, call off the main thread.
+     */
+    public File runGif(Uri input, long startMs, int durationSec, int fps,
+                       int maxWidth, int srcW, int srcH, File output,
+                       ProgressListener listener) throws Exception {
+        cancelled = false;
+        final long[] times = Logic.gifFrameTimes(startMs, durationSec, fps);
+        final int[] size = Logic.gifSize(srcW, srcH, maxWidth);
+        final int w = size[0], h = size[1];
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(output)) {
+            GifEncoder.encode(out, w, h, times.length, Logic.gifDelayCs(fps),
+                index -> {
+                    if (cancelled) return null;
+                    android.graphics.Bitmap frame =
+                        Store.frameAt(context, input, times[index], w);
+                    if (frame == null) {
+                        // Hold the previous moment rather than failing the
+                        // whole GIF for one unreadable frame.
+                        frame = Store.frameAt(context, input,
+                            Math.max(0, times[index] - 500), w);
+                    }
+                    if (frame == null) return null;
+                    android.graphics.Bitmap exact = frame;
+                    if (frame.getWidth() != w || frame.getHeight() != h) {
+                        exact = android.graphics.Bitmap.createScaledBitmap(
+                            frame, w, h, true);
+                    }
+                    int[] pixels = new int[w * h];
+                    exact.getPixels(pixels, 0, w, 0, 0, w, h);
+                    if (exact != frame) exact.recycle();
+                    frame.recycle();
+                    if (listener != null) {
+                        listener.onProgress(
+                            (index + 1) * 100 / times.length);
+                    }
+                    return pixels;
+                });
+        }
+        if (cancelled) throw new Exception("Cancelled");
+        if (output.length() <= 0) throw new Exception("GIF came out empty.");
+        return output;
+    }
+
 }

@@ -7,6 +7,8 @@ rm -rf build/test-classes && mkdir -p build/test-classes
 javac -encoding UTF-8 -d build/test-classes \
   app/src/main/java/com/zyro/compress/Logic.java \
   app/src/main/java/com/zyro/compress/UpdateLogic.java \
-  tests/LogicTest.java tests/UpdateLogicTest.java
+  app/src/main/java/com/zyro/compress/GifEncoder.java \
+  tests/LogicTest.java tests/UpdateLogicTest.java tests/ReworkTest.java
 java -cp build/test-classes com.zyro.compress.LogicTest
 java -cp build/test-classes com.zyro.compress.UpdateLogicTest
+java -cp build/test-classes com.zyro.compress.ReworkTest
