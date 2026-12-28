@@ -1,0 +1,7 @@
+// Top-level build file. The verified build path for v1 is build-apk.sh
+// (SDK tools directly, no Gradle; the Gradle daemon needs loopback TCP
+// which the build environment blocks). These files exist so the project
+// can be imported into Android Studio.
+plugins {
+    id "com.android.application" version "8.5.2" apply false
+}

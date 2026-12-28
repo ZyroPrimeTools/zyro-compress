@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+JAVA_HOME="${JAVA_HOME:-$HOME/workspace/tools/jdk}"
+export PATH="$JAVA_HOME/bin:$PATH"
+rm -rf build/test-classes && mkdir -p build/test-classes
+javac -encoding UTF-8 -d build/test-classes \
+  app/src/main/java/com/zyro/compress/Logic.java \
+  app/src/main/java/com/zyro/compress/UpdateLogic.java \
+  tests/LogicTest.java tests/UpdateLogicTest.java
+java -cp build/test-classes com.zyro.compress.LogicTest
+java -cp build/test-classes com.zyro.compress.UpdateLogicTest

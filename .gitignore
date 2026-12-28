@@ -1,0 +1,7 @@
+build/
+dist/
+deps/
+local.properties
+*.keystore
+signing/
+*credentials*

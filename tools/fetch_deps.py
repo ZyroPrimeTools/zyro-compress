@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Resolve and download Media3 dependency closure (AAR/JAR) via curl-friendly urllib.
+Google Maven + Maven Central. Prints the resolved list."""
+import os, re, sys, urllib.request, xml.etree.ElementTree as ET
+
+ROOT = os.path.join(os.path.dirname(__file__), "..", "deps")
+GOOGLE = "https://dl.google.com/dl/android/maven2"
+CENTRAL = "https://repo1.maven.org/maven2"
+NS = {"m": "http://maven.apache.org/POM/4.0.0"}
+
+SEEDS = [
+    ("androidx.media3", "media3-transformer", "1.4.1"),
+    ("androidx.media3", "media3-effect", "1.4.1"),
+    ("androidx.media3", "media3-common", "1.4.1"),
+]
+
+# Compile-only annotation jars not needed at runtime / dex time.
+SKIP = {
+    ("org.checkerframework", "checker-qual"),
+    ("com.google.errorprone", "error_prone_annotations"),
+    ("com.google.j2objc", "j2objc-annotations"),
+    ("org.jetbrains", "annotations"),
+    ("androidx.annotation", "annotation-experimental"),
+}
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "zyro-deps"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read()
+
+def pom_url(g, a, v):
+    path = g.replace(".", "/") + f"/{a}/{v}/{a}-{v}.pom"
+    return [f"{GOOGLE}/{path}", f"{CENTRAL}/{path}"]
+
+def artifact_urls(g, a, v, packaging):
+    ext = "aar" if packaging == "aar" else "jar"
+    path = g.replace(".", "/") + f"/{a}/{v}/{a}-{v}.{ext}"
+    return ext, [f"{GOOGLE}/{path}", f"{CENTRAL}/{path}"]
+
+resolved = {}
+queue = list(SEEDS)
+while queue:
+    g, a, v = queue.pop(0)
+    if (g, a) in SKIP or (g, a) in resolved:
+        continue
+    pom = None
+    for url in pom_url(g, a, v):
+        try:
+            pom = fetch(url); break
+        except Exception:
+            continue
+    if pom is None:
+        print(f"WARN no POM for {g}:{a}:{v}", file=sys.stderr)
+        continue
+    root = ET.fromstring(pom)
+    packaging = root.findtext("m:packaging", "jar", NS)
+    resolved[(g, a)] = (v, packaging)
+    for dep in root.findall("m:dependencies/m:dependency", NS):
+        dg = dep.findtext("m:groupId", "", NS)
+        da = dep.findtext("m:artifactId", "", NS)
+        dv = dep.findtext("m:version", "", NS)
+        scope = dep.findtext("m:scope", "compile", NS)
+        optional = dep.findtext("m:optional", "false", NS)
+        if scope in ("test", "provided") or optional == "true":
+            continue
+        if not dv or dv.startswith("[") or dv.startswith("$"):
+            continue
+        if (dg, da) not in resolved:
+            queue.append((dg, da, dv))
+
+os.makedirs(ROOT, exist_ok=True)
+for (g, a), (v, packaging) in sorted(resolved.items()):
+    ext, urls = artifact_urls(g, a, v, packaging)
+    dest = os.path.join(ROOT, f"{a}-{v}.{ext}")
+    if not os.path.exists(dest):
+        data = None
+        for url in urls:
+            try:
+                data = fetch(url); break
+            except Exception as e:
+                last = e
+        if data is None:
+            print(f"FAIL {g}:{a}:{v} {last}", file=sys.stderr); sys.exit(1)
+        with open(dest, "wb") as f:
+            f.write(data)
+    print(f"{g}:{a}:{v}:{packaging} -> {os.path.basename(dest)}")
+print(f"TOTAL {len(resolved)} artifacts in {ROOT}")
