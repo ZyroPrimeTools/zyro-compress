@@ -4,7 +4,7 @@
 
 ## ⬇️ Download
 
-### [📥 Download Zyro Compress v1.0.1 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.0.1/Zyro-Compress-v1.0.1.apk)
+### [📥 Download Zyro Compress v1.1.0 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.1.0/Zyro-Compress-v1.1.0.apk)
 
 Direct APK, no zip. Android 10 or newer. After installing, future
 updates arrive inside the app direct from GitHub.
@@ -36,14 +36,16 @@ a corrected bitrate. No guessing, no "probably fits".
 - 🐢 **Speed**: slow motion and fast forward
 - 🎵 **Extract Audio**: pull the audio track out as M4A
 - 🔄 **Convert**: H.265 Efficient or H.264 Compatible MP4
-- 👀 **Compare**: original and compressed side by side, in sync
+- 👀 **Compare**: original and compressed side by side, in sync, with swap
+- 🎞️ **To GIF**: real animated GIF from your video frames, duration, fps and width options
 - 📊 **Real stats**: space saved, videos compressed, average saved,
   counted from your actual history
 - 🕘 **History**: before and after sizes, PASS badges, share, open,
   delete, filters
-- ⚙️ **Deep Settings**: theme Auto/Light/Dark, save folder, file
-  name style with preview, codec, resolution, frame rate and audio
-  defaults, haptics
+- ⚙️ **Deep Settings**: search, auto-save, save location, filename
+  builder with live preview, editable quality and target size presets,
+  codec, resolution, framerate, target ratio, audio bitrate, mute,
+  volume, display options, theme Auto/Light/Dark, haptics
 - 🔔 **In-app updates**: checks GitHub in the background, asks
   before downloading, downloads once with a progress notification,
   verifies package, version and signing before install
@@ -69,23 +71,23 @@ a corrected bitrate. No guessing, no "probably fits".
 4. Open Zyro Compress, pick a big video, choose WhatsApp 16 MB in
    Platform Pass, and watch it pass.
 
-Updating from v1.0.0: install v1.0.1 over it. Same signing key, your
+Updating from an older version: install v1.1.0 over it, or accept the in-app update prompt. Same signing key, your
 settings and history stay.
 
 ## 🛠️ Technical
 
-- Package `com.zyro.compress` · Version 1.0.1 (versionCode 2)
+- Package `com.zyro.compress` · Version 1.0.1 (versionCode 3)
 - Min Android 10 (API 29) · Target Android 14 (API 34)
 - Engine: Jetpack Media3 Transformer, Android hardware encoder
 - APK size: about 2.9 MB
-- Build: `./build-apk.sh` · Tests: `./run-tests.sh` (66 tests)
+- Build: `./build-apk.sh` · Tests: `./run-tests.sh` (97 tests)
 
 ## 🔎 Search keywords
 
 video compressor, compress video, reduce video size, shrink video,
 WhatsApp 16 MB video, Discord 20 MB video, email video size,
 platform pass, exact MB video, batch video compressor, trim video,
-resize video, extract audio, video converter, offline video tools,
+resize video, extract audio, video converter, offline video tools, video to gif,
 no watermark, Android video compressor
 
 ---
