@@ -12,7 +12,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -34,7 +33,10 @@ final class Screens {
     // ------------------------------------------------------------ helpers
 
     static LinearLayout padded(MainActivity a, LinearLayout col) {
-        col.setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20), Ui.dp(a, 26));
+        col.setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20), Ui.dp(a, 48));
+        col.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
         return col;
     }
 
@@ -124,19 +126,47 @@ final class Screens {
         return row;
     }
 
-    static LinearLayout chipFlow(MainActivity a) {
-        // Simple wrapping via multiple rows is handled by callers chunking;
-        // here a horizontal scroll row keeps chips one line and premium.
-        LinearLayout row = Ui.row(a);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        return row;
+    /**
+     * Move chips into a wrapping flow so no chip ever clips at the
+     * right edge. Replaces horizontal chip scrollers everywhere.
+     */
+    static View flowOf(MainActivity a, LinearLayout row) {
+        Ui.FlowLayout flow = Ui.flow(a);
+        while (row.getChildCount() > 0) {
+            View child = row.getChildAt(0);
+            row.removeViewAt(0);
+            LinearLayout.LayoutParams lp =
+                (LinearLayout.LayoutParams) child.getLayoutParams();
+            if (lp != null) lp.setMargins(0, 0, 0, 0);
+            flow.addView(child);
+        }
+        return flow;
     }
 
-    static View chipScroll(MainActivity a, LinearLayout row) {
-        HorizontalScrollView hsv = new HorizontalScrollView(a);
-        hsv.setHorizontalScrollBarEnabled(false);
-        hsv.addView(row);
-        return hsv;
+    /** Make every button in an action row share the width equally. */
+    static void equalizeChildren(MainActivity a, LinearLayout row) {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child instanceof android.widget.TextView) {
+                LinearLayout.LayoutParams lp =
+                    new LinearLayout.LayoutParams(0, Ui.dp(a, 42), 1f);
+                if (i > 0) lp.setMargins(Ui.dp(a, 8), 0, 0, 0);
+                child.setLayoutParams(lp);
+            }
+        }
+    }
+
+    /** Equal width chips filling the row, premium segmented style. */
+    static View equalRow(MainActivity a, LinearLayout row) {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, Ui.dp(a, 38), 1f);
+            if (i > 0) lp.setMargins(Ui.dp(a, 8), 0, 0, 0);
+            child.setLayoutParams(lp);
+        }
+        row.setLayoutParams(Ui.matchWrap());
+        return row;
     }
 
     static View videoCard(MainActivity a, Store.VideoInfo info) {
@@ -325,7 +355,7 @@ final class Screens {
         col.addView(tileRow(a,
             toolTile(a, "compare", "Compare", "Before / after",
                 () -> compare(a, null, null)),
-            toolTile(a, "check", "Platform Pass", "Limit check ke sath",
+            toolTile(a, "check", "Platform Pass", "Measured limit check",
                 () -> a.pickVideoInfo(info -> setup(a, info, "Platform")))));
         col.addView(Ui.spacer(a, 20));
 
@@ -370,7 +400,7 @@ final class Screens {
                 card.setOnClickListener(v -> a.showMain("Files"));
                 recentRow.addView(card);
             }
-            col.addView(chipScroll(a, recentRow));
+            col.addView(flowOf(a, recentRow));
             col.addView(Ui.spacer(a, 18));
         }
 
@@ -544,7 +574,7 @@ final class Screens {
                 a.showMain("Files");
             }));
         }
-        col.addView(chipScroll(a, chips));
+        col.addView(flowOf(a, chips));
         col.addView(Ui.spacer(a, 6));
 
         List<Store.HistoryEntry> shown = new ArrayList<>();
@@ -647,7 +677,6 @@ final class Screens {
                         a.toast("File not found.");
                     }
                 }));
-                actions.addView(Ui.hSpacer(a, 8));
                 actions.addView(Ui.tonalButton(a, a.palette, "Open", v -> {
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -658,7 +687,6 @@ final class Screens {
                         a.toast("No player found.");
                     }
                 }));
-                actions.addView(Ui.hSpacer(a, 8));
                 actions.addView(Ui.tonalButton(a, a.palette, "Delete", v -> {
                     try {
                         a.getContentResolver().delete(
@@ -673,6 +701,7 @@ final class Screens {
                     a.setScreen(wrapMain(a, "Files",
                         historyFiltered(a, filter)));
                 }));
+                equalizeChildren(a, actions);
                 card.addView(actions);
                 col.addView(card);
                 col.addView(Ui.spacer(a, 10));
@@ -694,6 +723,11 @@ final class Screens {
     /** Re-wrap a tab screen with the tab bar (for in-tab filter changes). */
     static View wrapMain(MainActivity a, String tab, View screen) {
         a.currentTab = tab;
+        if ("Settings".equals(tab)) {
+            a.setBackRoute("SettingsSub", () -> a.showMain("Settings"));
+        } else {
+            a.setBackRoute(tab, () -> a.showMain("Home"));
+        }
         LinearLayout shell = Ui.column(a);
         FrameLayout content = new FrameLayout(a);
         content.setLayoutParams(new LinearLayout.LayoutParams(
@@ -744,6 +778,12 @@ final class Screens {
             }
         });
         searchWrap.addView(search);
+        if (!query.isEmpty()) {
+            search.post(() -> {
+                search.requestFocus();
+                search.setSelection(search.getText().length());
+            });
+        }
         col.addView(searchWrap);
         col.addView(Ui.spacer(a, 14));
 
@@ -884,7 +924,7 @@ final class Screens {
                     a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
-        locCard.addView(chipScroll(a, folders));
+        locCard.addView(flowOf(a, folders));
         locCard.addView(Ui.spacer(a, 8));
         locCard.addView(Ui.text(a, "Size units", 14.5f, a.palette.text, true));
         locCard.addView(Ui.spacer(a, 8));
@@ -896,7 +936,7 @@ final class Screens {
                     a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
-        locCard.addView(chipScroll(a, units));
+        locCard.addView(equalRow(a, units));
         col.addView(locCard);
         col.addView(Ui.spacer(a, 16));
 
@@ -928,7 +968,7 @@ final class Screens {
                     a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
-        nameCard.addView(chipScroll(a, chosenRow));
+        nameCard.addView(flowOf(a, chosenRow));
         nameCard.addView(Ui.spacer(a, 6));
         nameCard.addView(Ui.text(a, "Available", 12.5f, a.palette.muted, true));
         nameCard.addView(Ui.spacer(a, 8));
@@ -944,7 +984,7 @@ final class Screens {
                     a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
-        nameCard.addView(chipScroll(a, availRow));
+        nameCard.addView(flowOf(a, availRow));
         nameCard.addView(Ui.spacer(a, 10));
         LinearLayout prefixRow = Ui.row(a);
         EditText prefix = smallInput(a, a.prefs.namePrefix(), "Prefix");
@@ -1057,10 +1097,18 @@ final class Screens {
             card.setPadding(Ui.dp(a, 16), Ui.dp(a, 13),
                 Ui.dp(a, 16), Ui.dp(a, 13));
             LinearLayout row = Ui.row(a);
+            row.addView(Ui.platformIcon(a,
+                Logic.platformIconKey(t.name), 27, false));
+            row.addView(Ui.hSpacer(a, 11));
             LinearLayout textCol = Ui.column(a);
             textCol.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            textCol.addView(Ui.text(a, t.name, 15, a.palette.text, true));
+            TextView presetName = Ui.text(a, t.name, 14.5f,
+                a.palette.text, true);
+            presetName.setSingleLine(true);
+            presetName.setEllipsize(
+                android.text.TextUtils.TruncateAt.END);
+            textCol.addView(presetName);
             textCol.addView(Ui.text(a, t.sizeLabel(), 12,
                 a.palette.muted, false));
             row.addView(textCol);
@@ -1135,7 +1183,7 @@ final class Screens {
                     a.prefs.qualityPresets(list);
                     a.toast("Preset saved.");
                 } catch (Exception e) {
-                    a.toast("Numbers check karo, preset save nahi hua.");
+                    a.toast("Check the numbers. Preset was not saved.");
                 }
                 a.setScreen(wrapMain(a, "Settings", settingsPresets(a)));
             })
@@ -1173,7 +1221,7 @@ final class Screens {
                     a.prefs.targetPresets(list);
                     a.toast("Preset saved.");
                 } catch (Exception e) {
-                    a.toast("Name aur size check karo.");
+                    a.toast("Check the name and size.");
                 }
                 a.setScreen(wrapMain(a, "Settings", settingsPresets(a)));
             })
@@ -1200,7 +1248,7 @@ final class Screens {
                 a.prefs.h265(false);
                 a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
             }));
-        card.addView(chipScroll(a, codecs));
+        card.addView(equalRow(a, codecs));
         card.addView(Ui.spacer(a, 8));
         card.addView(Ui.text(a, "Resolution", 14.5f, a.palette.text, true));
         card.addView(Ui.spacer(a, 8));
@@ -1213,7 +1261,7 @@ final class Screens {
                     a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
                 }));
         }
-        card.addView(chipScroll(a, resolutions));
+        card.addView(flowOf(a, resolutions));
         card.addView(Ui.spacer(a, 8));
         card.addView(Ui.text(a, "Framerate", 14.5f, a.palette.text, true));
         card.addView(Ui.spacer(a, 8));
@@ -1226,7 +1274,7 @@ final class Screens {
                     a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
                 }));
         }
-        card.addView(chipScroll(a, fpsRow));
+        card.addView(flowOf(a, fpsRow));
         card.addView(Ui.spacer(a, 10));
         TextView ratioLabel = Ui.text(a,
             "Default target size ratio · " + a.prefs.targetRatio() + "%",
@@ -1264,7 +1312,7 @@ final class Screens {
                     a.setScreen(wrapMain(a, "Settings", settingsAudio(a)));
                 }));
         }
-        card.addView(chipScroll(a, audioRow));
+        card.addView(flowOf(a, audioRow));
         card.addView(settingRow(a, "Mute by default",
             "Strip audio tracks on new jobs",
             toggle(a, a.prefs.mute(), on -> a.prefs.mute(on))));
@@ -1306,11 +1354,28 @@ final class Screens {
                         settingsAppearance(a)));
                 }));
         }
-        card.addView(chipScroll(a, themes));
+        card.addView(equalRow(a, themes));
         card.addView(settingRow(a, "Haptic feedback",
             "Vibrate on main actions",
             toggle(a, a.prefs.haptics(), on -> a.prefs.haptics(on))));
         col.addView(card);
+        col.addView(Ui.spacer(a, 16));
+        LinearLayout preview = Ui.card(a, a.palette);
+        LinearLayout previewRow = Ui.row(a);
+        previewRow.addView(Ui.logo(a, 44));
+        previewRow.addView(Ui.hSpacer(a, 12));
+        LinearLayout previewCol = Ui.column(a);
+        previewCol.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        previewCol.addView(Ui.text(a, "ZYRO Compress", 15,
+            a.palette.text, true));
+        previewCol.addView(Ui.text(a,
+            a.prefs.theme() + " theme · Liquid Glass", 12,
+            a.palette.muted, false));
+        previewRow.addView(previewCol);
+        previewRow.addView(Ui.passBadge(a, true));
+        preview.addView(previewRow);
+        col.addView(preview);
         page.addView(a.scroll(col));
         return page;
     }
@@ -1333,10 +1398,13 @@ final class Screens {
             "Version " + Updater.currentVersionName(a) + "  ·  " + lastText,
             12, a.palette.muted, false));
         updHead.addView(updCol);
+        updates.addView(updHead);
+        updates.addView(Ui.spacer(a, 10));
         a.updateActionBtn = Ui.tonalButton(a, a.palette,
             "Check for updates", v -> a.onUpdateActionClicked());
-        updHead.addView(a.updateActionBtn);
-        updates.addView(updHead);
+        a.updateActionBtn.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 44)));
+        updates.addView(a.updateActionBtn);
         updates.addView(Ui.spacer(a, 8));
         String updStatus = Updater.stateMessage();
         a.updateStatusView = Ui.text(a,
@@ -1441,13 +1509,12 @@ final class Screens {
                 Intent intent = new Intent(Intent.ACTION_SEND);
                 intent.setType("text/plain");
                 intent.putExtra(Intent.EXTRA_TEXT,
-                    "Zyro Compress: video ko WhatsApp 16 MB limit ke andar, "
-                        + "PASS check ke sath. Bhejne ke qabil, check karke. "
+                    "Zyro Compress: fit videos inside the WhatsApp "
+                        + "16 MB limit, with a measured PASS check. "
                         + "https://github.com/ZyroPrimeTools/zyro-compress");
                 a.startActivity(Intent.createChooser(intent, "Share app"));
             } catch (Exception ignored) {}
         }));
-        actions.addView(Ui.hSpacer(a, 10));
         actions.addView(Ui.tonalButton(a, a.palette, "Reset settings",
             v -> {
                 a.prefs.reset();
@@ -1455,6 +1522,7 @@ final class Screens {
                 a.toast("Settings reset.");
                 a.showMain("Settings");
             }));
+        equalizeChildren(a, actions);
         about.addView(actions);
         col.addView(about);
         page.addView(a.scroll(col));
@@ -1471,7 +1539,7 @@ final class Screens {
                     a.showMain("Settings");
                 }));
         }
-        return chipScroll(a, row);
+        return equalRow(a, row);
     }
 
     interface ToggleCallback { void onToggle(boolean on); }
@@ -1616,13 +1684,20 @@ final class Screens {
         LinearLayout chip = Ui.column(a);
         chip.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, 58), 1f));
-        chip.setPadding(Ui.dp(a, 12), Ui.dp(a, 9),
-            Ui.dp(a, 12), Ui.dp(a, 9));
+        chip.setPadding(Ui.dp(a, 11), Ui.dp(a, 9),
+            Ui.dp(a, 10), Ui.dp(a, 9));
         chip.setBackground(selected ? Ui.gradient(a, 15)
             : Ui.glass(a, a.palette, 15));
         LinearLayout top = Ui.row(a);
-        top.addView(Ui.icon(a, glyph, 16,
-            selected ? Color.WHITE : Ui.VIOLET));
+        if ("All presets".equals(name)) {
+            top.addView(Ui.icon(a, "sliders", 17,
+                selected ? Color.WHITE : Ui.VIOLET));
+        } else if ("Exact MB".equals(name)) {
+            top.addView(Ui.platformIcon(a, "target", 17, selected));
+        } else {
+            top.addView(Ui.platformIcon(a,
+                Logic.platformIconKey(name), 17, selected));
+        }
         top.addView(Ui.hSpacer(a, 6));
         TextView nameView = Ui.text(a, name, 12.5f,
             selected ? Color.WHITE : a.palette.text, true);
@@ -1662,7 +1737,7 @@ final class Screens {
             v -> { opts.h265 = true; onChange.run(); }));
         codecs.addView(Ui.chip(a, a.palette, "H.264 Compatible", !opts.h265,
             v -> { opts.h265 = false; onChange.run(); }));
-        col.addView(chipScroll(a, codecs));
+        col.addView(equalRow(a, codecs));
         col.addView(Ui.spacer(a, 6));
 
         col.addView(Ui.sectionLabel(a, a.palette, "Resolution"));
@@ -1674,7 +1749,7 @@ final class Screens {
                 h == 0 ? "Original" : h + "p", opts.height == h,
                 v -> { opts.height = h; onChange.run(); }));
         }
-        col.addView(chipScroll(a, resolutions));
+        col.addView(flowOf(a, resolutions));
         col.addView(Ui.spacer(a, 6));
 
         col.addView(Ui.sectionLabel(a, a.palette, "Frame rate"));
@@ -1685,7 +1760,7 @@ final class Screens {
                 f == 0 ? "Original" : f + "fps", opts.fps == f,
                 v -> { opts.fps = f; onChange.run(); }));
         }
-        col.addView(chipScroll(a, fpsRow));
+        col.addView(flowOf(a, fpsRow));
         col.addView(Ui.spacer(a, 6));
 
         col.addView(Ui.sectionLabel(a, a.palette, "Audio"));
@@ -1698,7 +1773,7 @@ final class Screens {
         }
         audioRow.addView(Ui.chip(a, a.palette, "Mute", opts.mute,
             v -> { opts.mute = !opts.mute; onChange.run(); }));
-        col.addView(chipScroll(a, audioRow));
+        col.addView(flowOf(a, audioRow));
         col.addView(Ui.spacer(a, 8));
         col.addView(Ui.text(a, "Volume · " + opts.volumePercent + "%",
             12.5f, a.palette.muted, true));
@@ -1708,6 +1783,28 @@ final class Screens {
                 onChange.run();
             }));
         return col;
+    }
+
+    /**
+     * Quality in target mode caps resolution and audio. It never
+     * changes the target size itself, so it cannot blow the limit.
+     */
+    static void applyQuality(SetupState state, String quality,
+                             Store.VideoInfo info) {
+        if ("Smallest".equals(quality)) {
+            if (info.height > 720) state.opts.height = 720;
+            if (!state.opts.mute && state.opts.audioKbps > 128) {
+                state.opts.audioKbps = 128;
+            }
+        } else if ("Balanced".equals(quality)) {
+            if (info.height > 1080
+                    && (state.opts.height == 0 || state.opts.height > 1080)) {
+                state.opts.height = 1080;
+            }
+            if (!state.opts.mute && state.opts.audioKbps > 192) {
+                state.opts.audioKbps = 192;
+            }
+        }
     }
 
     static void setup(MainActivity a, Store.VideoInfo info, String mode) {
@@ -1773,8 +1870,11 @@ final class Screens {
 
         if (state.qualityTab && !"Custom".equals(mode)) {
             col.addView(sectionHead(a, "Quality presets", "Edit",
-                () -> a.setScreen(wrapMain(a, "Settings",
-                    settingsPresets(a)))));
+                () -> {
+                    a.setScreen(wrapMain(a, "Settings",
+                        settingsPresets(a)));
+                    a.setBackRoute("SettingsSub", rebuild);
+                }));
             col.addView(Ui.spacer(a, 11));
             List<Logic.QualityPreset> presets = a.prefs.qualityPresets();
             if (state.qualityPreset >= presets.size()) {
@@ -1818,9 +1918,13 @@ final class Screens {
             LinearLayout qRow = Ui.row(a);
             for (String q : new String[]{"High", "Balanced", "Smallest"}) {
                 qRow.addView(Ui.chip(a, a.palette, q, q.equals(state.quality),
-                    v -> { state.quality = q; rebuild.run(); }));
+                    v -> {
+                        state.quality = q;
+                        applyQuality(state, q, info);
+                        rebuild.run();
+                    }));
             }
-            col.addView(chipScroll(a, qRow));
+            col.addView(equalRow(a, qRow));
             col.addView(Ui.text(a,
                 "High".equals(state.quality)
                     ? "Original resolution, gentle squeeze."
@@ -1879,8 +1983,11 @@ final class Screens {
             exactRow.addView(Ui.hSpacer(a, 10));
             exactRow.addView(platformChip(a, "sliders", "All presets",
                 saved.size() + " saved", false,
-                () -> a.setScreen(wrapMain(a, "Settings",
-                    settingsPresets(a)))));
+                () -> {
+                    a.setScreen(wrapMain(a, "Settings",
+                        settingsPresets(a)));
+                    a.setBackRoute("SettingsSub", rebuild);
+                }));
             col.addView(exactRow);
             if (state.exactMode) {
                 col.addView(Ui.spacer(a, 12));
@@ -1925,9 +2032,13 @@ final class Screens {
             for (String q : new String[]{"High", "Balanced", "Smallest"}) {
                 qChips.addView(Ui.chip(a, a.palette, q,
                     q.equals(state.quality),
-                    v -> { state.quality = q; rebuild.run(); }));
+                    v -> {
+                        state.quality = q;
+                        applyQuality(state, q, info);
+                        rebuild.run();
+                    }));
             }
-            col.addView(chipScroll(a, qChips));
+            col.addView(equalRow(a, qChips));
         }
 
         // Numbers
@@ -1958,10 +2069,15 @@ final class Screens {
         if (cap > 0 && chosenHeight == 0) chosenHeight = cap;
         int effHeight = Logic.effectiveHeight(chosenHeight,
             info.height > 0 ? info.height : 1080);
+        Logic.TargetPlan plan = targetBytes != null
+            ? Logic.targetPlan(targetBytes, info.durationMs,
+                audioBps, state.opts.mute)
+            : null;
         int videoBitrate;
-        if (targetBytes != null) {
-            videoBitrate = Logic.targetVideoBitrate(
-                targetBytes, info.durationMs, audioBps);
+        int effectiveAudioBps = audioBps;
+        if (plan != null) {
+            videoBitrate = plan.videoBitrate;
+            effectiveAudioBps = plan.audioBitrate;
         } else if ("Quick".equals(mode) && info.sizeBytes > 0) {
             long ratioTarget = info.sizeBytes * a.prefs.targetRatio() / 100;
             int byRatio = Logic.targetVideoBitrate(
@@ -1975,11 +2091,14 @@ final class Screens {
                 state.opts.fps > 0 ? state.opts.fps : 30,
                 state.opts.h265, state.quality);
         }
-        long estimate = Logic.estimateBytes(
-            videoBitrate, audioBps, info.durationMs);
+        long estimate = plan != null ? plan.estimateBytes
+            : Logic.estimateBytes(videoBitrate, audioBps, info.durationMs);
         boolean alreadyUnder = targetBytes != null
             && info.sizeBytes > 0 && info.sizeBytes <= targetBytes;
-        boolean lowBitrateWarn = targetBytes != null && videoBitrate < 250_000;
+        boolean feasible = plan == null || plan.feasible || alreadyUnder;
+        boolean lowBitrateWarn = feasible && targetBytes != null
+            && videoBitrate < 250_000;
+        if (!feasible) effHeight = Math.min(effHeight, 360);
 
         col.addView(Ui.spacer(a, 14));
         LinearLayout estimateCard = Ui.card(a, a.palette);
@@ -1990,7 +2109,9 @@ final class Screens {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         estHead.addView(estTitle);
         if (targetBytes != null) {
-            estHead.addView(Ui.passBadge(a, estimate <= targetBytes));
+            estHead.addView(feasible
+                ? Ui.passBadge(a, true)
+                : Ui.passBadge(a, false, "TOO LONG"));
         }
         estimateCard.addView(estHead);
         estimateCard.addView(Ui.spacer(a, 8));
@@ -2014,9 +2135,24 @@ final class Screens {
         if (alreadyUnder) {
             note = "Already inside the limit. No compression needed, "
                 + "a copy can be saved as it is.";
+        } else if (!feasible) {
+            note = "This video is "
+                + Logic.formatDuration(info.durationMs)
+                + " long. Even at the smallest settings (360p, no audio) "
+                + "it will be about " + Logic.formatBytes(estimate)
+                + ", so it cannot fit the "
+                + Logic.formatBytes(targetBytes)
+                + " limit. Trim it first, or choose a larger limit.";
+        } else if (plan != null && plan.audioLowered) {
+            note = plan.audioBitrate == 0
+                ? "Audio will be removed so the file fits the limit. "
+                    + "The final file will be measured and checked."
+                : "Audio lowered to " + (plan.audioBitrate / 1000)
+                    + "k so the file fits the limit. "
+                    + "The final file will be measured and checked.";
         } else if (lowBitrateWarn) {
             note = "This target is very small for this length, "
-                + "quality will drop a lot.";
+                + "quality will drop a lot. It still fits the limit.";
         } else if (targetBytes != null) {
             note = "Final file will be measured and checked against the "
                 + Logic.formatBytes(targetBytes) + " limit.";
@@ -2033,6 +2169,8 @@ final class Screens {
         LinearLayout actionArea = Ui.column(a);
         col.addView(actionArea);
         final Long finalTarget = targetBytes;
+        final int effAudio = effectiveAudioBps;
+        final int effH = effHeight;
         Runnable renderAction = () -> {
             actionArea.removeAllViews();
             if (a.jobError != null && !a.jobRunning) {
@@ -2042,7 +2180,17 @@ final class Screens {
             if (a.jobRunning) {
                 actionArea.addView(jobCard(a, rebuild));
             } else {
+                if (!feasible) {
+                    TextView trimBtn = Ui.tonalButton(a, a.palette,
+                        "Trim this video first",
+                        v -> tool(a, info, "Trim"));
+                    trimBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 46)));
+                    actionArea.addView(trimBtn);
+                    actionArea.addView(Ui.spacer(a, 10));
+                }
                 String label = alreadyUnder ? "Save copy · already PASS"
+                    : !feasible ? "Compress to smallest possible"
                     : "Compress Video  →";
                 TextView button = Ui.primaryButton(a, label, v -> {
                     a.haptic(v);
@@ -2056,8 +2204,9 @@ final class Screens {
                             : state.platform.name;
                     String outName = a.buildOutputName(info, presetName,
                         "mp4", videoBitrate / 1000,
-                        state.opts.audioKbps, state.opts.mute,
-                        state.opts.h265, effHeight, state.opts.fps);
+                        effAudio / 1000,
+                        effAudio == 0,
+                        state.opts.h265, effH, state.opts.fps);
                     if (alreadyUnder && finalTarget != null) {
                         a.jobRunning = true;
                         a.jobTitle = info.name;
@@ -2106,13 +2255,14 @@ final class Screens {
                         Engine.JobSpec spec = new Engine.JobSpec();
                         spec.input = info.uri;
                         spec.videoBitrate = videoBitrate;
-                        spec.audioBitrate = state.opts.mute
-                            ? 128_000 : audioBps;
+                        spec.audioBitrate = effAudio > 0
+                            ? effAudio : 128_000;
                         spec.h265 = state.opts.h265;
-                        spec.targetHeight = effHeight < info.height
-                            ? effHeight : 0;
-                        spec.frameRate = state.opts.fps;
-                        spec.mute = state.opts.mute;
+                        spec.targetHeight = effH < info.height
+                            ? effH : 0;
+                        spec.frameRate = !feasible ? 24 : state.opts.fps;
+                        spec.mute = state.opts.mute
+                            || effAudio == 0;
                         spec.volumePercent = state.opts.volumePercent;
                         String toolLabel = "Platform".equals(mode)
                             ? "Platform Pass"
@@ -2149,6 +2299,7 @@ final class Screens {
         renderAction.run();
 
         page.addView(a.scroll(col));
+        a.setBackRoute("Setup", () -> a.showMain("Home"));
         a.setScreen(page);
     }
 
@@ -2226,7 +2377,7 @@ final class Screens {
                         state.resizeHeight == h,
                         v -> { state.resizeHeight = h; rebuild.run(); }));
                 }
-                col.addView(chipScroll(a, row));
+                col.addView(flowOf(a, row));
                 col.addView(Ui.text(a,
                     "Aspect ratio stays the same. No upscale.",
                     12.5f, a.palette.muted, false));
@@ -2241,7 +2392,7 @@ final class Screens {
                         state.speed == s,
                         v -> { state.speed = s; rebuild.run(); }));
                 }
-                col.addView(chipScroll(a, row));
+                col.addView(flowOf(a, row));
                 col.addView(Ui.text(a,
                     "New length about " + Logic.formatDuration(
                         (long) (info.durationMs / state.speed))
@@ -2258,7 +2409,7 @@ final class Screens {
                         state.audioKbps == kb,
                         v -> { state.audioKbps = kb; rebuild.run(); }));
                 }
-                col.addView(chipScroll(a, row));
+                col.addView(flowOf(a, row));
                 col.addView(Ui.text(a,
                     "Saved as an M4A audio file in Music/ZyroCompress.",
                     12.5f, a.palette.muted, false));
@@ -2274,7 +2425,7 @@ final class Screens {
                 row.addView(Ui.chip(a, a.palette, "H.264 MP4",
                     !state.convertH265,
                     v -> { state.convertH265 = false; rebuild.run(); }));
-                col.addView(chipScroll(a, row));
+                col.addView(flowOf(a, row));
                 col.addView(Ui.text(a,
                     "H.265 is smaller, H.264 plays everywhere. "
                         + "Resolution and length stay the same.",
@@ -2301,7 +2452,7 @@ final class Screens {
                             rebuild.run();
                         }));
                 }
-                col.addView(chipScroll(a, durRow));
+                col.addView(flowOf(a, durRow));
                 col.addView(Ui.sectionLabel(a, a.palette, "Frame rate"));
                 col.addView(Ui.spacer(a, 8));
                 LinearLayout fpsRow = Ui.row(a);
@@ -2312,7 +2463,7 @@ final class Screens {
                             rebuild.run();
                         }));
                 }
-                col.addView(chipScroll(a, fpsRow));
+                col.addView(flowOf(a, fpsRow));
                 col.addView(Ui.sectionLabel(a, a.palette, "Width"));
                 col.addView(Ui.spacer(a, 8));
                 LinearLayout widthRow = Ui.row(a);
@@ -2323,7 +2474,7 @@ final class Screens {
                             rebuild.run();
                         }));
                 }
-                col.addView(chipScroll(a, widthRow));
+                col.addView(flowOf(a, widthRow));
                 col.addView(Ui.text(a,
                     "Real frames from your video, saved as an animated "
                         + "GIF in Pictures/ZyroCompress.",
@@ -2435,6 +2586,7 @@ final class Screens {
         renderAction.run();
 
         page.addView(a.scroll(col));
+        a.setBackRoute("Tool", () -> a.showMain("Home"));
         a.setScreen(page);
     }
 
@@ -2523,6 +2675,7 @@ final class Screens {
         page.addView(a.backHeader("Smart Scan", () -> a.showMain("Home")));
         LinearLayout col = padded(a, Ui.column(a));
         page.addView(a.scroll(col));
+        a.setBackRoute("Scan", () -> a.showMain("Home"));
         a.setScreen(page);
 
         if (!a.hasScanPermission()) {
@@ -2656,7 +2809,7 @@ final class Screens {
         pRow.addView(Ui.chip(a, a.palette, "Quality only",
             !state.usePlatform,
             v -> { state.usePlatform = false; rebuild.run(); }));
-        col.addView(chipScroll(a, pRow));
+        col.addView(flowOf(a, pRow));
         if (!state.usePlatform) {
             LinearLayout qRow = Ui.row(a);
             for (String q : new String[]{"High", "Balanced", "Smallest"}) {
@@ -2664,7 +2817,7 @@ final class Screens {
                     q.equals(state.quality),
                     v -> { state.quality = q; rebuild.run(); }));
             }
-            col.addView(chipScroll(a, qRow));
+            col.addView(equalRow(a, qRow));
         }
         col.addView(Ui.spacer(a, 8));
 
@@ -2726,6 +2879,7 @@ final class Screens {
         }
 
         page.addView(a.scroll(col));
+        a.setBackRoute("Batch", () -> a.showMain("Home"));
         a.setScreen(page);
     }
 
@@ -2751,9 +2905,15 @@ final class Screens {
         int effH = Logic.effectiveHeight(
             Logic.qualityHeightCap(state.quality),
             info.height > 0 ? info.height : 1080);
-        int bitrate = limit != null
-            ? Logic.targetVideoBitrate(limit, info.durationMs, audioBps)
+        Logic.TargetPlan batchPlan = limit != null
+            ? Logic.targetPlan(limit, info.durationMs, audioBps,
+                a.prefs.mute())
+            : null;
+        int bitrate = batchPlan != null
+            ? batchPlan.videoBitrate
             : Logic.suggestedBitrate(effH, 30, a.prefs.h265(), state.quality);
+        int batchAudioBps = batchPlan != null
+            ? batchPlan.audioBitrate : audioBps;
         String outName = a.buildOutputName(info,
             state.usePlatform ? state.platform.name : "Batch", "mp4",
             bitrate / 1000, a.prefs.audioKbps(), a.prefs.mute(),
@@ -2761,12 +2921,12 @@ final class Screens {
         Engine.JobSpec spec = new Engine.JobSpec();
         spec.input = info.uri;
         spec.videoBitrate = bitrate;
-        spec.audioBitrate = audioBps;
+        spec.audioBitrate = batchAudioBps > 0 ? batchAudioBps : 128_000;
         spec.h265 = a.prefs.h265();
         spec.targetHeight = !state.usePlatform && effH < info.height
             ? effH : 0;
         spec.volumePercent = a.prefs.volumePercent();
-        spec.mute = a.prefs.mute();
+        spec.mute = a.prefs.mute() || batchAudioBps == 0;
         spec.frameRate = a.prefs.fps();
         a.executeJob(spec, info, "Batch", outName, limit, false,
             new MainActivity.JobCallback() {
@@ -2804,7 +2964,7 @@ final class Screens {
         col.addView(logoRow);
         col.addView(Ui.spacer(a, 18));
         TextView headline = Ui.text(a,
-            Boolean.TRUE.equals(data.pass) ? "PASS, bhejne ke qabil"
+            Boolean.TRUE.equals(data.pass) ? "PASS, ready to send"
                 : Boolean.FALSE.equals(data.pass)
                     ? "Finished, but over limit" : "Done",
             23, a.palette.text, true);
@@ -2921,6 +3081,7 @@ final class Screens {
         col.addView(actions);
 
         page.addView(a.scroll(col));
+        a.setBackRoute("Result", () -> a.showMain("Home"));
         a.setScreen(page);
     }
 
@@ -3032,6 +3193,7 @@ final class Screens {
         }
 
         page.addView(a.scroll(col));
+        a.setBackRoute("Compare", () -> a.showMain("Home"));
         a.setScreen(page);
     }
 

@@ -395,4 +395,122 @@ public final class Logic {
         return formatBytes(bytes);
     }
 
+
+    // -------------------------------------------------- navigation
+
+    /**
+     * Where system Back goes from a route. Null means close the app,
+     * which only happens on Home. Every other screen goes one level
+     * back inside the app.
+     */
+    public static String backRoute(String route) {
+        if (route == null || "Home".equals(route)) return null;
+        if ("SettingsSub".equals(route)) return "Settings";
+        return "Home";
+    }
+
+    // -------------------------------------------------- chip wrapping
+
+    /**
+     * How many rows wrapping chips need at a given width. Pure layout
+     * maths mirroring Ui.FlowLayout, unit tested so chips can never
+     * silently clip at the right edge again.
+     */
+    public static int flowRows(int[] chipWidths, int maxWidth, int gap) {
+        if (chipWidths == null || chipWidths.length == 0) return 0;
+        int rows = 1, x = 0;
+        for (int w : chipWidths) {
+            if (x > 0 && x + w > maxWidth) {
+                rows++;
+                x = 0;
+            }
+            x += w + gap;
+        }
+        return rows;
+    }
+
+    // -------------------------------------------------- platform icons
+
+    /** Icon key for a platform or preset name, for Ui.PlatformIconView. */
+    public static String platformIconKey(String name) {
+        String n = name == null ? "" : name.toLowerCase(Locale.US);
+        if (n.contains("whatsapp")) return "whatsapp";
+        if (n.contains("discord") || n.contains("nitro")) return "discord";
+        if (n.contains("email") || n.contains("mail")) return "email";
+        if (n.contains("tiktok")) return "tiktok";
+        if (n.contains("shorts") || n.contains("youtube")) return "youtube";
+        if (n.contains("instagram")) return "instagram";
+        if (n.contains("telegram") || n.contains("tg ")) return "telegram";
+        if (n.contains("messenger")) return "messenger";
+        if (n.contains("facebook")) return "facebook";
+        if (n.contains("github")) return "github";
+        if (n.contains("bluesky")) return "bluesky";
+        if (n.contains("reels") || n.contains("feed")) return "reels";
+        if (n.contains("stories")) return "stories";
+        if (n.contains("premium")) return "star";
+        if (n.equals("x") || n.contains("twitter")) return "x";
+        if (n.contains("exact")) return "target";
+        return "play";
+    }
+
+    // -------------------------------------------------- target planning
+
+    /**
+     * Honest plan for a target size. feasible means the estimate fits
+     * the limit. When the chosen audio bitrate alone would blow the
+     * target, audio is lowered step by step and audioLowered says so.
+     * When even the minimum video bitrate with no audio cannot fit
+     * (very long video, tiny limit), feasible is false and estimate
+     * is the smallest possible result, never a fake PASS.
+     */
+    public static final class TargetPlan {
+        public boolean feasible;
+        public int videoBitrate;
+        public int audioBitrate;
+        public boolean audioLowered;
+        public long estimateBytes;
+        public long minEstimateBytes;
+    }
+
+    public static TargetPlan targetPlan(long targetBytes, long durationMs,
+                                        int chosenAudioBps, boolean muted) {
+        TargetPlan plan = new TargetPlan();
+        plan.minEstimateBytes = estimateBytes(MIN_VIDEO_BITRATE, 0,
+            durationMs);
+        if (targetBytes <= 0 || durationMs <= 0) {
+            plan.feasible = false;
+            plan.videoBitrate = MIN_VIDEO_BITRATE;
+            plan.audioBitrate = muted ? 0 : chosenAudioBps;
+            plan.estimateBytes = estimateBytes(plan.videoBitrate,
+                plan.audioBitrate, durationMs);
+            return plan;
+        }
+        int[] audioSteps = muted
+            ? new int[]{0}
+            : new int[]{chosenAudioBps, 128_000, 96_000, 64_000,
+                        32_000, 0};
+        for (int audio : audioSteps) {
+            if (audio > chosenAudioBps && !muted) continue;
+            double totalBps = targetBytes * 8.0 * SAFE_MARGIN
+                / (durationMs / 1000.0);
+            double video = totalBps - audio;
+            if (video >= MIN_VIDEO_BITRATE) {
+                plan.feasible = true;
+                plan.videoBitrate = (int) Math.min(Integer.MAX_VALUE,
+                    Math.round(video));
+                plan.audioBitrate = audio;
+                plan.audioLowered = !muted && audio < chosenAudioBps;
+                plan.estimateBytes = estimateBytes(plan.videoBitrate,
+                    audio, durationMs);
+                return plan;
+            }
+        }
+        plan.feasible = false;
+        plan.videoBitrate = MIN_VIDEO_BITRATE;
+        plan.audioBitrate = 0;
+        plan.audioLowered = !muted && chosenAudioBps > 0;
+        plan.estimateBytes = plan.minEstimateBytes;
+        return plan;
+    }
+
 }

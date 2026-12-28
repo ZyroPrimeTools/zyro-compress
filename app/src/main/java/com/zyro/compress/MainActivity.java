@@ -49,6 +49,27 @@ public class MainActivity extends Activity {
     FrameLayout root;
     String currentTab = "Home";
     boolean mainShown = false;
+    // System Back: one level back inside the app. Only Home closes.
+    String currentRoute = "Home";
+    Runnable backAction = null;
+
+    /** Register where system Back goes from this screen. */
+    void setBackRoute(String route, Runnable action) {
+        currentRoute = route;
+        backAction = Logic.backRoute(route) == null ? null : action;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (backAction != null) {
+            Runnable action = backAction;
+            backAction = null;
+            haptic(root);
+            action.run();
+        } else {
+            super.onBackPressed();
+        }
+    }
 
     // Updater UI state (Settings card + prompt + install flow).
     TextView updateStatusView;
@@ -152,6 +173,12 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT));
         root.removeAllViews();
         root.addView(backdrop);
+        if (mainShown) {
+            content.setAlpha(0f);
+            content.setTranslationY(Ui.dp(this, 10));
+            content.animate().alpha(1f).translationY(0f)
+                .setDuration(180).start();
+        }
     }
 
     // ------------------------------------------------------------ picking
@@ -603,6 +630,11 @@ public class MainActivity extends Activity {
 
     void showMain(String tab) {
         currentTab = tab;
+        if ("Home".equals(tab)) {
+            setBackRoute("Home", null);
+        } else {
+            setBackRoute(tab, () -> showMain("Home"));
+        }
         LinearLayout shell = Ui.column(this);
         shell.setLayoutParams(new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -695,9 +727,18 @@ public class MainActivity extends Activity {
         LinearLayout col = Ui.column(this);
         col.setLayoutParams(new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(Ui.text(this, "ZYRO Compress", 17.5f, palette.text, true));
+        TextView appName = Ui.text(this, "ZYRO Compress", 17.5f,
+            palette.text, true);
+        appName.setSingleLine(true);
+        appName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(appName);
         if (subtitle != null && !subtitle.isEmpty()) {
-            col.addView(Ui.text(this, subtitle, 11.5f, palette.muted, false));
+            TextView sub = Ui.text(this, subtitle, 11.5f,
+                palette.muted, false);
+            sub.setSingleLine(true);
+            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            sub.setPadding(Ui.dp(this, 1), Ui.dp(this, 2), 0, 0);
+            col.addView(sub);
         }
         row.addView(col);
         FrameLayout bell = new FrameLayout(this);
@@ -726,17 +767,11 @@ public class MainActivity extends Activity {
         FrameLayout bar = new FrameLayout(this);
         bar.setPadding(Ui.dp(this, 16), Ui.dp(this, 16),
             Ui.dp(this, 16), Ui.dp(this, 10));
-        FrameLayout back = new FrameLayout(this);
-        back.setBackground(Ui.glass(this, palette, 999));
-        back.setLayoutParams(Ui.lp(Ui.dp(this, 40), Ui.dp(this, 40)));
-        TextView arrow = Ui.text(this, "\u2190", 19, palette.text, true);
-        arrow.setGravity(Gravity.CENTER);
-        back.addView(arrow, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT));
-        back.setOnClickListener(v -> onBack.run());
+        Ui.BackButton back = new Ui.BackButton(this, palette);
+        Ui.ripple(back, palette);
+        back.setOnClickListener(v -> { haptic(v); onBack.run(); });
         FrameLayout.LayoutParams backLp = new FrameLayout.LayoutParams(
-            Ui.dp(this, 40), Ui.dp(this, 40));
+            Ui.dp(this, 44), Ui.dp(this, 44));
         backLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
         bar.addView(back, backLp);
         TextView titleView = Ui.text(this, title, 17.5f, palette.text, true);
@@ -746,14 +781,20 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT);
         titleLp.gravity = Gravity.CENTER;
-        titleLp.setMargins(Ui.dp(this, 52), 0, Ui.dp(this, 52), 0);
+        titleLp.setMargins(Ui.dp(this, 56), 0, Ui.dp(this, 56), 0);
         bar.addView(titleView, titleLp);
         return bar;
     }
 
     ScrollView scroll(LinearLayout col) {
         ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
+        sv.setFillViewport(false);
+        sv.setClipToPadding(false);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        col.setLayoutParams(new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
         sv.addView(col);
         return sv;
     }

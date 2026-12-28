@@ -265,3 +265,62 @@ README.md + update.json + source in one batch, then verify live
 README, download URL and raw update.json. Until the release exists,
 update.json must not be pushed, or installed v1.0.1 would be offered
 a download that 404s.
+
+## v1.1.0 published (2026-12-29)
+- Release v1.1.0 Latest with APK asset 2.87 MB: https://github.com/ZyroPrimeTools/zyro-compress/releases/tag/v1.1.0
+- README + update.json pushed (commit c4faf7a); feed verified via GitHub API: versionCode 3, apkSize 3005802, correct APK URL. Raw CDN may lag a few minutes; app also has Releases API fallback.
+- Installed v1.0.1 should now receive the in-app update prompt; user device verdict pending.
+
+## v1.1.1 (versionCode 4): user screenshot fixes
+
+User tested v1.1.0 and marked UI issues on 7 screenshots. Design was
+approved overall; only fixes were made, approved parts untouched.
+
+- System Back now goes one level back inside the app from every
+  screen (tabs, setup, tools, scan, batch, result, compare, Settings
+  sub-screens). Only Home closes the app. Logic.backRoute is unit
+  tested. In-app back button redesigned: 44dp glass circle, gradient
+  hairline ring, clean chevron icon, ripple, same everywhere.
+- Chip clipping fixed at the root: horizontal chip scrollers removed.
+  New Ui.FlowLayout wraps chips to the next row (audio, filename
+  builder chosen/available, history filters, save location, batch,
+  tool options). Theme/Quality/Units/Codec groups are equal width
+  segmented rows. Chips slimmed to 36dp, tonal buttons 42dp.
+- Left-edge clipping and header subtitle overlap fixed (full-width
+  scroll child, no fill-viewport stretch, ellipsized header text).
+  Bottom padding raised so the last row scrolls fully into view.
+  Appearance gained a live preview card instead of empty space.
+- Platform brand icons: Ui.PlatformIconView draws recognizable
+  vector glyphs for WhatsApp, Discord, Email, TikTok, YT Shorts, X,
+  Instagram, Telegram, Facebook, Messenger, GitHub, BlueSky, Reels,
+  Stories and Premium, in brand colors with no green. Used in the
+  platform grid and target preset rows.
+- Platform Pass estimate honesty: Logic.targetPlan. Quality caps
+  resolution/audio and can never blow the target. Audio is lowered
+  step by step (down to mute) so feasible targets estimate inside
+  the limit with a PASS badge and a clear note. Impossible targets
+  (screenshot case: 3:52:24 video to WhatsApp 16 MB) now show
+  TOO LONG, the smallest possible estimate (about 133 MB, not the
+  old 293 MB), a plain English explanation, a Trim first button,
+  and Compress to smallest possible at 360p, 24fps, muted.
+- Roman Urdu removed from the whole UI (tile subtitle, preset
+  toasts, share text, result headline). Source scan clean.
+- Smoothness: 180ms screen fade/rise, settings search keeps focus
+  and cursor while typing, action rows share width evenly, update
+  button full width so its label never clips.
+
+Tests: 148/148 (30 Logic + 36 UpdateLogic + 31 ReworkTest + 51
+FixTest: back routes, chip wrap rows, platform icon keys, target
+plan feasible/audio-lowered/impossible/muted/big-limit).
+APK dist/Zyro-Compress-v1.1.1.apk 3013994 bytes, versionCode 4,
+signing certificate identical to v1.1.0 (apksigner verified),
+zipalign OK, permissions unchanged, no green, no em/en dash.
+NOT TESTED on device: back behaviour on the user's phone, chip
+wrapping at his exact width, platform icon look, estimate flow,
+both themes, update prompt from v1.1.0. Nothing is called perfect.
+
+Publish order: GitHub Release v1.1.1 with APK asset first (browser),
+then push README.md + update.json (prepared locally, exact size
+3013994), then verify live README, download URL and raw update.json.
+Source without README/update.json was pushed before the release so
+installed v1.1.0 never sees a 404 update.

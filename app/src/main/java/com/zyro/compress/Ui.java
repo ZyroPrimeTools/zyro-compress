@@ -174,8 +174,9 @@ public final class Ui {
         d.setCornerRadius(dp(c, 14));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         b.setBackground(d);
-        b.setPadding(dp(c, 16), 0, dp(c, 16), 0);
-        b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 44)));
+        b.setPadding(dp(c, 13), 0, dp(c, 13), 0);
+        b.setSingleLine(true);
+        b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 42)));
         b.setOnClickListener(click);
         b.setClickable(true);
         return b;
@@ -195,9 +196,9 @@ public final class Ui {
             d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
             b.setBackground(d);
         }
-        b.setPadding(dp(c, 14), 0, dp(c, 14), 0);
+        b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         LinearLayout.LayoutParams params =
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 38));
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 36));
         params.setMargins(0, 0, dp(c, 8), dp(c, 8));
         b.setLayoutParams(params);
         b.setOnClickListener(click);
@@ -206,7 +207,11 @@ public final class Ui {
     }
 
     public static TextView passBadge(Context c, boolean pass) {
-        TextView b = text(c, pass ? "PASS ✓" : "OVER LIMIT", 11, Color.WHITE, true);
+        return passBadge(c, pass, pass ? "PASS ✓" : "OVER LIMIT");
+    }
+
+    public static TextView passBadge(Context c, boolean pass, String label) {
+        TextView b = text(c, label, 11, Color.WHITE, true);
         b.setGravity(Gravity.CENTER);
         GradientDrawable badge = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
@@ -471,6 +476,9 @@ public final class Ui {
                 case "search":
                     circle(canvas, 11, 11, 6.5f);
                     line(canvas, 16, 16, 20.5f, 20.5f); break;
+                case "back":
+                    p.moveTo(15, 5); p.lineTo(8, 12); p.lineTo(15, 19);
+                    canvas.drawPath(p, paint); break;
                 case "chevron":
                     p.moveTo(9, 5); p.lineTo(16, 12); p.lineTo(9, 19);
                     canvas.drawPath(p, paint); break;
@@ -669,6 +677,327 @@ public final class Ui {
             canvas.drawPath(edge, paint);
             paint.setStyle(Paint.Style.FILL);
         }
+    }
+
+
+    /**
+     * Wrapping chip container. Chips never clip at the right edge:
+     * when a chip does not fit, it moves to the next row. This replaces
+     * horizontal chip scrollers, which cut chips in half on device.
+     */
+    public static final class FlowLayout extends ViewGroup {
+        private final int hGap;
+        private final int vGap;
+        public FlowLayout(Context c) {
+            super(c);
+            hGap = dp(c, 8);
+            vGap = dp(c, 8);
+        }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int maxW = MeasureSpec.getSize(widthSpec)
+                - getPaddingLeft() - getPaddingRight();
+            int x = 0, y = 0, rowH = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                measureChild(child, widthSpec, heightSpec);
+                int cw = child.getMeasuredWidth();
+                int ch = child.getMeasuredHeight();
+                if (x > 0 && x + cw > maxW) {
+                    x = 0;
+                    y += rowH + vGap;
+                    rowH = 0;
+                }
+                x += cw + hGap;
+                rowH = Math.max(rowH, ch);
+            }
+            int height = y + rowH + getPaddingTop() + getPaddingBottom();
+            setMeasuredDimension(MeasureSpec.getSize(widthSpec),
+                resolveSize(height, heightSpec));
+        }
+        @Override protected void onLayout(boolean changed, int l, int t,
+                                          int r, int b) {
+            int maxW = r - l - getPaddingLeft() - getPaddingRight();
+            int x = getPaddingLeft();
+            int y = getPaddingTop();
+            int rowH = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                int cw = child.getMeasuredWidth();
+                int ch = child.getMeasuredHeight();
+                if (x > getPaddingLeft()
+                        && x - getPaddingLeft() + cw > maxW) {
+                    x = getPaddingLeft();
+                    y += rowH + vGap;
+                    rowH = 0;
+                }
+                child.layout(x, y, x + cw, y + ch);
+                x += cw + hGap;
+                rowH = Math.max(rowH, ch);
+            }
+        }
+    }
+
+    public static FlowLayout flow(Context c) {
+        FlowLayout f = new FlowLayout(c);
+        f.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        return f;
+    }
+
+    /**
+     * Premium in-app back button: glass circle, gradient hairline ring,
+     * clean chevron. Same on every screen.
+     */
+    public static final class BackButton extends FrameLayout {
+        private final Palette palette;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        public BackButton(Context c, Palette p) {
+            super(c);
+            palette = p;
+            setWillNotDraw(false);
+            setContentDescription("Back");
+            setLayoutParams(lp(dp(c, 44), dp(c, 44)));
+            setElevation(dp(c, 5));
+            IconView chevron = icon(c, "back", 22,
+                p.dark ? Color.WHITE : 0xFF14142E);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                dp(c, 22), dp(c, 22));
+            lp.gravity = Gravity.CENTER;
+            addView(chevron, lp);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth(), h = getHeight();
+            float r = Math.min(w, h) / 2f - 1f;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                palette.dark ? new int[]{0x2EFFFFFF, 0x14FFFFFF}
+                             : new int[]{0xE6FFFFFF, 0xB3FFFFFF},
+                null, Shader.TileMode.CLAMP));
+            canvas.drawCircle(w / 2f, h / 2f, r, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, dp(getContext(), 1)));
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{0x802F7BFF, 0x807C5CFF, 0x80E84FA3}, null,
+                Shader.TileMode.CLAMP));
+            canvas.drawCircle(w / 2f, h / 2f, r, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(null);
+            super.onDraw(canvas);
+        }
+    }
+
+    /**
+     * Platform brand glyphs drawn as clean vectors in the design
+     * system. Recognizable shapes and brand colors, no green, no
+     * copied logo files. key comes from Logic.platformIconKey.
+     */
+    public static final class PlatformIconView extends View {
+        private final String key;
+        private final boolean onGradient;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        public PlatformIconView(Context c, String key, boolean onGradient) {
+            super(c);
+            this.key = key;
+            this.onGradient = onGradient;
+        }
+        private int brand() {
+            if (onGradient) return Color.WHITE;
+            switch (key) {
+                case "telegram": return 0xFF2AABEE;
+                case "facebook": return 0xFF3B82F6;
+                case "messenger": return 0xFFA855F7;
+                case "instagram": return PINK;
+                case "tiktok": return 0xFFFE2C55;
+                case "discord": return 0xFF5865F2;
+                case "youtube": return 0xFFFF4E45;
+                case "whatsapp": return 0xFF1287C9;
+                case "github": return 0xFF9D8CFF;
+                case "x": return 0xFFB9B9D9;
+                default: return VIOLET;
+            }
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float u = Math.min(w, h) / 24f;
+            canvas.translate((w - 24 * u) / 2f, (h - 24 * u) / 2f);
+            canvas.scale(u, u);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.9f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setShader(null);
+            paint.setColor(brand());
+            Path p = new Path();
+            switch (key) {
+                case "whatsapp": {
+                    canvas.drawCircle(12, 11, 7.5f, paint);
+                    p.moveTo(6.5f, 16.5f); p.lineTo(5, 20.5f);
+                    p.lineTo(9.5f, 18.8f); canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(9.2f, 8.2f);
+                    p.cubicTo(9.2f, 12.5f, 11.5f, 14.8f, 15.8f, 14.8f);
+                    canvas.drawPath(p, paint);
+                    break;
+                }
+                case "discord": {
+                    p.moveTo(5, 6); p.lineTo(19, 6); p.lineTo(20, 17);
+                    p.lineTo(15.5f, 20); p.lineTo(14.8f, 17.5f);
+                    p.lineTo(9.2f, 17.5f); p.lineTo(8.5f, 20);
+                    p.lineTo(4, 17); p.close();
+                    canvas.drawPath(p, paint);
+                    dot(canvas, 9, 12); dot(canvas, 15, 12);
+                    break;
+                }
+                case "email": {
+                    rect(canvas, 3.5f, 6, 20.5f, 18, 2.5f);
+                    p.moveTo(4.5f, 7.5f); p.lineTo(12, 13);
+                    p.lineTo(19.5f, 7.5f); canvas.drawPath(p, paint);
+                    break;
+                }
+                case "tiktok": {
+                    p.moveTo(14, 4); p.lineTo(14, 15);
+                    canvas.drawPath(p, paint);
+                    canvas.drawCircle(10.5f, 15.5f, 3.5f, paint);
+                    p.reset();
+                    p.moveTo(14, 4);
+                    p.cubicTo(15, 7, 17, 8.5f, 20, 8.8f);
+                    canvas.drawPath(p, paint);
+                    break;
+                }
+                case "youtube": {
+                    rect(canvas, 3, 6, 21, 18, 4.5f);
+                    p.moveTo(10.2f, 9.3f); p.lineTo(15.8f, 12);
+                    p.lineTo(10.2f, 14.7f); p.close();
+                    fill(canvas, p);
+                    break;
+                }
+                case "x": {
+                    paint.setStrokeWidth(2.4f);
+                    canvas.drawLine(5, 4.5f, 19, 19.5f, paint);
+                    canvas.drawLine(19, 4.5f, 5, 19.5f, paint);
+                    break;
+                }
+                case "instagram": {
+                    rect(canvas, 4, 4, 20, 20, 5.5f);
+                    canvas.drawCircle(12, 12, 3.8f, paint);
+                    dot(canvas, 17.2f, 6.8f);
+                    break;
+                }
+                case "telegram": {
+                    canvas.drawCircle(12, 12, 9, paint);
+                    p.moveTo(17.5f, 7.5f); p.lineTo(8, 11.8f);
+                    p.lineTo(11.2f, 13.2f); p.lineTo(12.4f, 16.8f);
+                    p.lineTo(14.6f, 14.2f); p.lineTo(17.5f, 7.5f);
+                    canvas.drawPath(p, paint);
+                    break;
+                }
+                case "facebook": {
+                    canvas.drawCircle(12, 12, 9, paint);
+                    p.moveTo(15, 8.5f); p.lineTo(13.2f, 8.5f);
+                    p.cubicTo(11.8f, 8.5f, 11.2f, 9.4f, 11.2f, 10.8f);
+                    p.lineTo(11.2f, 20);
+                    canvas.drawPath(p, paint);
+                    canvas.drawLine(8.8f, 13.2f, 14.2f, 13.2f, paint);
+                    break;
+                }
+                case "messenger": {
+                    p.moveTo(12, 4);
+                    p.cubicTo(6.8f, 4, 3.8f, 7.6f, 3.8f, 12);
+                    p.cubicTo(3.8f, 15, 5.4f, 17.4f, 8, 18.6f);
+                    p.lineTo(7.6f, 21.4f); p.lineTo(11, 19.6f);
+                    p.cubicTo(11.3f, 19.7f, 11.7f, 19.7f, 12, 19.7f);
+                    p.cubicTo(17.2f, 19.7f, 20.2f, 16.2f, 20.2f, 12);
+                    p.cubicTo(20.2f, 7.6f, 17.2f, 4, 12, 4);
+                    p.close(); canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(8, 13.8f); p.lineTo(11.2f, 10.4f);
+                    p.lineTo(13.2f, 12.6f); p.lineTo(16.2f, 9.8f);
+                    canvas.drawPath(p, paint);
+                    break;
+                }
+                case "github": {
+                    canvas.drawCircle(12, 13, 7.5f, paint);
+                    p.moveTo(6.2f, 8.2f); p.lineTo(5.4f, 4.6f);
+                    p.lineTo(9, 6.2f);
+                    p.moveTo(17.8f, 8.2f); p.lineTo(18.6f, 4.6f);
+                    p.lineTo(15, 6.2f);
+                    canvas.drawPath(p, paint);
+                    dot(canvas, 9.4f, 12.6f); dot(canvas, 14.6f, 12.6f);
+                    break;
+                }
+                case "bluesky": {
+                    p.moveTo(12, 11);
+                    p.cubicTo(9, 6.5f, 5.5f, 5, 4, 6);
+                    p.cubicTo(5, 11, 7.5f, 15, 12, 17);
+                    p.cubicTo(16.5f, 15, 19, 11, 20, 6);
+                    p.cubicTo(18.5f, 5, 15, 6.5f, 12, 11);
+                    canvas.drawPath(p, paint);
+                    break;
+                }
+                case "reels": {
+                    rect(canvas, 5, 4, 19, 20, 3.5f);
+                    canvas.drawLine(5, 8.5f, 19, 8.5f, paint);
+                    p.moveTo(10.2f, 11.2f); p.lineTo(15, 14);
+                    p.lineTo(10.2f, 16.8f); p.close();
+                    fill(canvas, p);
+                    break;
+                }
+                case "stories": {
+                    canvas.drawCircle(12, 12, 8.5f, paint);
+                    canvas.drawCircle(12, 12, 4.2f, paint);
+                    break;
+                }
+                case "target": {
+                    canvas.drawCircle(12, 12, 8.5f, paint);
+                    canvas.drawCircle(12, 12, 4.5f, paint);
+                    dot(canvas, 12, 12);
+                    break;
+                }
+                case "star": {
+                    p.moveTo(12, 4); p.lineTo(14.6f, 9.6f);
+                    p.lineTo(20.5f, 10.2f); p.lineTo(16, 14);
+                    p.lineTo(17.4f, 20); p.lineTo(12, 16.8f);
+                    p.lineTo(6.6f, 20); p.lineTo(8, 14);
+                    p.lineTo(3.5f, 10.2f); p.lineTo(9.4f, 9.6f);
+                    p.close(); canvas.drawPath(p, paint);
+                    break;
+                }
+                default: {
+                    canvas.drawCircle(12, 12, 7.5f, paint);
+                    p.moveTo(9.8f, 9.5f); p.lineTo(15.2f, 12);
+                    p.lineTo(9.8f, 14.5f); p.close();
+                    fill(canvas, p);
+                }
+            }
+        }
+        private void dot(Canvas c, float x, float y) {
+            Paint.Style old = paint.getStyle();
+            paint.setStyle(Paint.Style.FILL);
+            c.drawCircle(x, y, 1.15f, paint);
+            paint.setStyle(old);
+        }
+        private void rect(Canvas c, float l, float t, float r, float b,
+                          float rad) {
+            c.drawRoundRect(new RectF(l, t, r, b), rad, rad, paint);
+        }
+        private void fill(Canvas c, Path p) {
+            Paint.Style old = paint.getStyle();
+            paint.setStyle(Paint.Style.FILL);
+            c.drawPath(p, paint);
+            paint.setStyle(old);
+        }
+    }
+
+    public static PlatformIconView platformIcon(Context c, String key,
+                                                int sizeDp,
+                                                boolean onGradient) {
+        PlatformIconView v = new PlatformIconView(c, key, onGradient);
+        v.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
+        return v;
     }
 
 }

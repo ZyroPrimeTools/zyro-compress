@@ -8,7 +8,9 @@ javac -encoding UTF-8 -d build/test-classes \
   app/src/main/java/com/zyro/compress/Logic.java \
   app/src/main/java/com/zyro/compress/UpdateLogic.java \
   app/src/main/java/com/zyro/compress/GifEncoder.java \
-  tests/LogicTest.java tests/UpdateLogicTest.java tests/ReworkTest.java
+  tests/LogicTest.java tests/UpdateLogicTest.java tests/ReworkTest.java \
+  tests/FixTest.java
 java -cp build/test-classes com.zyro.compress.LogicTest
 java -cp build/test-classes com.zyro.compress.UpdateLogicTest
 java -cp build/test-classes com.zyro.compress.ReworkTest
+java -cp build/test-classes com.zyro.compress.FixTest
