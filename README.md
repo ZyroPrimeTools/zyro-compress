@@ -4,7 +4,7 @@
 
 ## ⬇️ Download
 
-### [📥 Download Zyro Compress v1.1.1 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.1.1/Zyro-Compress-v1.1.1.apk)
+### [📥 Download Zyro Compress v1.2.0 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.2.0/Zyro-Compress-v1.2.0.apk)
 
 Direct APK, no zip. Android 10 or newer. After installing, future
 updates arrive inside the app direct from GitHub.
@@ -71,12 +71,12 @@ a corrected bitrate. No guessing, no "probably fits".
 4. Open Zyro Compress, pick a big video, choose WhatsApp 16 MB in
    Platform Pass, and watch it pass.
 
-Updating from an older version: install v1.1.1 over it, or accept the in-app update prompt. Same signing key, your
+Updating from an older version: install v1.2.0 over it, or accept the in-app update prompt. Same signing key, your
 settings and history stay.
 
 ## 🛠️ Technical
 
-- Package `com.zyro.compress` · Version 1.1.1 (versionCode 4)
+- Package `com.zyro.compress` · Version 1.2.0 (versionCode 5)
 - Min Android 10 (API 29) · Target Android 14 (API 34)
 - Engine: Jetpack Media3 Transformer, Android hardware encoder
 - APK size: about 2.9 MB
