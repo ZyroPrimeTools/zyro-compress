@@ -1,15 +1,63 @@
-# Zyro Compress Privacy
+# Zyro Compress Privacy Policy
 
-- Videos are processed on your phone only, using the Android
-  hardware encoder. Nothing is uploaded anywhere.
-- No account, no login, no analytics, no tracking, no ads SDK,
-  no watermark.
-- Internet permission is used only to check and download app
-  updates from the GitHub repository
-  ZyroPrimeTools/zyro-compress. Every tool works fully offline.
-- Media permission is used only for Smart Scan, to list large
-  videos already on your device so you can compress them.
-- Your original video files are never modified. Compressed copies
-  are saved to Movies/ZyroCompress (or the folder you choose in
-  Settings).
-- App settings and compression history stay on your phone.
+Your videos never leave this phone. Zyro Compress works on-device,
+and this page explains exactly what the app does with data.
+
+## What is processed on your phone
+
+Every video you compress, trim, resize, convert or turn into a GIF
+is processed on this phone with the Android hardware encoder.
+Thumbnails, sizes and the PASS measurement are also calculated here.
+
+## What is never uploaded
+
+Your videos, photos, audio, filenames and history are never uploaded
+anywhere. There is no account, no login, no analytics, no tracking
+and no watermark.
+
+## Internet use
+
+Internet permission is used for one thing only: checking and
+downloading app updates from the GitHub repository
+ZyroPrimeTools/zyro-compress. Every tool works fully offline. An
+update downloads only after you tap Download, and its package and
+signature are verified before install.
+
+## Permissions, and why
+
+- Video access is asked only for Smart Scan, to list the largest
+  videos already on your device.
+- Notification permission is asked only when an update download
+  starts, to show its progress.
+- Install permission is used only to install an update you approved.
+
+## Where your data lives
+
+Settings, presets and compression history stay in the app storage on
+this phone. Finished videos are saved to the gallery folder you
+choose in Settings. Your original files are never modified.
+
+## Deleting your data
+
+Clear history in Files to remove the job list, delete finished files
+from Files or your gallery, reset settings in About, or uninstall
+the app to remove its settings and history completely.
+
+## Ads and Premium
+
+This version has no ads and no ads SDK, so no ad company receives
+any data. Premium is not live yet and nothing can be purchased. If
+that ever changes, this policy will say so clearly before it happens.
+
+## Children and third parties
+
+The app is a general video tool and does not collect personal data
+from anyone, including children. The only third party the app talks
+to is GitHub, and only for the update check described above.
+
+## Changes to this policy
+
+If a future version changes any of this, the change will be written
+here and in the release notes before you install that version.
+
+Developer: Z.A.K.

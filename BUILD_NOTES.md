@@ -324,3 +324,96 @@ then push README.md + update.json (prepared locally, exact size
 3013994), then verify live README, download URL and raw update.json.
 Source without README/update.json was pushed before the release so
 installed v1.1.0 never sees a 404 update.
+
+## v1.2.0 (versionCode 5): premium polish from user device notes
+
+User checked v1.1.1, noted 11 issues (NEXT_UPDATE_NOTES.md), then
+asked for the fix build plus anything he missed, at a five-brand
+team standard. All 11 notes plus self-found audit fixes shipped.
+
+- Blink root cause: every tap rebuilt the whole screen on a brand
+  new backdrop with content fading in from alpha 0. Now one
+  persistent backdrop lives for the session, navigation crossfades
+  with rise/slide above it, and in-place refreshes (save location,
+  filename builder, every chip, filter, slider, theme) crossfade
+  over the old state with scroll position preserved. No black
+  blink, no jump to top, anywhere.
+- Motion system: 250ms navigation, back direction slide, staggered
+  card entry, theme backdrop colour crossfade, animated toggle
+  knob, animated job progress, PASS result logo celebration,
+  press scale on every tappable surface, sheet dialog entry.
+  Reduce motion setting in Appearance, plus the system animator
+  scale is respected.
+- Press effect: ripple masked to the exact rounded shape of each
+  card, row, chip, tile, tab and button, foreground ripple on
+  custom-drawn surfaces (hero, back button). Hold never grows a
+  big circle across the card.
+- Haptics: CONTEXT_CLICK for main actions, CLOCK_TICK for
+  selections, 160ms dedupe so one action can never double buzz,
+  system Back adds no app haptic (the system already answers),
+  toggle ticks after the change so switching haptics off is
+  silent. Settings toggle respected everywhere.
+- Platform Pass hero: social platform icons (WhatsApp, Discord,
+  TikTok, YT Shorts, X, Instagram, Telegram) inside the card,
+  each tap preselects that platform in setup. Email is not social
+  and stays out of the hero. Home and Compress heroes are mirrored
+  variants with different subtitles, no repeated WhatsApp card.
+  Icon size adapts to narrow screens.
+- Home footer line removed. Files header clean, job summary moved
+  into a premium card below the filters with total saved and a
+  Newest first pill. Filter chips wrap, verified in code.
+- Roman Urdu: the three tile subtitles the previous scan missed
+  are English now. Verified with a word-boundary scan over every
+  string literal in the app: zero hits.
+- About card compacted, Privacy Policy card added with a full
+  professional in-app policy (on-device processing, no upload,
+  internet only for GitHub updates, permission reasons, data
+  location, deletion, honest ads/Premium state, children and
+  third parties, policy changes). PRIVACY.md updated to match.
+  allowBackup turned off so settings/history stay on the phone.
+- Appearance: live preview with logo, chips, PASS badge and tab
+  pill, Reduce motion toggle, light theme logo saturated with
+  elevation, PASS badge contrast fixed for light theme.
+
+Self-found audit fixes (not in the user notes): settings search
+filters in place without resetting keyboard, cursor or scroll;
+filename preview updates while typing prefix/suffix and duplicate
+tokens are refused with a message; slider labels move live during
+drag (ratio, volume, trim, GIF start); Compare play/pause/restart
+act in place instead of recreating both players; saved preset chip
+opens a real chooser instead of only the first preset; Batch
+offers all 8 platforms and applies the height cap and correct
+audio values in platform mode; destructive actions ask first
+(clear history, delete file, delete preset, reset settings and
+sections) with delete shown in pink; notification permission is
+asked when an update download starts, not cold on first launch;
+Recent is a horizontal rail again; Activity scrolls; duplicate
+header subtitles removed; Updates and Premium screens gained
+useful honest content instead of empty space; Resize refuses
+upscale on already-small videos; target preset size capped;
+Smart Scan permission denial explains itself; history guards
+empty file URIs; accessibility labels and selected states on
+tabs, chips, toggles, bell, hero icons and rows; toast length
+matches message length; splash is shorter and cannot reopen the
+app after the user leaves.
+
+Tests: 165/165 (30 Logic + 36 UpdateLogic + 31 ReworkTest + 51
+FixTest + 17 PolishTest: social platform list, hero preselect,
+haptic dedupe window, motion duration bounds).
+APK dist/Zyro-Compress-v1.2.0.apk 3026282 bytes, versionCode 5,
+SHA-256 c7d411bc4f2a79c5f4ddea0cbb28c2c1dbfc807ad1e1863f681c085c8962a25a,
+signing certificate identical to v1.1.1 (apksigner verified),
+zipalign OK, permissions unchanged, no green-dominant colour in
+source, no em/en dash, Roman Urdu literal scan zero hits,
+premium honesty unchanged (no ads, no purchase button).
+NOT TESTED on device: motion feel, haptic feel, ripple look,
+hero icon taps, theme crossfade, privacy screen, both themes,
+update prompt from v1.1.1, plus earlier hardware items. Nothing
+is called perfect, the device verdict is the user's.
+
+Publish order: GitHub Release v1.2.0 with APK asset first
+(browser), then push README.md + update.json (parent prepares
+feed with exact size 3026282, versionCode 5), then verify live
+README, download URL and raw update.json. Source without
+README/update.json is pushed before the release so installed
+v1.1.1 never sees a 404 update.

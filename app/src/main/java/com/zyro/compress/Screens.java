@@ -1,6 +1,7 @@
 package com.zyro.compress;
 
-import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.drawable.ColorDrawable;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -59,8 +60,9 @@ final class Screens {
             sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(sub);
         }
-        card.setOnClickListener(v -> { a.haptic(v); click.run(); });
-        Ui.ripple(card, a.palette);
+        card.setContentDescription(title);
+        card.setOnClickListener(v -> { a.hapticTick(v); click.run(); });
+        Ui.ripple(card, a.palette, 22);
         return card;
     }
 
@@ -73,7 +75,10 @@ final class Screens {
         row.addView(t);
         if (action != null) {
             TextView act = Ui.text(a, action, 12.5f, Ui.VIOLET, true);
-            act.setOnClickListener(v -> click.run());
+            act.setPadding(Ui.dp(a, 10), Ui.dp(a, 8),
+                Ui.dp(a, 2), Ui.dp(a, 8));
+            Ui.pressable(act);
+            act.setOnClickListener(v -> { a.hapticTick(v); click.run(); });
             row.addView(act);
         }
         return row;
@@ -114,6 +119,55 @@ final class Screens {
             card.addView(Ui.primaryButton(a, button, v -> click.run()));
         }
         return card;
+    }
+
+
+    /** Premium in-app sheet dialog, same glass system as every screen. */
+    static Dialog sheetDialog(MainActivity a, String title, View body,
+                            String positiveLabel, Runnable onPositive) {
+        Dialog dialog = new Dialog(a);
+        LinearLayout card = Ui.card(a, a.palette);
+        card.setPadding(Ui.dp(a, 20), Ui.dp(a, 20),
+            Ui.dp(a, 20), Ui.dp(a, 18));
+        card.addView(Ui.text(a, title, 17, a.palette.text, true));
+        card.addView(Ui.spacer(a, 12));
+        if (body != null) card.addView(body);
+        card.addView(Ui.spacer(a, 16));
+        card.addView(Ui.primaryButton(a, positiveLabel, v -> {
+            dialog.dismiss();
+            if (onPositive != null) onPositive.run();
+        }));
+        card.addView(Ui.spacer(a, 10));
+        LinearLayout cancelRow = Ui.row(a);
+        cancelRow.setGravity(Gravity.CENTER);
+        cancelRow.addView(Ui.tonalButton(a, a.palette, "Cancel",
+            v -> dialog.dismiss()));
+        card.addView(cancelRow);
+        dialog.setContentView(card);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(
+                (int) (a.getResources().getDisplayMetrics().widthPixels * 0.92),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+        if (a.motionEnabled()) {
+            card.setAlpha(0f);
+            card.setTranslationY(Ui.dp(a, 16));
+            card.animate().alpha(1f).translationY(0f)
+                .setDuration(220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                .start();
+        }
+        return dialog;
+    }
+
+    /** Destructive actions always ask first, premium style. */
+    static void confirmDialog(MainActivity a, String title, String body,
+                              String positiveLabel, Runnable onPositive) {
+        TextView text = Ui.text(a, body, 13, a.palette.muted, false);
+        sheetDialog(a, title, text, positiveLabel, onPositive);
     }
 
     static LinearLayout tileRow(MainActivity a, View... tiles) {
@@ -239,10 +293,24 @@ final class Screens {
         track.addView(fill);
         card.addView(track);
         Runnable paintBar = () -> track.post(() -> {
+            int target = track.getWidth() * a.jobProgress / 100;
             FrameLayout.LayoutParams flp =
                 (FrameLayout.LayoutParams) fill.getLayoutParams();
-            flp.width = track.getWidth() * a.jobProgress / 100;
-            fill.setLayoutParams(flp);
+            if (!a.motionEnabled() || flp.width == target) {
+                flp.width = target;
+                fill.setLayoutParams(flp);
+                return;
+            }
+            android.animation.ValueAnimator anim =
+                android.animation.ValueAnimator.ofInt(flp.width, target);
+            anim.setDuration(280);
+            anim.setInterpolator(
+                new android.view.animation.DecelerateInterpolator());
+            anim.addUpdateListener(an -> {
+                flp.width = (int) an.getAnimatedValue();
+                fill.setLayoutParams(flp);
+            });
+            anim.start();
         });
         paintBar.run();
         card.addView(Ui.spacer(a, 12));
@@ -295,16 +363,22 @@ final class Screens {
             statsRow.addView(statsCol);
             TextView view = Ui.text(a, "View  ›", 12.5f, a.palette.text, true);
             view.setBackground(Ui.glass(a, a.palette, 999));
-            view.setPadding(Ui.dp(a, 15), Ui.dp(a, 8),
-                Ui.dp(a, 15), Ui.dp(a, 8));
-            view.setOnClickListener(v -> a.showMain("Files"));
+            view.setPadding(Ui.dp(a, 15), Ui.dp(a, 9),
+                Ui.dp(a, 15), Ui.dp(a, 9));
+            view.setContentDescription("View saved space");
+            Ui.ripple(view, a.palette, 999);
+            Ui.pressable(view);
+            view.setOnClickListener(v -> {
+                a.hapticTick(v);
+                a.showMain("Files");
+            });
             statsRow.addView(view);
             stats.addView(statsRow);
             col.addView(stats);
             col.addView(Ui.spacer(a, 14));
         }
 
-        col.addView(heroCard(a));
+        col.addView(heroCard(a, false));
         col.addView(Ui.spacer(a, 20));
 
         col.addView(sectionHead(a, "Tools", "See all",
@@ -326,15 +400,15 @@ final class Screens {
         col.addView(sectionHead(a, "Compress", null, null));
         col.addView(Ui.spacer(a, 11));
         col.addView(tileRow(a,
-            toolTile(a, "spark", "Quick Compress", "Ek tap, smart size",
+            toolTile(a, "spark", "Quick Compress", "One tap, smart size",
                 () -> a.pickVideoInfo(info -> setup(a, info, "Quick"))),
             toolTile(a, "custom", "Custom Size", "Target exact MB",
                 () -> a.pickVideoInfo(info -> setup(a, info, "Custom")))));
         col.addView(Ui.spacer(a, 12));
         col.addView(tileRow(a,
-            toolTile(a, "scan", "Smart Scan", "Bari videos dhoondo",
+            toolTile(a, "scan", "Smart Scan", "Find large videos",
                 () -> scan(a)),
-            toolTile(a, "batch", "Batch", "Kai videos ek sath",
+            toolTile(a, "batch", "Batch", "Many videos at once",
                 () -> pickBatch(a))));
         col.addView(Ui.spacer(a, 20));
 
@@ -394,58 +468,93 @@ final class Screens {
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 sizeRow.addView(sizes);
                 if (Boolean.TRUE.equals(e.pass)) {
-                    sizeRow.addView(Ui.passBadge(a, true));
+                    sizeRow.addView(Ui.passBadge(a, a.palette, true));
                 }
                 card.addView(sizeRow);
-                card.setOnClickListener(v -> a.showMain("Files"));
+                Ui.ripple(card, a.palette, 22);
+                card.setOnClickListener(v -> {
+                    a.hapticTick(v);
+                    a.showMain("Files");
+                });
                 recentRow.addView(card);
             }
-            col.addView(flowOf(a, recentRow));
+            android.widget.HorizontalScrollView recentScroll =
+                new android.widget.HorizontalScrollView(a);
+            recentScroll.setHorizontalScrollBarEnabled(false);
+            recentScroll.setClipToPadding(false);
+            recentScroll.addView(recentRow);
+            col.addView(recentScroll);
             col.addView(Ui.spacer(a, 18));
         }
-
-        TextView footer = Ui.text(a,
-            "Free. Private. No watermark. On-device.", 11.5f,
-            a.palette.muted, false);
-        footer.setGravity(Gravity.CENTER);
-        col.addView(footer);
 
         page.addView(a.scroll(col));
         return page;
     }
 
-    /** FEATURED Platform Pass hero, exact board treatment. */
-    static View heroCard(MainActivity a) {
-        Ui.HeroView hero = new Ui.HeroView(a);
+    /**
+     * FEATURED Platform Pass hero. Every social platform gets its own
+     * small premium icon in the card; tapping an icon goes straight
+     * to that platform target. Home and Compress use mirrored
+     * variants, never the same single-platform card twice.
+     */
+    static View heroCard(MainActivity a, boolean flip) {
+        Ui.HeroView hero = new Ui.HeroView(a, flip);
         hero.setLayoutParams(Ui.lp(
-            ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 132)));
+            ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 154)));
         LinearLayout inner = Ui.column(a);
-        inner.setPadding(Ui.dp(a, 20), Ui.dp(a, 18),
-            Ui.dp(a, 20), Ui.dp(a, 18));
+        inner.setPadding(Ui.dp(a, 20), Ui.dp(a, 16),
+            Ui.dp(a, 20), Ui.dp(a, 16));
         inner.addView(Ui.spacedLabel(a, "FEATURED", 10.5f,
             0xD9FFFFFF, 0.22f));
-        inner.addView(Ui.spacer(a, 6));
+        inner.addView(Ui.spacer(a, 5));
         inner.addView(Ui.text(a, "Platform Pass", 26, Color.WHITE, true));
-        inner.addView(Ui.spacer(a, 3));
-        inner.addView(Ui.text(a, "WhatsApp 16 MB", 13.5f,
-            0xEBFFFFFF, false));
+        inner.addView(Ui.spacer(a, 2));
+        inner.addView(Ui.text(a,
+            flip ? "Measured PASS check for every limit"
+                 : "Pick where the video will be sent",
+            13, 0xEBFFFFFF, false));
+        inner.addView(Ui.spacer(a, 13));
+        LinearLayout icons = Ui.row(a);
+        Logic.Platform[] social = Logic.socialPlatforms();
+        int screenDp = Math.round(a.getResources().getDisplayMetrics()
+            .widthPixels / a.getResources().getDisplayMetrics().density);
+        int iconCircle = Math.max(32,
+            Math.min(38, (screenDp - 80 - 24) / Math.max(1, social.length)));
+        for (int i = 0; i < social.length; i++) {
+            Logic.Platform platform = social[i];
+            FrameLayout circle = new FrameLayout(a);
+            circle.setBackground(Ui.solid(a, 0x33FFFFFF, 999));
+            circle.setLayoutParams(Ui.lp(Ui.dp(a, iconCircle), Ui.dp(a, iconCircle)));
+            circle.setContentDescription(
+                "Compress for " + platform.label());
+            Ui.PlatformIconView icon = Ui.platformIcon(a,
+                Logic.platformIconKey(platform.name), 21, true);
+            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(
+                Ui.dp(a, 21), Ui.dp(a, 21));
+            ilp.gravity = Gravity.CENTER;
+            circle.addView(icon, ilp);
+            Ui.foregroundRipple(circle, 999);
+            Ui.pressable(circle);
+            circle.setOnClickListener(v -> {
+                a.hapticTick(v);
+                a.pickVideoInfo(info -> setupPlatform(a, info, platform));
+            });
+            icons.addView(circle);
+            if (i < social.length - 1) {
+                View gap = new View(a);
+                gap.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, 1, 1f));
+                icons.addView(gap);
+            }
+        }
+        inner.addView(icons);
         hero.addView(inner, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT));
-        FrameLayout arrowWrap = new FrameLayout(a);
-        arrowWrap.setBackground(Ui.solid(a, 0x40FFFFFF, 999));
-        Ui.IconView arrow = Ui.icon(a, "arrow", 19, Color.WHITE);
-        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(
-            Ui.dp(a, 19), Ui.dp(a, 19));
-        alp.gravity = Gravity.CENTER;
-        arrowWrap.addView(arrow, alp);
-        FrameLayout.LayoutParams awlp = new FrameLayout.LayoutParams(
-            Ui.dp(a, 38), Ui.dp(a, 38));
-        awlp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        awlp.setMargins(0, 0, Ui.dp(a, 18), 0);
-        hero.addView(arrowWrap, awlp);
+        Ui.foregroundRipple(hero, 26);
+        hero.setContentDescription("Platform Pass");
         hero.setOnClickListener(v -> {
-            a.haptic(v);
+            a.hapticTick(v);
             a.pickVideoInfo(info -> setup(a, info, "Platform"));
         });
         return hero;
@@ -457,12 +566,12 @@ final class Screens {
         LinearLayout page = Ui.column(a);
         page.addView(a.header(""));
         LinearLayout col = padded(a, Ui.column(a));
-        col.addView(heroCard(a));
+        col.addView(heroCard(a, true));
         col.addView(Ui.spacer(a, 20));
         col.addView(sectionHead(a, "Compress", null, null));
         col.addView(Ui.spacer(a, 11));
         col.addView(tileRow(a,
-            toolTile(a, "spark", "Quick Compress", "Ek tap, smart size",
+            toolTile(a, "spark", "Quick Compress", "One tap, smart size",
                 () -> a.pickVideoInfo(info -> setup(a, info, "Quick"))),
             toolTile(a, "check", "For Platform", "Auto-fit size limits",
                 () -> a.pickVideoInfo(info -> setup(a, info, "Platform")))));
@@ -513,7 +622,7 @@ final class Screens {
 
     static View activity(MainActivity a) {
         LinearLayout page = Ui.column(a);
-        page.addView(a.header("Activity"));
+        page.addView(a.header(""));
         LinearLayout col = padded(a, Ui.column(a));
         if (a.jobRunning) {
             col.addView(jobCard(a, () -> a.showMain("Activity")));
@@ -545,7 +654,7 @@ final class Screens {
                 v -> a.showMain("Home")));
             col.addView(card);
         }
-        page.addView(col);
+        page.addView(a.scroll(col));
         return page;
     }
 
@@ -558,24 +667,63 @@ final class Screens {
     static View historyFiltered(MainActivity a, String filter) {
         LinearLayout page = Ui.column(a);
         List<Store.HistoryEntry> entries = Store.loadHistory(a);
-        page.addView(a.header(entries.size() + " finished jobs · newest first"));
+        page.addView(a.header(""));
         LinearLayout col = padded(a, Ui.column(a));
 
         LinearLayout chips = Ui.row(a);
         for (String f : new String[]{"All", "Today", "This Week", "Compressed", "Tools", "PASS"}) {
             chips.addView(Ui.chip(a, a.palette, f, f.equals(filter),
-                v -> a.setScreen(wrapMain(a, "Files",
+                v -> a.refreshScreen(wrapMain(a, "Files",
                     historyFiltered(a, f)))));
         }
         if (!entries.isEmpty()) {
-            chips.addView(Ui.chip(a, a.palette, "Clear all", false, v -> {
-                Store.saveHistory(a, new ArrayList<>());
-                a.toast("History cleared. Files stay in gallery.");
-                a.showMain("Files");
-            }));
+            chips.addView(Ui.chip(a, a.palette, "Clear all", false, v ->
+                confirmDialog(a, "Clear history?",
+                    "This removes the list only. Your finished files "
+                        + "stay in the gallery.",
+                    "Clear history", () -> {
+                        Store.saveHistory(a, new ArrayList<>());
+                        a.toast("History cleared. Files stay in gallery.");
+                        a.refreshScreen(wrapMain(a, "Files",
+                            historyFiltered(a, "All")));
+                    })));
         }
         col.addView(flowOf(a, chips));
-        col.addView(Ui.spacer(a, 6));
+        col.addView(Ui.spacer(a, 4));
+        // Job summary lives down here in its own premium card, so the
+        // header stays clean like every other screen.
+        LinearLayout summary = Ui.card(a, a.palette);
+        summary.setPadding(Ui.dp(a, 14), Ui.dp(a, 11),
+            Ui.dp(a, 14), Ui.dp(a, 11));
+        LinearLayout summaryRow = Ui.row(a);
+        summaryRow.addView(Ui.iconTile2(a, a.palette, "history", 38));
+        summaryRow.addView(Ui.hSpacer(a, 12));
+        LinearLayout summaryCol = Ui.column(a);
+        summaryCol.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        long totalSaved = 0;
+        for (Store.HistoryEntry e : entries) {
+            totalSaved += Math.max(0, e.inputBytes - e.outputBytes);
+        }
+        summaryCol.addView(Ui.text(a,
+            entries.size() + (entries.size() == 1
+                ? " finished job" : " finished jobs"),
+            14, a.palette.text, true));
+        summaryCol.addView(Ui.text(a,
+            entries.isEmpty() ? "Finished jobs will appear here"
+                : Logic.formatBytesUnit(totalSaved, a.prefs.units())
+                    + " saved in total",
+            11.5f, a.palette.muted, false));
+        summaryRow.addView(summaryCol);
+        TextView order = Ui.text(a, "Newest first", 11,
+            a.palette.muted, true);
+        order.setBackground(Ui.glass(a, a.palette, 999));
+        order.setPadding(Ui.dp(a, 11), Ui.dp(a, 6),
+            Ui.dp(a, 11), Ui.dp(a, 6));
+        summaryRow.addView(order);
+        summary.addView(summaryRow);
+        col.addView(summary);
+        col.addView(Ui.spacer(a, 8));
 
         List<Store.HistoryEntry> shown = new ArrayList<>();
         for (Store.HistoryEntry e : entries) {
@@ -638,7 +786,11 @@ final class Screens {
                 card.setPadding(Ui.dp(a, 10), Ui.dp(a, 10),
                     Ui.dp(a, 10), Ui.dp(a, 10));
                 LinearLayout row = Ui.row(a);
-                row.addView(a.thumbView(Uri.parse(e.outputUri), 80, 50));
+                if (e.outputUri != null && !e.outputUri.isEmpty()) {
+                    row.addView(a.thumbView(Uri.parse(e.outputUri), 80, 50));
+                } else {
+                    row.addView(Ui.iconTile2(a, a.palette, "history", 50));
+                }
                 row.addView(Ui.hSpacer(a, 12));
                 LinearLayout info = Ui.column(a);
                 info.setLayoutParams(new LinearLayout.LayoutParams(
@@ -657,7 +809,7 @@ final class Screens {
                         .format(new Date(e.timeMs)),
                     11, a.palette.muted, false));
                 row.addView(info);
-                if (e.pass != null) row.addView(Ui.passBadge(a, e.pass));
+                if (e.pass != null) row.addView(Ui.passBadge(a, a.palette, e.pass));
                 card.addView(row);
                 card.addView(Ui.spacer(a, 9));
                 LinearLayout actions = Ui.row(a);
@@ -666,6 +818,10 @@ final class Screens {
                 String mime = gif ? "image/gif"
                     : audio ? "audio/mp4" : "video/mp4";
                 actions.addView(Ui.tonalButton(a, a.palette, "Share", v -> {
+                    if (e.outputUri == null || e.outputUri.isEmpty()) {
+                        a.toast("File not found.");
+                        return;
+                    }
                     try {
                         Intent intent = new Intent(Intent.ACTION_SEND);
                         intent.setType(mime);
@@ -678,6 +834,10 @@ final class Screens {
                     }
                 }));
                 actions.addView(Ui.tonalButton(a, a.palette, "Open", v -> {
+                    if (e.outputUri == null || e.outputUri.isEmpty()) {
+                        a.toast("File not found.");
+                        return;
+                    }
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW);
                         intent.setDataAndType(Uri.parse(e.outputUri), mime);
@@ -687,20 +847,29 @@ final class Screens {
                         a.toast("No player found.");
                     }
                 }));
-                actions.addView(Ui.tonalButton(a, a.palette, "Delete", v -> {
-                    try {
-                        a.getContentResolver().delete(
-                            Uri.parse(e.outputUri), null, null);
-                    } catch (Exception ignored) {}
-                    List<Store.HistoryEntry> left = new ArrayList<>();
-                    for (Store.HistoryEntry x : Store.loadHistory(a)) {
-                        if (x.id != e.id) left.add(x);
-                    }
-                    Store.saveHistory(a, left);
-                    a.toast("Deleted.");
-                    a.setScreen(wrapMain(a, "Files",
-                        historyFiltered(a, filter)));
-                }));
+                TextView deleteBtn = Ui.tonalButton(a, a.palette, "Delete",
+                    v -> confirmDialog(a, "Delete this file?",
+                        "The finished file will be deleted from your "
+                            + "gallery. The original video is not touched.",
+                        "Delete file", () -> {
+                            try {
+                                if (e.outputUri != null
+                                        && !e.outputUri.isEmpty()) {
+                                    a.getContentResolver().delete(
+                                        Uri.parse(e.outputUri), null, null);
+                                }
+                            } catch (Exception ignored) {}
+                            List<Store.HistoryEntry> left = new ArrayList<>();
+                            for (Store.HistoryEntry x : Store.loadHistory(a)) {
+                                if (x.id != e.id) left.add(x);
+                            }
+                            Store.saveHistory(a, left);
+                            a.toast("Deleted.");
+                            a.refreshScreen(wrapMain(a, "Files",
+                                historyFiltered(a, filter)));
+                        }));
+                deleteBtn.setTextColor(Ui.PINK);
+                actions.addView(deleteBtn);
                 equalizeChildren(a, actions);
                 card.addView(actions);
                 col.addView(card);
@@ -746,10 +915,9 @@ final class Screens {
 
     static View settingsFiltered(MainActivity a, String query) {
         LinearLayout page = Ui.column(a);
-        page.addView(a.header("Settings"));
+        page.addView(a.header(""));
         LinearLayout col = padded(a, Ui.column(a));
 
-        // Search settings, Compressor style
         LinearLayout searchWrap = Ui.row(a);
         searchWrap.setBackground(Ui.glass(a, a.palette, 16));
         searchWrap.setPadding(Ui.dp(a, 14), 0, Ui.dp(a, 8), 0);
@@ -763,34 +931,15 @@ final class Screens {
         search.setBackground(null);
         search.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, 50), 1f));
-        search.setSelection(search.getText().length());
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(
-                CharSequence s, int st, int c, int af) {}
-            @Override public void onTextChanged(
-                CharSequence s, int st, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) {
-                String q = s.toString();
-                if (!q.equals(query)) {
-                    a.setScreen(wrapMain(a, "Settings",
-                        settingsFiltered(a, q)));
-                }
-            }
-        });
         searchWrap.addView(search);
-        if (!query.isEmpty()) {
-            search.post(() -> {
-                search.requestFocus();
-                search.setSelection(search.getText().length());
-            });
-        }
         col.addView(searchWrap);
         col.addView(Ui.spacer(a, 14));
 
-        // App card with version
         LinearLayout appCard = Ui.card(a, a.palette);
         LinearLayout appRow = Ui.row(a);
-        appRow.addView(Ui.logo(a, 48));
+        Ui.LogoView appLogo = Ui.logo(a, 48);
+        appLogo.setElevation(Ui.dp(a, 8));
+        appRow.addView(appLogo);
         appRow.addView(Ui.hSpacer(a, 14));
         LinearLayout appCol = Ui.column(a);
         appCol.setLayoutParams(new LinearLayout.LayoutParams(
@@ -804,6 +953,26 @@ final class Screens {
         col.addView(appCard);
         col.addView(Ui.spacer(a, 14));
 
+        // Filtering happens in place: the screen, scroll position,
+        // keyboard and cursor never reset while typing.
+        LinearLayout listHolder = Ui.column(a);
+        listHolder.addView(settingsList(a, query));
+        col.addView(listHolder);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(
+                CharSequence s, int st, int c, int af) {}
+            @Override public void onTextChanged(
+                CharSequence s, int st, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                listHolder.removeAllViews();
+                listHolder.addView(settingsList(a, s.toString()));
+            }
+        });
+        page.addView(a.scroll(col));
+        return page;
+    }
+
+    static View settingsList(MainActivity a, String query) {
         String[][] sections = {
             {"sliders", "General",
                 "Auto-save, save location, filename builder, display",
@@ -818,8 +987,8 @@ final class Screens {
                 "Bitrate, mute and volume defaults",
                 "audio bitrate mute volume"},
             {"spark", "Appearance",
-                "Theme and haptic feedback",
-                "appearance theme dark light auto haptic"},
+                "Theme, motion and haptic feedback",
+                "appearance theme dark light auto haptic motion animation"},
             {"history", "Updates",
                 "GitHub updates, auto check",
                 "updates github version check download"},
@@ -828,7 +997,7 @@ final class Screens {
                 "premium pro paid ads"},
             {"info", "About",
                 "Version, privacy, developer",
-                "about privacy developer version share reset"},
+                "about privacy developer version share reset data"},
         };
         LinearLayout list = Ui.card(a, a.palette);
         list.setPadding(Ui.dp(a, 8), Ui.dp(a, 6), Ui.dp(a, 8), Ui.dp(a, 6));
@@ -851,8 +1020,9 @@ final class Screens {
             row.addView(textCol);
             row.addView(Ui.icon(a, "chevron", 18, a.palette.muted));
             final String name = sec[1];
+            row.setContentDescription(sec[1]);
             row.setOnClickListener(v -> {
-                a.haptic(v);
+                a.hapticTick(v);
                 View screen;
                 switch (name) {
                     case "General": screen = settingsGeneral(a); break;
@@ -866,16 +1036,17 @@ final class Screens {
                 }
                 a.setScreen(wrapMain(a, "Settings", screen));
             });
-            Ui.ripple(row, a.palette);
+            Ui.ripple(row, a.palette, 16);
             list.addView(row);
         }
         if (!any) {
-            list.addView(Ui.text(a, "No setting matches that search.",
-                13, a.palette.muted, false));
+            TextView none = Ui.text(a, "No setting matches that search.",
+                13, a.palette.muted, false);
+            none.setPadding(Ui.dp(a, 10), Ui.dp(a, 14),
+                Ui.dp(a, 10), Ui.dp(a, 14));
+            list.addView(none);
         }
-        col.addView(list);
-        page.addView(a.scroll(col));
-        return page;
+        return list;
     }
 
     static LinearLayout settingsPage(MainActivity a, String title) {
@@ -885,10 +1056,14 @@ final class Screens {
     }
 
     static View resetButton(MainActivity a, String label, Runnable click) {
-        return Ui.tonalButton(a, a.palette, label, v -> {
-            click.run();
-            a.toast("Reset done.");
-        });
+        return Ui.tonalButton(a, a.palette, label, v ->
+            confirmDialog(a, label + "?",
+                "Only this section goes back to the start. "
+                    + "Your videos and history stay.",
+                label, () -> {
+                    click.run();
+                    a.toast("Reset done.");
+                }));
     }
 
     // ------------------------------------------------------------ General
@@ -921,7 +1096,7 @@ final class Screens {
             folders.addView(Ui.chip(a, a.palette, f + "/ZyroCompress",
                 f.equals(a.prefs.saveFolder()), v -> {
                     a.prefs.saveFolder(f);
-                    a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
+                    a.refreshScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
         locCard.addView(flowOf(a, folders));
@@ -933,7 +1108,7 @@ final class Screens {
             units.addView(Ui.chip(a, a.palette, u,
                 u.equals(a.prefs.units()), v -> {
                     a.prefs.units(u);
-                    a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
+                    a.refreshScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
         locCard.addView(equalRow(a, units));
@@ -965,7 +1140,7 @@ final class Screens {
                     if (next.isEmpty()) next.add("name");
                     a.prefs.nameTokens(Logic.joinTokens(
                         next.toArray(new String[0])));
-                    a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
+                    a.refreshScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
         nameCard.addView(flowOf(a, chosenRow));
@@ -976,12 +1151,19 @@ final class Screens {
         for (String token : Logic.NAME_TOKENS) {
             availRow.addView(Ui.chip(a, a.palette, Logic.tokenLabel(token),
                 false, v -> {
+                    for (String t : chosen) {
+                        if (t.equals(token)) {
+                            a.toast(Logic.tokenLabel(token)
+                                + " is already in the name.");
+                            return;
+                        }
+                    }
                     List<String> next = new ArrayList<>();
                     for (String t : chosen) next.add(t);
                     next.add(token);
                     a.prefs.nameTokens(Logic.joinTokens(
                         next.toArray(new String[0])));
-                    a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
+                    a.refreshScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
         nameCard.addView(flowOf(a, availRow));
@@ -990,32 +1172,40 @@ final class Screens {
         EditText prefix = smallInput(a, a.prefs.namePrefix(), "Prefix");
         prefix.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, 48), 1f));
-        prefix.addTextChangedListener(simpleWatcher(
-            s -> a.prefs.namePrefix(s)));
         prefixRow.addView(prefix);
         prefixRow.addView(Ui.hSpacer(a, 10));
         EditText suffix = smallInput(a, a.prefs.nameSuffix(), "Suffix");
         suffix.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, 48), 1f));
-        suffix.addTextChangedListener(simpleWatcher(
-            s -> a.prefs.nameSuffix(s)));
         prefixRow.addView(suffix);
         nameCard.addView(prefixRow);
         nameCard.addView(Ui.spacer(a, 12));
-        Logic.NameContext ctx = new Logic.NameContext();
-        ctx.originalName = "Family trip.mp4";
-        ctx.prefix = a.prefs.namePrefix();
-        ctx.suffix = a.prefs.nameSuffix();
-        ctx.date = a.dateStamp();
         nameCard.addView(Ui.text(a, "Preview", 12.5f, a.palette.muted, true));
         nameCard.addView(Ui.spacer(a, 4));
-        nameCard.addView(Ui.gradientText(a,
-            Logic.buildFileName(chosen, ctx, "mp4"), 14));
+        TextView preview = Ui.gradientText(a, "", 14);
+        nameCard.addView(preview);
+        Runnable paintPreview = () -> {
+            Logic.NameContext ctx = new Logic.NameContext();
+            ctx.originalName = "Family trip.mp4";
+            ctx.prefix = prefix.getText().toString();
+            ctx.suffix = suffix.getText().toString();
+            ctx.date = a.dateStamp();
+            preview.setText(Logic.buildFileName(chosen, ctx, "mp4"));
+        };
+        paintPreview.run();
+        prefix.addTextChangedListener(simpleWatcher(t -> {
+            a.prefs.namePrefix(t);
+            paintPreview.run();
+        }));
+        suffix.addTextChangedListener(simpleWatcher(t -> {
+            a.prefs.nameSuffix(t);
+            paintPreview.run();
+        }));
         col.addView(nameCard);
         col.addView(Ui.spacer(a, 16));
         col.addView(resetButton(a, "Reset General", () -> {
             a.prefs.resetSection("general");
-            a.setScreen(wrapMain(a, "Settings", settingsGeneral(a)));
+            a.refreshScreen(wrapMain(a, "Settings", settingsGeneral(a)));
         }));
         page.addView(a.scroll(col));
         return page;
@@ -1083,7 +1273,7 @@ final class Screens {
                 fresh.add(q);
             }
             a.prefs.qualityPresets(fresh);
-            a.setScreen(wrapMain(a, "Settings", settingsPresets(a)));
+            a.refreshScreen(wrapMain(a, "Settings", settingsPresets(a)));
         }));
         col.addView(Ui.spacer(a, 20));
 
@@ -1116,12 +1306,19 @@ final class Screens {
             row.addView(Ui.tonalButton(a, a.palette, "Edit",
                 v -> editTargetPreset(a, index)));
             row.addView(Ui.hSpacer(a, 8));
-            row.addView(Ui.tonalButton(a, a.palette, "Delete", v -> {
-                List<Logic.TargetPreset> next = a.prefs.targetPresets();
-                if (index < next.size()) next.remove(index);
-                a.prefs.targetPresets(next);
-                a.setScreen(wrapMain(a, "Settings", settingsPresets(a)));
-            }));
+            TextView deletePreset = Ui.tonalButton(a, a.palette, "Delete",
+                v -> confirmDialog(a, "Delete preset?",
+                    "\"" + t.name + "\" will be removed from your "
+                        + "target presets.",
+                    "Delete preset", () -> {
+                        List<Logic.TargetPreset> next = a.prefs.targetPresets();
+                        if (index < next.size()) next.remove(index);
+                        a.prefs.targetPresets(next);
+                        a.refreshScreen(wrapMain(a, "Settings",
+                            settingsPresets(a)));
+                    }));
+            deletePreset.setTextColor(Ui.PINK);
+            row.addView(deletePreset);
             card.addView(row);
             col.addView(card);
             col.addView(Ui.spacer(a, 10));
@@ -1132,7 +1329,7 @@ final class Screens {
                 fresh.add(t);
             }
             a.prefs.targetPresets(fresh);
-            a.setScreen(wrapMain(a, "Settings", settingsPresets(a)));
+            a.refreshScreen(wrapMain(a, "Settings", settingsPresets(a)));
         }));
         page.addView(a.scroll(col));
         return page;
@@ -1157,8 +1354,7 @@ final class Screens {
         List<Logic.QualityPreset> list = a.prefs.qualityPresets();
         Logic.QualityPreset q = list.get(index);
         LinearLayout form = Ui.column(a);
-        form.setPadding(Ui.dp(a, 20), Ui.dp(a, 10),
-            Ui.dp(a, 20), Ui.dp(a, 4));
+        form.setPadding(0, 0, 0, 0);
         EditText name = dialogField(a, form, "Name", q.name, false);
         EditText height = dialogField(a, form,
             "Height (0 = original)", String.valueOf(q.height), true);
@@ -1168,10 +1364,7 @@ final class Screens {
             "Size percent", String.valueOf(q.sizePercent), true);
         EditText audio = dialogField(a, form,
             "Audio kbps", String.valueOf(q.audioKbps), true);
-        new AlertDialog.Builder(a)
-            .setTitle("Edit " + q.name)
-            .setView(form)
-            .setPositiveButton("Save", (d, w) -> {
+        sheetDialog(a, "Edit " + q.name, form, "Save preset", () -> {
                 try {
                     q.name = name.getText().toString().trim();
                     if (q.name.isEmpty()) q.name = "Preset";
@@ -1185,10 +1378,8 @@ final class Screens {
                 } catch (Exception e) {
                     a.toast("Check the numbers. Preset was not saved.");
                 }
-                a.setScreen(wrapMain(a, "Settings", settingsPresets(a)));
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
+                a.refreshScreen(wrapMain(a, "Settings", settingsPresets(a)));
+            });
     }
 
     static int clampInt(EditText input, int min, int max) {
@@ -1201,32 +1392,27 @@ final class Screens {
         Logic.TargetPreset t = index >= 0
             ? list.get(index) : new Logic.TargetPreset("", 25);
         LinearLayout form = Ui.column(a);
-        form.setPadding(Ui.dp(a, 20), Ui.dp(a, 10),
-            Ui.dp(a, 20), Ui.dp(a, 4));
+        form.setPadding(0, 0, 0, 0);
         EditText name = dialogField(a, form, "Name", t.name, false);
         EditText size = dialogField(a, form, "Size (MB)",
             String.valueOf(t.sizeMb), true);
-        new AlertDialog.Builder(a)
-            .setTitle(index >= 0 ? "Edit preset" : "Add preset")
-            .setView(form)
-            .setPositiveButton("Save", (d, w) -> {
+        sheetDialog(a, index >= 0 ? "Edit preset" : "Add preset",
+            form, "Save preset", () -> {
                 try {
                     String n = name.getText().toString().trim();
                     double mb = Double.parseDouble(
                         size.getText().toString().trim());
-                    if (n.isEmpty() || mb <= 0) throw new Exception();
+                    if (n.isEmpty() || mb <= 0 || mb > 8192) throw new Exception();
                     Logic.TargetPreset next = new Logic.TargetPreset(n, mb);
                     if (index >= 0) list.set(index, next);
                     else list.add(next);
                     a.prefs.targetPresets(list);
                     a.toast("Preset saved.");
                 } catch (Exception e) {
-                    a.toast("Check the name and size.");
+                    a.toast("Check the name and size (up to 8192 MB).");
                 }
-                a.setScreen(wrapMain(a, "Settings", settingsPresets(a)));
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
+                a.refreshScreen(wrapMain(a, "Settings", settingsPresets(a)));
+            });
     }
 
     // ------------------------------------------------------------ Video / Audio
@@ -1241,12 +1427,12 @@ final class Screens {
         codecs.addView(Ui.chip(a, a.palette, "H.265 Efficient",
             a.prefs.h265(), v -> {
                 a.prefs.h265(true);
-                a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
+                a.refreshScreen(wrapMain(a, "Settings", settingsVideo(a)));
             }));
         codecs.addView(Ui.chip(a, a.palette, "H.264 Compatible",
             !a.prefs.h265(), v -> {
                 a.prefs.h265(false);
-                a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
+                a.refreshScreen(wrapMain(a, "Settings", settingsVideo(a)));
             }));
         card.addView(equalRow(a, codecs));
         card.addView(Ui.spacer(a, 8));
@@ -1258,7 +1444,7 @@ final class Screens {
                 h == 0 ? "Original" : h + "p", a.prefs.height() == h,
                 v -> {
                     a.prefs.height(h);
-                    a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
+                    a.refreshScreen(wrapMain(a, "Settings", settingsVideo(a)));
                 }));
         }
         card.addView(flowOf(a, resolutions));
@@ -1271,7 +1457,7 @@ final class Screens {
                 f == 0 ? "Original" : f + "fps", a.prefs.fps() == f,
                 v -> {
                     a.prefs.fps(f);
-                    a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
+                    a.refreshScreen(wrapMain(a, "Settings", settingsVideo(a)));
                 }));
         }
         card.addView(flowOf(a, fpsRow));
@@ -1283,8 +1469,11 @@ final class Screens {
         card.addView(slider(a, a.prefs.targetRatio(), 100, Ui.VIOLET,
             value -> {
                 a.prefs.targetRatio(Math.max(5, Math.round(value)));
-                a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
-            }));
+                a.refreshScreen(wrapMain(a, "Settings", settingsVideo(a)));
+            },
+            value -> ratioLabel.setText(
+                "Default target size ratio · "
+                    + Math.max(5, Math.round(value)) + "%")));
         card.addView(Ui.text(a,
             "Quick Compress aims near this share of the original size.",
             12, a.palette.muted, false));
@@ -1292,7 +1481,7 @@ final class Screens {
         col.addView(Ui.spacer(a, 16));
         col.addView(resetButton(a, "Reset Video defaults", () -> {
             a.prefs.resetSection("video");
-            a.setScreen(wrapMain(a, "Settings", settingsVideo(a)));
+            a.refreshScreen(wrapMain(a, "Settings", settingsVideo(a)));
         }));
         page.addView(a.scroll(col));
         return page;
@@ -1309,7 +1498,7 @@ final class Screens {
             audioRow.addView(Ui.chip(a, a.palette, kb + "k",
                 a.prefs.audioKbps() == kb, v -> {
                     a.prefs.audioKbps(kb);
-                    a.setScreen(wrapMain(a, "Settings", settingsAudio(a)));
+                    a.refreshScreen(wrapMain(a, "Settings", settingsAudio(a)));
                 }));
         }
         card.addView(flowOf(a, audioRow));
@@ -1317,14 +1506,17 @@ final class Screens {
             "Strip audio tracks on new jobs",
             toggle(a, a.prefs.mute(), on -> a.prefs.mute(on))));
         card.addView(Ui.spacer(a, 6));
-        card.addView(Ui.text(a,
+        TextView volumeLabel = Ui.text(a,
             "Default audio volume · " + a.prefs.volumePercent() + "%",
-            14.5f, a.palette.text, true));
+            14.5f, a.palette.text, true);
+        card.addView(volumeLabel);
         card.addView(slider(a, a.prefs.volumePercent(), 200, Ui.PINK,
             value -> {
                 a.prefs.volumePercent(Math.round(value));
-                a.setScreen(wrapMain(a, "Settings", settingsAudio(a)));
-            }));
+                a.refreshScreen(wrapMain(a, "Settings", settingsAudio(a)));
+            },
+            value -> volumeLabel.setText(
+                "Default audio volume · " + Math.round(value) + "%")));
         card.addView(Ui.text(a,
             "100% is original volume. Higher can distort loud parts.",
             12, a.palette.muted, false));
@@ -1332,7 +1524,7 @@ final class Screens {
         col.addView(Ui.spacer(a, 16));
         col.addView(resetButton(a, "Reset Audio defaults", () -> {
             a.prefs.resetSection("audio");
-            a.setScreen(wrapMain(a, "Settings", settingsAudio(a)));
+            a.refreshScreen(wrapMain(a, "Settings", settingsAudio(a)));
         }));
         page.addView(a.scroll(col));
         return page;
@@ -1350,19 +1542,30 @@ final class Screens {
                 t.equals(a.prefs.theme()), v -> {
                     a.prefs.theme(t);
                     a.applyTheme();
-                    a.setScreen(wrapMain(a, "Settings",
+                    a.refreshScreen(wrapMain(a, "Settings",
                         settingsAppearance(a)));
                 }));
         }
         card.addView(equalRow(a, themes));
         card.addView(settingRow(a, "Haptic feedback",
-            "Vibrate on main actions",
+            "One light answer on main actions",
             toggle(a, a.prefs.haptics(), on -> a.prefs.haptics(on))));
+        card.addView(settingRow(a, "Reduce motion",
+            "Calm transitions, no travelling animation",
+            toggle(a, a.prefs.reduceMotion(),
+                on -> a.prefs.reduceMotion(on))));
         col.addView(card);
         col.addView(Ui.spacer(a, 16));
+
+        // Live preview that actually shows the system: logo, chips,
+        // PASS badge and tab pill in the chosen theme.
         LinearLayout preview = Ui.card(a, a.palette);
+        preview.addView(Ui.sectionLabel(a, a.palette, "Preview"));
+        preview.addView(Ui.spacer(a, 12));
         LinearLayout previewRow = Ui.row(a);
-        previewRow.addView(Ui.logo(a, 44));
+        Ui.LogoView previewLogo = Ui.logo(a, 46);
+        previewLogo.setElevation(Ui.dp(a, 10));
+        previewRow.addView(previewLogo);
         previewRow.addView(Ui.hSpacer(a, 12));
         LinearLayout previewCol = Ui.column(a);
         previewCol.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1373,8 +1576,48 @@ final class Screens {
             a.prefs.theme() + " theme · Liquid Glass", 12,
             a.palette.muted, false));
         previewRow.addView(previewCol);
-        previewRow.addView(Ui.passBadge(a, true));
+        previewRow.addView(Ui.passBadge(a, a.palette, true));
         preview.addView(previewRow);
+        preview.addView(Ui.spacer(a, 14));
+        LinearLayout sampleChips = Ui.row(a);
+        TextView sampleA = Ui.chip(a, a.palette, "WhatsApp 16 MB",
+            true, v -> {});
+        sampleA.setClickable(false);
+        sampleChips.addView(sampleA);
+        TextView sampleB = Ui.chip(a, a.palette, "Discord 20 MB",
+            false, v -> {});
+        sampleB.setClickable(false);
+        sampleChips.addView(sampleB);
+        preview.addView(flowOf(a, sampleChips));
+        preview.addView(Ui.spacer(a, 6));
+        LinearLayout sampleBar = Ui.row(a);
+        sampleBar.setBackground(Ui.glass(a, a.palette, 20));
+        sampleBar.setPadding(Ui.dp(a, 6), Ui.dp(a, 6),
+            Ui.dp(a, 6), Ui.dp(a, 6));
+        String[] sampleTabs = {"Home", "Compress", "Files", "Settings"};
+        String[] sampleIcons = {"home", "compress", "files", "settings"};
+        for (int i = 0; i < sampleTabs.length; i++) {
+            LinearLayout item = Ui.column(a);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
+            item.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (i == 0) {
+                android.graphics.drawable.GradientDrawable selBg =
+                    new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable
+                            .Orientation.TL_BR,
+                        new int[]{0x592F7BFF, 0x597C5CFF, 0x59E84FA3});
+                selBg.setCornerRadius(Ui.dp(a, 15));
+                item.setBackground(selBg);
+            }
+            item.addView(i == 0 ? Ui.icon(a, sampleIcons[i], 20)
+                : Ui.icon(a, sampleIcons[i], 20, a.palette.muted));
+            item.addView(Ui.text(a, sampleTabs[i], 9.5f,
+                i == 0 ? a.palette.text : a.palette.muted, true));
+            sampleBar.addView(item);
+        }
+        preview.addView(sampleBar);
         col.addView(preview);
         page.addView(a.scroll(col));
         return page;
@@ -1432,6 +1675,24 @@ final class Screens {
             toggle(a, Updater.autoCheck(a),
                 on -> Updater.setAutoCheck(a, on))));
         col.addView(updates);
+        col.addView(Ui.spacer(a, 16));
+        LinearLayout how = Ui.card(a, a.palette);
+        how.addView(Ui.sectionLabel(a, a.palette, "How updates work"));
+        how.addView(Ui.spacer(a, 10));
+        String[] steps = {
+            "1. The app checks the small update feed on GitHub.",
+            "2. You see the version and size first. Nothing downloads "
+                + "without your tap.",
+            "3. The file downloads once, with progress you can watch.",
+            "4. Package and signature are verified before install, "
+                + "so only a genuine Zyro update can replace the app.",
+            "5. Your settings, history and videos stay exactly as they are.",
+        };
+        for (String step : steps) {
+            how.addView(Ui.text(a, step, 12.5f, a.palette.muted, false));
+            how.addView(Ui.spacer(a, 7));
+        }
+        col.addView(how);
         a.refreshUpdateButton();
         page.addView(a.scroll(col));
         return page;
@@ -1440,7 +1701,7 @@ final class Screens {
     static View settingsPremium(MainActivity a) {
         LinearLayout page = settingsPage(a, "Premium");
         LinearLayout col = padded(a, Ui.column(a));
-        Ui.HeroView hero = new Ui.HeroView(a);
+        Ui.HeroView hero = new Ui.HeroView(a, true);
         hero.setLayoutParams(Ui.lp(
             ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 118)));
         LinearLayout inner = Ui.column(a);
@@ -1459,11 +1720,27 @@ final class Screens {
         col.addView(hero);
         col.addView(Ui.spacer(a, 16));
         LinearLayout card = Ui.card(a, a.palette);
+        card.addView(Ui.sectionLabel(a, a.palette, "Free today"));
+        card.addView(Ui.spacer(a, 10));
+        String[] free = {
+            "Platform Pass with measured PASS check",
+            "Quick Compress, Custom Size, Batch and Smart Scan",
+            "Trim, Resize, Convert, Speed, Extract Audio, To GIF",
+            "No ads, no watermark, no locked tools",
+        };
+        for (String line : free) {
+            LinearLayout row = Ui.row(a);
+            row.addView(Ui.icon(a, "check", 17));
+            row.addView(Ui.hSpacer(a, 10));
+            row.addView(Ui.text(a, line, 13, a.palette.text, false));
+            card.addView(row);
+            card.addView(Ui.spacer(a, 9));
+        }
         card.addView(Ui.text(a,
-            "No ads, no watermark, no locked tools in this version. "
-                + "When Premium arrives it will be honest and optional, "
-                + "and free tools will stay free.",
-            13, a.palette.muted, false));
+            "When Premium arrives it will be honest and optional, "
+                + "and free tools will stay free. There is no purchase "
+                + "button because there is nothing to buy yet.",
+            12.5f, a.palette.muted, false));
         col.addView(card);
         page.addView(a.scroll(col));
         return page;
@@ -1473,13 +1750,17 @@ final class Screens {
         LinearLayout page = settingsPage(a, "About");
         LinearLayout col = padded(a, Ui.column(a));
         LinearLayout about = Ui.card(a, a.palette);
+        about.setPadding(Ui.dp(a, 16), Ui.dp(a, 16),
+            Ui.dp(a, 16), Ui.dp(a, 14));
         about.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout logoRow = Ui.row(a);
         logoRow.setGravity(Gravity.CENTER);
-        logoRow.addView(Ui.logo(a, 62));
+        Ui.LogoView aboutLogo = Ui.logo(a, 54);
+        aboutLogo.setElevation(Ui.dp(a, 10));
+        logoRow.addView(aboutLogo);
         about.addView(logoRow);
-        about.addView(Ui.spacer(a, 12));
-        TextView name = Ui.text(a, "ZYRO Compress", 18, a.palette.text, true);
+        about.addView(Ui.spacer(a, 9));
+        TextView name = Ui.text(a, "ZYRO Compress", 17, a.palette.text, true);
         name.setGravity(Gravity.CENTER);
         about.addView(name);
         TextView ver = Ui.text(a,
@@ -1487,21 +1768,13 @@ final class Screens {
             a.palette.muted, false);
         ver.setGravity(Gravity.CENTER);
         about.addView(ver);
-        about.addView(Ui.spacer(a, 10));
+        about.addView(Ui.spacer(a, 7));
         LinearLayout devRow = Ui.row(a);
         devRow.setGravity(Gravity.CENTER);
         devRow.addView(Ui.text(a, "Developer: ", 13, a.palette.muted, false));
         devRow.addView(Ui.gradientText(a, "Z.A.K.", 15));
         about.addView(devRow);
-        about.addView(Ui.spacer(a, 10));
-        TextView privacy = Ui.text(a,
-            "Videos are processed on this phone only. "
-                + "Nothing is uploaded, no account, no watermark. "
-                + "Internet is used only for app updates from GitHub.",
-            12, a.palette.muted, false);
-        privacy.setGravity(Gravity.CENTER);
-        about.addView(privacy);
-        about.addView(Ui.spacer(a, 16));
+        about.addView(Ui.spacer(a, 12));
         LinearLayout actions = Ui.row(a);
         actions.setGravity(Gravity.CENTER);
         actions.addView(Ui.tonalButton(a, a.palette, "Share app", v -> {
@@ -1516,30 +1789,145 @@ final class Screens {
             } catch (Exception ignored) {}
         }));
         actions.addView(Ui.tonalButton(a, a.palette, "Reset settings",
-            v -> {
-                a.prefs.reset();
-                a.applyTheme();
-                a.toast("Settings reset.");
-                a.showMain("Settings");
-            }));
+            v -> confirmDialog(a, "Reset all settings?",
+                "Theme, presets, filename builder and defaults go back "
+                    + "to the start. Your videos and history stay.",
+                "Reset settings", () -> {
+                    a.prefs.reset();
+                    a.applyTheme();
+                    a.toast("Settings reset.");
+                    a.showMain("Settings");
+                })));
         equalizeChildren(a, actions);
         about.addView(actions);
         col.addView(about);
+        col.addView(Ui.spacer(a, 14));
+
+        LinearLayout privacyCard = Ui.card(a, a.palette);
+        privacyCard.setPadding(Ui.dp(a, 8), Ui.dp(a, 6),
+            Ui.dp(a, 8), Ui.dp(a, 6));
+        LinearLayout privacyRow = Ui.row(a);
+        privacyRow.setPadding(Ui.dp(a, 8), Ui.dp(a, 11),
+            Ui.dp(a, 8), Ui.dp(a, 11));
+        privacyRow.addView(Ui.iconTile2(a, a.palette, "shield", 42));
+        privacyRow.addView(Ui.hSpacer(a, 13));
+        LinearLayout privacyCol = Ui.column(a);
+        privacyCol.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        privacyCol.addView(Ui.text(a, "Privacy Policy", 15,
+            a.palette.text, true));
+        privacyCol.addView(Ui.text(a,
+            "What stays on your phone, and what never leaves it",
+            11.5f, a.palette.muted, false));
+        privacyRow.addView(privacyCol);
+        privacyRow.addView(Ui.icon(a, "chevron", 18, a.palette.muted));
+        privacyRow.setContentDescription("Privacy Policy");
+        privacyRow.setOnClickListener(v -> {
+            a.hapticTick(v);
+            a.setScreen(wrapMain(a, "Settings", settingsPrivacy(a)));
+            a.setBackRoute("SettingsSub",
+                () -> a.setScreen(wrapMain(a, "Settings",
+                    settingsAbout(a))));
+        });
+        Ui.ripple(privacyRow, a.palette, 16);
+        privacyCard.addView(privacyRow);
+        col.addView(privacyCard);
         page.addView(a.scroll(col));
         return page;
     }
 
-    static View themeChips(MainActivity a) {
-        LinearLayout row = Ui.row(a);
-        for (String t : new String[]{"Auto", "Light", "Dark"}) {
-            row.addView(Ui.chip(a, a.palette, t, t.equals(a.prefs.theme()),
-                v -> {
-                    a.prefs.theme(t);
-                    a.applyTheme();
-                    a.showMain("Settings");
-                }));
+    /** Full privacy policy, professional and honest, in the app. */
+    static View settingsPrivacy(MainActivity a) {
+        LinearLayout page = Ui.column(a);
+        page.addView(a.backHeader("Privacy Policy", () -> {
+            a.setScreen(wrapMain(a, "Settings", settingsAbout(a)));
+            a.setBackRoute("SettingsSub", () -> a.showMain("Settings"));
+        }));
+        LinearLayout col = padded(a, Ui.column(a));
+        LinearLayout head = Ui.card(a, a.palette);
+        LinearLayout headRow = Ui.row(a);
+        headRow.addView(Ui.iconTile2(a, a.palette, "shield", 46));
+        headRow.addView(Ui.hSpacer(a, 13));
+        LinearLayout headCol = Ui.column(a);
+        headCol.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        headCol.addView(Ui.text(a, "Your videos never leave this phone",
+            15, a.palette.text, true));
+        headCol.addView(Ui.text(a,
+            "Zyro Compress works on-device. This page explains exactly "
+                + "what the app does with data.",
+            12, a.palette.muted, false));
+        headRow.addView(headCol);
+        head.addView(headRow);
+        col.addView(head);
+        col.addView(Ui.spacer(a, 14));
+
+        String[][] sections = {
+            {"What is processed on your phone",
+             "Every video you compress, trim, resize, convert or turn "
+                + "into a GIF is processed on this phone with the "
+                + "Android hardware encoder. Thumbnails, sizes and "
+                + "the PASS measurement are also calculated here."},
+            {"What is never uploaded",
+             "Your videos, photos, audio, filenames and history are "
+                + "never uploaded anywhere. There is no account, no "
+                + "login, no analytics, no tracking and no watermark."},
+            {"Internet use",
+             "Internet permission is used for one thing only: checking "
+                + "and downloading app updates from the GitHub "
+                + "repository ZyroPrimeTools/zyro-compress. Every tool "
+                + "works fully offline. An update downloads only after "
+                + "you tap Download, and its package and signature are "
+                + "verified before install."},
+            {"Permissions, and why",
+             "Video access is asked only for Smart Scan, to list the "
+                + "largest videos already on your device. Notification "
+                + "permission is asked only when an update download "
+                + "starts, to show its progress. Install permission is "
+                + "used only to install an update you approved."},
+            {"Where your data lives",
+             "Settings, presets and compression history stay in the "
+                + "app storage on this phone. Finished videos are saved "
+                + "to the gallery folder you choose in Settings. Your "
+                + "original files are never modified."},
+            {"Deleting your data",
+             "Clear history in Files to remove the job list, delete "
+                + "finished files from Files or your gallery, reset "
+                + "settings in About, or uninstall the app to remove "
+                + "its settings and history completely."},
+            {"Ads and Premium",
+             "This version has no ads and no ads SDK, so no ad "
+                + "company receives any data. Premium is not live yet "
+                + "and nothing can be purchased. If that ever changes, "
+                + "this policy will say so clearly before it happens."},
+            {"Children and third parties",
+             "The app is a general video tool and does not collect "
+                + "personal data from anyone, including children. The "
+                + "only third party the app talks to is GitHub, and "
+                + "only for the update check described above."},
+            {"Changes to this policy",
+             "If a future version changes any of this, the change "
+                + "will be written here and in the release notes before "
+                + "you install that version."},
+        };
+        for (String[] section : sections) {
+            LinearLayout card = Ui.card(a, a.palette);
+            card.addView(Ui.text(a, section[0], 14.5f,
+                a.palette.text, true));
+            card.addView(Ui.spacer(a, 6));
+            card.addView(Ui.text(a, section[1], 12.5f,
+                a.palette.muted, false));
+            col.addView(card);
+            col.addView(Ui.spacer(a, 10));
         }
-        return equalRow(a, row);
+        TextView foot = Ui.text(a,
+            "Developer: Z.A.K. · Zyro Compress "
+                + Updater.currentVersionName(a),
+            11.5f, a.palette.muted, false);
+        foot.setGravity(Gravity.CENTER);
+        col.addView(foot);
+        page.addView(a.scroll(col));
+        return page;
     }
 
     interface ToggleCallback { void onToggle(boolean on); }
@@ -1548,27 +1936,39 @@ final class Screens {
         final boolean[] state = {initial};
         FrameLayout pill = new FrameLayout(a);
         pill.setLayoutParams(Ui.lp(Ui.dp(a, 50), Ui.dp(a, 30)));
+        pill.setContentDescription(initial ? "On" : "Off");
         View knob = new View(a);
         knob.setBackground(Ui.solid(a, Color.WHITE, 999));
+        knob.setElevation(Ui.dp(a, 3));
         FrameLayout.LayoutParams knobLp = new FrameLayout.LayoutParams(
             Ui.dp(a, 24), Ui.dp(a, 24));
-        knobLp.gravity = Gravity.CENTER_VERTICAL;
-        knobLp.setMargins(Ui.dp(a, 3), 0, Ui.dp(a, 3), 0);
+        knobLp.gravity = Gravity.CENTER_VERTICAL | Gravity.START;
+        knobLp.setMargins(Ui.dp(a, 3), 0, 0, 0);
         pill.addView(knob, knobLp);
-        Runnable paint = () -> {
-            pill.setBackground(state[0] ? Ui.gradient(a, 999)
-                : Ui.solid(a, 0xFF3A3A55, 999));
-            FrameLayout.LayoutParams lp =
-                (FrameLayout.LayoutParams) knob.getLayoutParams();
-            lp.gravity = Gravity.CENTER_VERTICAL
-                | (state[0] ? Gravity.END : Gravity.START);
-            knob.setLayoutParams(lp);
-        };
+        float travel = Ui.dp(a, 20);
+        knob.setTranslationX(initial ? travel : 0f);
+        Runnable paint = () -> pill.setBackground(state[0]
+            ? Ui.gradient(a, 999)
+            : Ui.solid(a, a.palette.dark ? 0xFF3A3A55 : 0xFFC9C9DE, 999));
         paint.run();
+        Ui.pressable(pill);
         pill.setOnClickListener(v -> {
             state[0] = !state[0];
             paint.run();
+            pill.setContentDescription(state[0] ? "On" : "Off");
+            if (a.motionEnabled()) {
+                knob.animate().translationX(state[0] ? travel : 0f)
+                    .setDuration(190)
+                    .setInterpolator(
+                        new android.view.animation.DecelerateInterpolator())
+                    .start();
+            } else {
+                knob.setTranslationX(state[0] ? travel : 0f);
+            }
             cb.onToggle(state[0]);
+            // Tick after the change, so switching haptics on answers
+            // once and switching it off stays silent.
+            a.hapticTick(v);
         });
         return pill;
     }
@@ -1649,11 +2049,32 @@ final class Screens {
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 178)));
             wrap.removeAllViews();
             wrap.addView(video);
+            FrameLayout badge = new FrameLayout(a);
+            badge.setBackground(Ui.solid(a, 0x59000000, 999));
+            Ui.IconView badgeIcon = Ui.icon(a, "play", 20, Color.WHITE);
+            FrameLayout.LayoutParams bilp = new FrameLayout.LayoutParams(
+                Ui.dp(a, 20), Ui.dp(a, 20));
+            bilp.gravity = Gravity.CENTER;
+            badge.addView(badgeIcon, bilp);
+            FrameLayout.LayoutParams blp2 = new FrameLayout.LayoutParams(
+                Ui.dp(a, 44), Ui.dp(a, 44));
+            blp2.gravity = Gravity.CENTER;
+            badge.setVisibility(View.GONE);
+            wrap.addView(badge, blp2);
             video.setOnPreparedListener(mp -> video.start());
-            video.setOnCompletionListener(mp -> playing[0] = false);
+            video.setOnCompletionListener(mp -> {
+                playing[0] = false;
+                badge.setVisibility(View.VISIBLE);
+            });
             video.setOnClickListener(vv -> {
-                if (video.isPlaying()) video.pause();
-                else video.start();
+                a.hapticTick(vv);
+                if (video.isPlaying()) {
+                    video.pause();
+                    badge.setVisibility(View.VISIBLE);
+                } else {
+                    video.start();
+                    badge.setVisibility(View.GONE);
+                }
             });
         });
         card.addView(wrap);
@@ -1708,8 +2129,11 @@ final class Screens {
         chip.addView(Ui.spacer(a, 2));
         chip.addView(Ui.text(a, size, 11,
             selected ? 0xEBFFFFFF : a.palette.muted, false));
-        chip.setOnClickListener(v -> { a.haptic(v); click.run(); });
-        Ui.ripple(chip, a.palette);
+        chip.setContentDescription(name + " " + size
+            + (selected ? ", selected" : ""));
+        chip.setSelected(selected);
+        chip.setOnClickListener(v -> { a.hapticTick(v); click.run(); });
+        Ui.ripple(chip, a.palette, 15);
         return chip;
     }
 
@@ -1775,13 +2199,17 @@ final class Screens {
             v -> { opts.mute = !opts.mute; onChange.run(); }));
         col.addView(flowOf(a, audioRow));
         col.addView(Ui.spacer(a, 8));
-        col.addView(Ui.text(a, "Volume · " + opts.volumePercent + "%",
-            12.5f, a.palette.muted, true));
+        TextView volumeLabel = Ui.text(a,
+            "Volume · " + opts.volumePercent + "%",
+            12.5f, a.palette.muted, true);
+        col.addView(volumeLabel);
         col.addView(slider(a, opts.volumePercent, 200, Ui.PINK,
             value -> {
                 opts.volumePercent = Math.round(value);
                 onChange.run();
-            }));
+            },
+            value -> volumeLabel.setText(
+                "Volume · " + Math.round(value) + "%")));
         return col;
     }
 
@@ -1808,8 +2236,19 @@ final class Screens {
     }
 
     static void setup(MainActivity a, Store.VideoInfo info, String mode) {
+        setupPlatform(a, info, Logic.PLATFORMS[0], mode);
+    }
+
+    /** Hero icon tap: that exact platform preselected in setup. */
+    static void setupPlatform(MainActivity a, Store.VideoInfo info,
+                              Logic.Platform platform) {
+        setupPlatform(a, info, platform, "Platform");
+    }
+
+    static void setupPlatform(MainActivity a, Store.VideoInfo info,
+                              Logic.Platform platform, String mode) {
         SetupState state = new SetupState();
-        state.platform = Logic.PLATFORMS[0];
+        state.platform = platform;
         state.exactMode = "Custom".equals(mode);
         state.exactMb = "10";
         state.quality = "Balanced";
@@ -1839,7 +2278,7 @@ final class Screens {
         col.addView(bigVideoCard(a, info));
         col.addView(Ui.spacer(a, 18));
 
-        Runnable rebuild = () -> renderSetup(a, info, mode, state);
+        Runnable rebuild = () -> { a.markRefresh(); renderSetup(a, info, mode, state); };
 
         if (a.prefs.showPresetTabs() && !"Custom".equals(mode)) {
             LinearLayout tabs = Ui.row(a);
@@ -1858,7 +2297,9 @@ final class Screens {
                 }
                 tab.setLayoutParams(new LinearLayout.LayoutParams(
                     0, Ui.dp(a, 40), 1f));
+                Ui.pressable(tab);
                 tab.setOnClickListener(v -> {
+                    a.hapticTick(v);
                     state.qualityTab = qualitySide;
                     rebuild.run();
                 });
@@ -1901,7 +2342,9 @@ final class Screens {
                 if (sel) row.addView(Ui.icon(a, "check", 20, Color.WHITE));
                 card.addView(row);
                 final int index = i;
+                Ui.ripple(card, a.palette, 22);
                 card.setOnClickListener(v -> {
+                    a.hapticTick(v);
                     state.qualityPreset = index;
                     state.opts.height = q.height;
                     state.opts.fps = q.fps;
@@ -1968,17 +2411,44 @@ final class Screens {
                 }));
             exactRow.addView(Ui.hSpacer(a, 10));
             List<Logic.TargetPreset> saved = a.prefs.targetPresets();
-            Logic.TargetPreset firstSaved = saved.isEmpty() ? null : saved.get(0);
             exactRow.addView(platformChip(a, "gauge",
-                firstSaved == null ? "Saved presets" : firstSaved.name,
-                firstSaved == null ? "None saved" : firstSaved.sizeLabel(),
+                state.targetPresetBytes > 0
+                    ? state.targetPresetName : "Saved presets",
+                saved.isEmpty() ? "None saved"
+                    : saved.size() + " to choose from",
                 state.targetPresetBytes > 0, () -> {
-                    if (firstSaved != null) {
-                        state.targetPresetBytes = firstSaved.bytes();
-                        state.targetPresetName = firstSaved.name;
-                        state.exactMode = false;
-                        rebuild.run();
+                    if (saved.isEmpty()) {
+                        a.toast("No saved presets yet. Add one in Settings.");
+                        return;
                     }
+                    LinearLayout list = Ui.column(a);
+                    final Dialog[] sheetRef = new Dialog[1];
+                    for (Logic.TargetPreset preset : saved) {
+                        LinearLayout row = Ui.row(a);
+                        row.setPadding(Ui.dp(a, 8), Ui.dp(a, 10),
+                            Ui.dp(a, 8), Ui.dp(a, 10));
+                        row.addView(Ui.platformIcon(a,
+                            Logic.platformIconKey(preset.name), 24, false));
+                        row.addView(Ui.hSpacer(a, 11));
+                        LinearLayout textCol = Ui.column(a);
+                        textCol.setLayoutParams(new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                        textCol.addView(Ui.text(a, preset.name, 14,
+                            a.palette.text, true));
+                        textCol.addView(Ui.text(a, preset.sizeLabel(), 12,
+                            a.palette.muted, false));
+                        row.addView(textCol);
+                        row.setOnClickListener(v -> {
+                            if (sheetRef[0] != null) sheetRef[0].dismiss();
+                            state.targetPresetBytes = preset.bytes();
+                            state.targetPresetName = preset.name;
+                            state.exactMode = false;
+                            rebuild.run();
+                        });
+                        Ui.ripple(row, a.palette, 14);
+                        list.addView(row);
+                    }
+                    sheetRef[0] = sheetDialog(a, "Saved presets", list, "Close", null);
                 }));
             exactRow.addView(Ui.hSpacer(a, 10));
             exactRow.addView(platformChip(a, "sliders", "All presets",
@@ -2110,8 +2580,8 @@ final class Screens {
         estHead.addView(estTitle);
         if (targetBytes != null) {
             estHead.addView(feasible
-                ? Ui.passBadge(a, true)
-                : Ui.passBadge(a, false, "TOO LONG"));
+                ? Ui.passBadge(a, a.palette, true)
+                : Ui.passBadge(a, a.palette, false, "TOO LONG"));
         }
         estimateCard.addView(estHead);
         estimateCard.addView(Ui.spacer(a, 8));
@@ -2335,31 +2805,37 @@ final class Screens {
         LinearLayout col = padded(a, Ui.column(a));
         col.addView(videoCard(a, info));
         col.addView(Ui.spacer(a, 20));
-        Runnable rebuild = () -> renderTool(a, info, toolName, state);
+        Runnable rebuild = () -> { a.markRefresh(); renderTool(a, info, toolName, state); };
         float durSec = Math.max(1f, info.durationMs / 1000f);
 
         switch (toolName) {
             case "Trim": {
                 col.addView(trimStrip(a, info, state));
                 col.addView(Ui.spacer(a, 14));
-                col.addView(Ui.sectionLabel(a, a.palette,
+                TextView startLabel = Ui.sectionLabel(a, a.palette,
                     "Start · " + Logic.formatDuration(
-                        (long) (state.trimStartSec * 1000))));
+                        (long) (state.trimStartSec * 1000)));
+                col.addView(startLabel);
                 col.addView(slider(a, state.trimStartSec, durSec, Ui.VIOLET,
                     value -> {
                         state.trimStartSec =
                             Math.min(value, state.trimEndSec - 1f);
                         rebuild.run();
-                    }));
-                col.addView(Ui.sectionLabel(a, a.palette,
+                    },
+                    value -> startLabel.setText("START · "
+                        + Logic.formatDuration((long) (value * 1000)))));
+                TextView endLabel = Ui.sectionLabel(a, a.palette,
                     "End · " + Logic.formatDuration(
-                        (long) (state.trimEndSec * 1000))));
+                        (long) (state.trimEndSec * 1000)));
+                col.addView(endLabel);
                 col.addView(slider(a, state.trimEndSec, durSec, Ui.PINK,
                     value -> {
                         state.trimEndSec =
                             Math.max(value, state.trimStartSec + 1f);
                         rebuild.run();
-                    }));
+                    },
+                    value -> endLabel.setText("END · "
+                        + Logic.formatDuration((long) (value * 1000)))));
                 col.addView(Ui.text(a,
                     "Clip length " + Logic.formatDuration((long) (
                         (state.trimEndSec - state.trimStartSec) * 1000))
@@ -2371,16 +2847,26 @@ final class Screens {
                 col.addView(Ui.sectionLabel(a, a.palette, "New resolution"));
                 col.addView(Ui.spacer(a, 8));
                 LinearLayout row = Ui.row(a);
+                boolean anyResize = false;
                 for (int h : new int[]{2160, 1440, 1080, 720, 480, 360}) {
                     if (info.height > 0 && h >= info.height) continue;
+                    anyResize = true;
                     row.addView(Ui.chip(a, a.palette, h + "p",
                         state.resizeHeight == h,
                         v -> { state.resizeHeight = h; rebuild.run(); }));
                 }
-                col.addView(flowOf(a, row));
-                col.addView(Ui.text(a,
-                    "Aspect ratio stays the same. No upscale.",
-                    12.5f, a.palette.muted, false));
+                if (anyResize) {
+                    col.addView(flowOf(a, row));
+                    col.addView(Ui.text(a,
+                        "Aspect ratio stays the same. No upscale.",
+                        12.5f, a.palette.muted, false));
+                } else {
+                    col.addView(Ui.text(a,
+                        "This video is already at the smallest size. "
+                            + "Resizing would only upscale it, so there "
+                            + "is nothing to do here.",
+                        12.5f, a.palette.muted, false));
+                }
                 break;
             }
             case "Speed": {
@@ -2433,15 +2919,18 @@ final class Screens {
                 break;
             }
             case "To GIF": {
-                col.addView(Ui.sectionLabel(a, a.palette,
+                TextView gifStartLabel = Ui.sectionLabel(a, a.palette,
                     "Start · " + Logic.formatDuration(
-                        (long) (state.gifStartSec * 1000))));
+                        (long) (state.gifStartSec * 1000)));
+                col.addView(gifStartLabel);
                 col.addView(slider(a, state.gifStartSec,
                     Math.max(1f, durSec - state.gifDurationSec),
                     Ui.VIOLET, value -> {
                         state.gifStartSec = value;
                         rebuild.run();
-                    }));
+                    },
+                    value -> gifStartLabel.setText("START · "
+                        + Logic.formatDuration((long) (value * 1000)))));
                 col.addView(Ui.sectionLabel(a, a.palette, "Duration"));
                 col.addView(Ui.spacer(a, 8));
                 LinearLayout durRow = Ui.row(a);
@@ -2506,7 +2995,12 @@ final class Screens {
                     default: label = "Convert video";
                 }
                 actionArea.addView(Ui.primaryButton(a, label, v -> {
-                    a.haptic(v);
+                    if ("Resize".equals(toolName)
+                            && info.height > 0
+                            && state.resizeHeight >= info.height) {
+                        a.toast("Already at the smallest size.");
+                        return;
+                    }
                     if ("To GIF".equals(toolName)) {
                         a.executeGifJob(info,
                             (long) (state.gifStartSec * 1000),
@@ -2648,6 +3142,12 @@ final class Screens {
 
     static SeekBar slider(MainActivity a, float value, float max,
                           int color, SliderCallback cb) {
+        return slider(a, value, max, color, cb, null);
+    }
+
+    static SeekBar slider(MainActivity a, float value, float max,
+                          int color, SliderCallback cb,
+                          SliderCallback live) {
         SeekBar bar = new SeekBar(a);
         bar.setMax(1000);
         bar.setProgress((int) (value / max * 1000));
@@ -2659,7 +3159,11 @@ final class Screens {
             ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 44)));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(
-                    SeekBar seekBar, int progress, boolean fromUser) {}
+                    SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser && live != null) {
+                    live.onValue(progress / 1000f * max);
+                }
+            }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {
                 cb.onValue(seekBar.getProgress() / 1000f * max);
@@ -2701,7 +3205,10 @@ final class Screens {
             empty.addView(s);
             empty.addView(Ui.spacer(a, 20));
             empty.addView(Ui.primaryButton(a, "Allow video access",
-                v -> a.requestScanPermission(() -> scan(a))));
+                v -> a.requestScanPermission(() -> {
+                    if (a.hasScanPermission()) scan(a);
+                    else a.toast("Video access is needed for Smart Scan.");
+                })));
             col.addView(empty);
             return;
         }
@@ -2759,7 +3266,11 @@ final class Screens {
                     row.addView(Ui.gradientText(a,
                         Logic.formatBytes(info.sizeBytes), 15));
                     card.addView(row);
-                    card.setOnClickListener(v -> setup(a, info, "Platform"));
+                    Ui.ripple(card, a.palette, 22);
+                    card.setOnClickListener(v -> {
+                        a.hapticTick(v);
+                        setup(a, info, "Platform");
+                    });
                     col.addView(card);
                     col.addView(Ui.spacer(a, 10));
                 }
@@ -2791,12 +3302,12 @@ final class Screens {
         page.addView(a.backHeader("Batch · " + infos.size() + " videos",
             () -> a.showMain("Home")));
         LinearLayout col = padded(a, Ui.column(a));
-        Runnable rebuild = () -> renderBatch(a, infos, state);
+        Runnable rebuild = () -> { a.markRefresh(); renderBatch(a, infos, state); };
 
         col.addView(Ui.sectionLabel(a, a.palette, "Same setting for all"));
         col.addView(Ui.spacer(a, 8));
         LinearLayout pRow = Ui.row(a);
-        for (int i = 0; i < Math.min(6, Logic.PLATFORMS.length); i++) {
+        for (int i = 0; i < Logic.PLATFORMS.length; i++) {
             Logic.Platform pl = Logic.PLATFORMS[i];
             pRow.addView(Ui.chip(a, a.palette, pl.label(),
                 state.usePlatform && state.platform == pl,
@@ -2842,7 +3353,7 @@ final class Screens {
                 11.5f, a.palette.muted, false));
             row.addView(infoCol);
             if ("PASS ✓".equals(state.states[i])) {
-                row.addView(Ui.passBadge(a, true));
+                row.addView(Ui.passBadge(a, a.palette, true));
             }
             card.addView(row);
             col.addView(card);
@@ -2916,15 +3427,15 @@ final class Screens {
             ? batchPlan.audioBitrate : audioBps;
         String outName = a.buildOutputName(info,
             state.usePlatform ? state.platform.name : "Batch", "mp4",
-            bitrate / 1000, a.prefs.audioKbps(), a.prefs.mute(),
+            bitrate / 1000, batchAudioBps / 1000,
+            a.prefs.mute() || batchAudioBps == 0,
             a.prefs.h265(), effH, a.prefs.fps());
         Engine.JobSpec spec = new Engine.JobSpec();
         spec.input = info.uri;
         spec.videoBitrate = bitrate;
         spec.audioBitrate = batchAudioBps > 0 ? batchAudioBps : 128_000;
         spec.h265 = a.prefs.h265();
-        spec.targetHeight = !state.usePlatform && effH < info.height
-            ? effH : 0;
+        spec.targetHeight = effH < info.height ? effH : 0;
         spec.volumePercent = a.prefs.volumePercent();
         spec.mute = a.prefs.mute() || batchAudioBps == 0;
         spec.frameRate = a.prefs.fps();
@@ -2960,8 +3471,26 @@ final class Screens {
         col.addView(Ui.spacer(a, 26));
         LinearLayout logoRow = Ui.row(a);
         logoRow.setGravity(Gravity.CENTER);
-        logoRow.addView(Ui.logo(a, 76));
+        Ui.LogoView resultLogo = Ui.logo(a, 76);
+        resultLogo.setElevation(Ui.dp(a, 14));
+        logoRow.addView(resultLogo);
         col.addView(logoRow);
+        if (!data.celebrated) {
+            data.celebrated = true;
+            if (Boolean.TRUE.equals(data.pass)) a.haptic(col);
+            if (a.motionEnabled()) {
+                resultLogo.setScaleX(0.72f);
+                resultLogo.setScaleY(0.72f);
+                resultLogo.setAlpha(0f);
+                resultLogo.animate().alpha(1f).scaleX(1.06f).scaleY(1.06f)
+                    .setDuration(300)
+                    .setInterpolator(
+                        new android.view.animation.DecelerateInterpolator())
+                    .withEndAction(() -> resultLogo.animate()
+                        .scaleX(1f).scaleY(1f).setDuration(160).start())
+                    .start();
+            }
+        }
         col.addView(Ui.spacer(a, 18));
         TextView headline = Ui.text(a,
             Boolean.TRUE.equals(data.pass) ? "PASS, ready to send"
@@ -2984,7 +3513,7 @@ final class Screens {
         tool.setLayoutParams(new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         head.addView(tool);
-        if (data.pass != null) head.addView(Ui.passBadge(a, data.pass));
+        if (data.pass != null) head.addView(Ui.passBadge(a, a.palette, data.pass));
         card.addView(head);
         card.addView(Ui.spacer(a, 12));
         LinearLayout sizes = Ui.row(a);
@@ -3032,9 +3561,7 @@ final class Screens {
         }
         String resultMime = data.gif ? "image/gif"
             : data.audio ? "audio/mp4" : "video/mp4";
-        col.addView(Ui.primaryButton(a,
-            data.gif ? "Share GIF"
-                : data.audio ? "Share audio" : "Share video", v -> {
+        View.OnClickListener shareClick = v -> {
                 if (data.outputUri == null) {
                     a.toast("File not found.");
                     return;
@@ -3044,7 +3571,18 @@ final class Screens {
                 intent.putExtra(Intent.EXTRA_STREAM, data.outputUri);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 a.startActivity(Intent.createChooser(intent, "Share"));
-            }));
+            };
+        String shareLabel = data.gif ? "Share GIF"
+            : data.audio ? "Share audio" : "Share video";
+        if (data.saved) {
+            col.addView(Ui.primaryButton(a, shareLabel, shareClick));
+        } else {
+            TextView shareBtn = Ui.tonalButton(a, a.palette, shareLabel,
+                shareClick);
+            shareBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 48)));
+            col.addView(shareBtn);
+        }
         col.addView(Ui.spacer(a, 12));
         LinearLayout actions = Ui.row(a);
         TextView open = Ui.tonalButton(a, a.palette, "Open", v -> {
@@ -3118,7 +3656,7 @@ final class Screens {
         LinearLayout page = Ui.column(a);
         page.addView(a.backHeader("Compare", () -> a.showMain("Home")));
         LinearLayout col = padded(a, Ui.column(a));
-        Runnable rebuild = () -> renderCompare(a, state);
+        Runnable rebuild = () -> { a.markRefresh(); renderCompare(a, state); };
 
         col.addView(Ui.sectionLabel(a, a.palette, "Original"));
         col.addView(Ui.spacer(a, 8));
@@ -3143,6 +3681,7 @@ final class Screens {
 
         if (state.original != null && state.compressed != null) {
             LinearLayout actions = Ui.row(a);
+            final TextView[] playBtnRef = new TextView[1];
             TextView playBtn = Ui.primaryButton(a,
                 state.playing ? "Pause both" : "Play both in sync", v -> {
                     if (state.playing) {
@@ -3154,8 +3693,14 @@ final class Screens {
                         if (state.compView != null) state.compView.start();
                         state.playing = true;
                     }
-                    rebuild.run();
+                    // In place: rebuilding would recreate both players
+                    // and restart the videos from zero.
+                    if (playBtnRef[0] != null) {
+                        playBtnRef[0].setText(state.playing
+                            ? "Pause both" : "Play both in sync");
+                    }
                 });
+            playBtnRef[0] = playBtn;
             playBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 0, Ui.dp(a, 54), 1f));
             actions.addView(playBtn);
@@ -3178,7 +3723,9 @@ final class Screens {
                     state.compView.start();
                 }
                 state.playing = true;
-                rebuild.run();
+                if (playBtnRef[0] != null) {
+                    playBtnRef[0].setText("Pause both");
+                }
             }));
             col.addView(actions);
             col.addView(Ui.spacer(a, 10));

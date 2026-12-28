@@ -12,6 +12,11 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.animation.DecelerateInterpolator;
+import android.animation.ValueAnimator;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.RippleDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -103,11 +108,15 @@ public final class Ui {
     /** Gradient wordmark text via shader, measured after layout. */
     public static TextView gradientText(Context c, String s, float sizeSp) {
         TextView t = text(c, s, sizeSp, Color.WHITE, true);
-        t.post(() -> {
+        Runnable paintShader = () -> {
             float w = Math.max(1, t.getWidth());
             t.getPaint().setShader(new LinearGradient(0, 0, w, 0,
                 new int[]{BLUE, VIOLET, PINK}, null, Shader.TileMode.CLAMP));
             t.invalidate();
+        };
+        t.post(paintShader);
+        t.addOnLayoutChangeListener((v, l, top, r, b, ol, ot, orr, ob) -> {
+            if (r - l != orr - ol) paintShader.run();
         });
         return t;
     }
@@ -151,6 +160,7 @@ public final class Ui {
         l.setPadding(pad, pad, pad, pad);
         l.setLayoutParams(matchWrap());
         l.setElevation(dp(c, 6));
+        pressable(l);
         return l;
     }
 
@@ -160,7 +170,12 @@ public final class Ui {
         b.setGravity(Gravity.CENTER);
         b.setBackground(gradient(c, 17));
         b.setLayoutParams(lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 54)));
-        b.setOnClickListener(click);
+        ripple(b, null, 17);
+        pressable(b);
+        b.setOnClickListener(v -> {
+            if (c instanceof MainActivity) ((MainActivity) c).haptic(v);
+            click.onClick(v);
+        });
         b.setClickable(true);
         return b;
     }
@@ -177,7 +192,12 @@ public final class Ui {
         b.setPadding(dp(c, 13), 0, dp(c, 13), 0);
         b.setSingleLine(true);
         b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 42)));
-        b.setOnClickListener(click);
+        ripple(b, p, 14);
+        pressable(b);
+        b.setOnClickListener(v -> {
+            if (c instanceof MainActivity) ((MainActivity) c).hapticTick(v);
+            click.onClick(v);
+        });
         b.setClickable(true);
         return b;
     }
@@ -198,30 +218,41 @@ public final class Ui {
         }
         b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         LinearLayout.LayoutParams params =
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 36));
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 38));
         params.setMargins(0, 0, dp(c, 8), dp(c, 8));
         b.setLayoutParams(params);
-        b.setOnClickListener(click);
+        b.setSelected(selected);
+        b.setContentDescription(label + (selected ? ", selected" : ""));
+        ripple(b, p, 14);
+        pressable(b);
+        b.setOnClickListener(v -> {
+            if (c instanceof MainActivity) ((MainActivity) c).hapticTick(v);
+            click.onClick(v);
+        });
         b.setClickable(true);
         return b;
     }
 
-    public static TextView passBadge(Context c, boolean pass) {
-        return passBadge(c, pass, pass ? "PASS ✓" : "OVER LIMIT");
+    public static TextView passBadge(Context c, Palette p, boolean pass) {
+        return passBadge(c, p, pass, pass ? "PASS \u2713" : "OVER LIMIT");
     }
 
-    public static TextView passBadge(Context c, boolean pass, String label) {
+    public static TextView passBadge(Context c, Palette p, boolean pass,
+                                     String label) {
         TextView b = text(c, label, 11, Color.WHITE, true);
         b.setGravity(Gravity.CENTER);
+        boolean dark = p == null || p.dark;
         GradientDrawable badge = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            pass ? new int[]{0x332F7BFF, 0x33E84FA3}
-                 : new int[]{0x336B4FA1, 0x336B4FA1});
+            pass ? (dark ? new int[]{0x402F7BFF, 0x40E84FA3}
+                         : new int[]{0x2E2F7BFF, 0x38E84FA3})
+                 : new int[]{0x406B4FA1, 0x406B4FA1});
         badge.setCornerRadius(dp(c, 10));
         badge.setStroke(Math.max(1, dp(c, 1)),
-            pass ? PINK : 0xFF6B4FA1);
+            pass ? (dark ? PINK : 0xFFC2187A) : 0xFF6B4FA1);
         b.setBackground(badge);
-        b.setTextColor(pass ? 0xFFF0A6CE : Color.WHITE);
+        b.setTextColor(pass ? (dark ? 0xFFF0A6CE : 0xFFB0126B)
+                            : (dark ? Color.WHITE : 0xFF4A3577));
         b.setPadding(dp(c, 11), dp(c, 5), dp(c, 11), dp(c, 5));
         b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -251,20 +282,64 @@ public final class Ui {
 
     /** Ambient backdrop: vertical navy gradient plus soft colour glows. */
     public static final class Backdrop extends FrameLayout {
-        private final Palette p;
+        private Palette from;
+        private Palette to;
+        private float blend = 1f;
+        private ValueAnimator animator;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         public Backdrop(Context c, Palette p) {
             super(c);
-            this.p = p;
+            from = p;
+            to = p;
             setWillNotDraw(false);
+        }
+        /** Crossfade the whole backdrop between themes, never a blink. */
+        public void setPalette(Palette p, boolean animate) {
+            if (p == to && blend >= 1f) return;
+            if (animator != null) animator.cancel();
+            from = currentPalette();
+            to = p;
+            if (!animate) {
+                blend = 1f;
+                from = p;
+                invalidate();
+                return;
+            }
+            blend = 0f;
+            animator = ValueAnimator.ofFloat(0f, 1f);
+            animator.setDuration(320);
+            animator.setInterpolator(new DecelerateInterpolator());
+            animator.addUpdateListener(a -> {
+                blend = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            animator.start();
+        }
+        private Palette currentPalette() {
+            if (blend >= 1f) return to;
+            return new Palette(blend > 0.5f ? to.dark : from.dark,
+                lerpColor(from.bgTop, to.bgTop, blend),
+                lerpColor(from.bgBottom, to.bgBottom, blend),
+                to.text, to.muted, to.card, to.cardBorder, to.chip);
+        }
+        private static int lerpColor(int a, int b, float t) {
+            return Color.argb(
+                Math.round(Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * t),
+                Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * t),
+                Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * t),
+                Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t));
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             int w = getWidth(), h = getHeight();
+            int top = lerpColor(from.bgTop, to.bgTop, blend);
+            int bottom = lerpColor(from.bgBottom, to.bgBottom, blend);
             paint.setShader(new LinearGradient(0, 0, 0, h,
-                p.bgTop, p.bgBottom, Shader.TileMode.CLAMP));
+                top, bottom, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
-            float a = p.dark ? 0.20f : 0.14f;
+            float darkMix = (from.dark ? 1f - blend : 0f)
+                + (to.dark ? blend : 0f);
+            float a = 0.14f + 0.06f * darkMix;
             glow(canvas, w * 0.05f, h * 0.02f, w * 0.85f, BLUE, a);
             glow(canvas, w * 1.0f, h * 0.32f, w * 0.8f, PINK, a * 0.8f);
             glow(canvas, w * 0.4f, h * 1.02f, w * 0.9f, VIOLET, a * 0.7f);
@@ -345,13 +420,64 @@ public final class Ui {
         return t;
     }
 
+    /**
+     * Premium press effect: a soft highlight clipped to the exact
+     * rounded shape of the card, row, chip or button. It never grows
+     * into a big circle across the whole card on hold.
+     */
     public static void ripple(View v, Palette p) {
-        android.graphics.drawable.RippleDrawable ripple =
-            new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(
-                    p.dark ? 0x33FFFFFF : 0x2214142E),
-                v.getBackground(), null);
+        ripple(v, p, 18);
+    }
+
+    public static void ripple(View v, Palette p, float radiusDp) {
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(dp(v.getContext(), radiusDp));
+        boolean dark = p == null || p.dark;
+        RippleDrawable ripple = new RippleDrawable(
+            ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14142E),
+            v.getBackground(), mask);
         v.setBackground(ripple);
+    }
+
+    /** Foreground version for custom-drawn surfaces like the hero. */
+    public static void foregroundRipple(View v, float radiusDp) {
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(dp(v.getContext(), radiusDp));
+        v.setForeground(new RippleDrawable(
+            ColorStateList.valueOf(0x33FFFFFF), null, mask));
+    }
+
+    /**
+     * Gentle press scale, the way premium apps answer a touch.
+     * Only acts while the view is clickable, never eats the click.
+     */
+    public static void pressable(View v) {
+        v.setOnTouchListener((view, event) -> {
+            if (!view.isClickable() || !view.isEnabled()) return false;
+            boolean reduce = view.getContext() instanceof MainActivity
+                && !((MainActivity) view.getContext()).motionEnabled();
+            if (reduce) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    view.animate().scaleX(0.975f).scaleY(0.975f)
+                        .setDuration(110)
+                        .setInterpolator(new DecelerateInterpolator())
+                        .start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    view.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(180)
+                        .setInterpolator(new DecelerateInterpolator())
+                        .start();
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        });
     }
 
     /**
@@ -523,6 +649,27 @@ public final class Ui {
                     line(canvas, 4, 12, 19, 12);
                     p.moveTo(14, 6); p.lineTo(20, 12); p.lineTo(14, 18);
                     canvas.drawPath(p, paint); break;
+                case "shield":
+                    p.moveTo(12, 3.5f); p.lineTo(19, 6);
+                    p.lineTo(19, 12);
+                    p.cubicTo(19, 16.5f, 16, 19.5f, 12, 21);
+                    p.cubicTo(8, 19.5f, 5, 16.5f, 5, 12);
+                    p.lineTo(5, 6); p.close();
+                    canvas.drawPath(p, paint);
+                    p.reset();
+                    p.moveTo(8.8f, 12); p.lineTo(11.2f, 14.4f);
+                    p.lineTo(15.4f, 9.6f);
+                    canvas.drawPath(p, paint);
+                    break;
+                case "lock":
+                    rect(canvas, 5, 10.5f, 19, 20, 2.5f);
+                    p.moveTo(8, 10.5f); p.lineTo(8, 8);
+                    p.cubicTo(8, 5.2f, 9.8f, 3.8f, 12, 3.8f);
+                    p.cubicTo(14.2f, 3.8f, 16, 5.2f, 16, 8);
+                    p.lineTo(16, 10.5f);
+                    canvas.drawPath(p, paint);
+                    circle(canvas, 12, 15.2f, 1.3f);
+                    break;
                 case "gauge":
                     rect(canvas, 4, 6, 20, 18, 3);
                     line(canvas, 4, 12, 20, 12); break;
@@ -588,10 +735,14 @@ public final class Ui {
      */
     public static final class HeroView extends FrameLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        public HeroView(Context c) {
+        private final boolean flip;
+        public HeroView(Context c) { this(c, false); }
+        public HeroView(Context c, boolean flip) {
             super(c);
+            this.flip = flip;
             setWillNotDraw(false);
             setElevation(dp(c, 10));
+            pressable(this);
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
@@ -602,7 +753,7 @@ public final class Ui {
             clip.addRoundRect(rect, r, r, Path.Direction.CW);
             canvas.save();
             canvas.clipPath(clip);
-            paint.setShader(new LinearGradient(0, 0, w, h,
+            paint.setShader(new LinearGradient(flip ? w : 0, 0, flip ? 0 : w, h,
                 new int[]{0xFF1D4ED8, BLUE, VIOLET, PINK},
                 new float[]{0f, 0.35f, 0.72f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(rect, paint);

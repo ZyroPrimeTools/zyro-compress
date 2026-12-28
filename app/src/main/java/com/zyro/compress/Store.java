@@ -84,6 +84,8 @@ public final class Store {
         public void mute(boolean v) { sp.edit().putBoolean("mute", v).apply(); }
         public boolean haptics() { return sp.getBoolean("haptics", true); }
         public void haptics(boolean v) { sp.edit().putBoolean("haptics", v).apply(); }
+        public boolean reduceMotion() { return sp.getBoolean("reduceMotion", false); }
+        public void reduceMotion(boolean v) { sp.edit().putBoolean("reduceMotion", v).apply(); }
         // General (Compressor level)
         public boolean autoSave() { return sp.getBoolean("autoSave", true); }
         public void autoSave(boolean v) { sp.edit().putBoolean("autoSave", v).apply(); }

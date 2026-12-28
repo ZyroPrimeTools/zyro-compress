@@ -33,6 +33,43 @@ public final class Logic {
         new Platform("Telegram", 2048),
     };
 
+    /**
+     * Social platforms for the Platform Pass hero card. Email is a
+     * send target in setup, but it is not a social platform, so it
+     * never appears in the hero icon row.
+     */
+    public static Platform[] socialPlatforms() {
+        java.util.List<Platform> out = new java.util.ArrayList<>();
+        for (Platform p : PLATFORMS) {
+            if (!"Email".equals(p.name)) out.add(p);
+        }
+        return out.toArray(new Platform[0]);
+    }
+
+    public static Platform platformByName(String name) {
+        if (name != null) {
+            for (Platform p : PLATFORMS) {
+                if (p.name.equals(name)) return p;
+            }
+        }
+        return PLATFORMS[0];
+    }
+
+    // -------------------------------------------------- feel: haptics + motion
+
+    /** Two haptics closer than this are one action, never a double buzz. */
+    public static final long HAPTIC_DEDUPE_MS = 160;
+
+    public static boolean shouldEmitHaptic(long lastMs, long nowMs) {
+        return lastMs <= 0 || nowMs - lastMs >= HAPTIC_DEDUPE_MS;
+    }
+
+    /** Premium motion stays short. Reduced motion means no travel. */
+    public static int motionDurationMs(boolean reduceMotion, int normalMs) {
+        if (reduceMotion) return 0;
+        return Math.max(90, Math.min(340, normalMs));
+    }
+
     private static String trimNum(double v) {
         if (v == Math.round(v)) return String.valueOf(Math.round(v));
         return String.format(Locale.US, "%.1f", v);

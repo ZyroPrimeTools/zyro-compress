@@ -16,6 +16,8 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.provider.Settings;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -46,7 +48,11 @@ public class MainActivity extends Activity {
     final ExecutorService executor = Executors.newSingleThreadExecutor();
     final ExecutorService thumbExecutor = Executors.newFixedThreadPool(3);
 
-    FrameLayout root;
+    Ui.Backdrop root;
+    View currentContent;
+    boolean refreshNext = false;
+    boolean backNext = false;
+    long lastHapticMs = 0;
     String currentTab = "Home";
     boolean mainShown = false;
     // System Back: one level back inside the app. Only Home closes.
@@ -64,10 +70,31 @@ public class MainActivity extends Activity {
         if (backAction != null) {
             Runnable action = backAction;
             backAction = null;
-            haptic(root);
+            // No app haptic here: the system already answers the back
+            // gesture. Adding ours made the double buzz the user felt.
+            backNext = true;
             action.run();
         } else {
             super.onBackPressed();
+        }
+    }
+
+    /** Next setScreen is an in-place refresh, not a navigation. */
+    void markRefresh() { refreshNext = true; }
+
+    void refreshScreen(View content) {
+        refreshNext = true;
+        setScreen(content);
+    }
+
+    boolean motionEnabled() {
+        if (prefs != null && prefs.reduceMotion()) return false;
+        try {
+            float scale = Settings.Global.getFloat(getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+            return scale > 0f;
+        } catch (Exception e) {
+            return true;
         }
     }
 
@@ -108,6 +135,7 @@ public class MainActivity extends Activity {
         boolean saved = true;
         java.io.File tempFile;
         String outputName;
+        boolean celebrated;
     }
 
     interface JobCallback {
@@ -121,18 +149,17 @@ public class MainActivity extends Activity {
         prefs = new Store.Prefs(this);
         engine = new Engine(this);
         applyTheme();
-        root = new FrameLayout(this);
+        // One persistent backdrop for the whole session. Screens swap
+        // above it, so the background is never torn down and redrawn
+        // on a tap. That teardown was the black blink.
+        root = new Ui.Backdrop(this, palette);
         setContentView(root);
         // Background update check job (15 min, network required) plus a
         // throttled launch check after the splash. Tools stay offline;
         // internet is used only for updates from GitHub.
         Updater.scheduleBackgroundCheck(this);
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
-                Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{
-                Manifest.permission.POST_NOTIFICATIONS}, 1004);
-        }
+        // Notification permission is asked in context, when an update
+        // download actually starts, not cold on first launch.
         pendingUpdateAction = updateActionFrom(getIntent());
         showSplash();
     }
@@ -149,35 +176,142 @@ public class MainActivity extends Activity {
         palette = dark ? Ui.DARK : Ui.LIGHT;
         getWindow().setStatusBarColor(palette.bgTop);
         getWindow().setNavigationBarColor(palette.bgBottom);
+        getWindow().setBackgroundDrawable(
+            new android.graphics.drawable.ColorDrawable(palette.bgBottom));
         int flags = getWindow().getDecorView().getSystemUiVisibility();
-        if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (dark) {
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        } else {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
         getWindow().getDecorView().setSystemUiVisibility(flags);
+        if (root != null) root.setPalette(palette, motionEnabled());
     }
 
     void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, msg,
+            msg != null && msg.length() > 42
+                ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * Premium haptics: one light, clean answer per action.
+     * Main actions get a soft context click, selections a tiny tick.
+     * Anything closer than the dedupe window is the same action and
+     * stays silent, so a double buzz can never happen.
+     */
     void haptic(View v) {
-        if (prefs.haptics()) {
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        }
+        emitHaptic(v, HapticFeedbackConstants.CONTEXT_CLICK);
     }
 
+    void hapticTick(View v) {
+        emitHaptic(v, HapticFeedbackConstants.CLOCK_TICK);
+    }
+
+    private void emitHaptic(View v, int constant) {
+        if (v == null || prefs == null || !prefs.haptics()) return;
+        long now = System.currentTimeMillis();
+        if (!Logic.shouldEmitHaptic(lastHapticMs, now)) return;
+        lastHapticMs = now;
+        v.performHapticFeedback(constant);
+    }
+
+    /**
+     * Swap screens above the persistent backdrop.
+     * Navigation: soft fade and rise, back slides the other way.
+     * Refresh (chip tap, filter, slider): the new state crossfades
+     * over the old one in place with scroll preserved, so there is
+     * never a black blink or a jump to the top.
+     */
     void setScreen(View content) {
         jobUiListener = null;
-        Ui.Backdrop backdrop = new Ui.Backdrop(this, palette);
-        backdrop.addView(content, new FrameLayout.LayoutParams(
+        boolean refresh = refreshNext;
+        boolean back = backNext;
+        refreshNext = false;
+        backNext = false;
+        View old = currentContent;
+        int scrollY = 0;
+        if (refresh && old != null) {
+            ScrollView oldScroll = findScroll(old);
+            if (oldScroll != null) scrollY = oldScroll.getScrollY();
+        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT));
-        root.removeAllViews();
-        root.addView(backdrop);
-        if (mainShown) {
+            ViewGroup.LayoutParams.MATCH_PARENT);
+        content.setLayoutParams(lp);
+        root.addView(content);
+        currentContent = content;
+        if (scrollY > 0) {
+            ScrollView newScroll = findScroll(content);
+            if (newScroll != null) {
+                int y = scrollY;
+                newScroll.post(() -> newScroll.scrollTo(0, y));
+            }
+        }
+        if (old == null || !mainShown || !motionEnabled()) {
+            if (old != null) root.removeView(old);
+            return;
+        }
+        if (refresh) {
             content.setAlpha(0f);
-            content.setTranslationY(Ui.dp(this, 10));
-            content.animate().alpha(1f).translationY(0f)
-                .setDuration(180).start();
+            content.animate().alpha(1f)
+                .setDuration(Logic.motionDurationMs(false, 130))
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(() -> root.removeView(old))
+                .start();
+            return;
+        }
+        content.setAlpha(0f);
+        content.setTranslationY(Ui.dp(this, back ? 0 : 14));
+        content.setTranslationX(Ui.dp(this, back ? -18 : 0));
+        content.setScaleX(0.992f);
+        content.setScaleY(0.992f);
+        content.animate().alpha(1f).translationY(0f).translationX(0f)
+            .scaleX(1f).scaleY(1f)
+            .setDuration(Logic.motionDurationMs(false, 250))
+            .setInterpolator(new DecelerateInterpolator())
+            .withEndAction(() -> root.removeView(old))
+            .start();
+        old.animate().alpha(0.35f)
+            .setDuration(Logic.motionDurationMs(false, 200))
+            .start();
+        staggerChildren(content);
+    }
+
+    private ScrollView findScroll(View v) {
+        if (v instanceof ScrollView) return (ScrollView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ScrollView found = findScroll(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /** Cards settle in one after another, capped so it stays snappy. */
+    private void staggerChildren(View content) {
+        ScrollView scroll = findScroll(content);
+        if (scroll == null || scroll.getChildCount() == 0) return;
+        View child = scroll.getChildAt(0);
+        if (!(child instanceof ViewGroup)) return;
+        ViewGroup col = (ViewGroup) child;
+        int count = Math.min(col.getChildCount(), 14);
+        for (int i = 0; i < count; i++) {
+            View item = col.getChildAt(i);
+            if (item.getHeight() == 0 && item instanceof android.widget.Space) {
+                continue;
+            }
+            item.setAlpha(0f);
+            item.setTranslationY(Ui.dp(this, 12));
+            item.animate().alpha(1f).translationY(0f)
+                .setStartDelay(Math.min(i * 22L, 180L))
+                .setDuration(Logic.motionDurationMs(false, 260))
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
         }
     }
 
@@ -599,7 +733,7 @@ public class MainActivity extends Activity {
         setScreen(splashRoot);
 
         // Squeeze animation: bars press in, name reveals, line fills.
-        final long start = System.currentTimeMillis() + 120;
+        final long start = System.currentTimeMillis() + 90;
         Runnable anim = new Runnable() {
             @Override public void run() {
                 float t = Math.min(1f,
@@ -611,12 +745,14 @@ public class MainActivity extends Activity {
                 sub.setAlpha(nameA);
                 tag.setAlpha(nameA);
                 float load = Math.max(0f, Math.min(1f,
-                    (System.currentTimeMillis() - start - 300) / 1150f));
+                    (System.currentTimeMillis() - start - 240) / 900f));
                 FrameLayout.LayoutParams flp =
                     (FrameLayout.LayoutParams) fill.getLayoutParams();
                 flp.width = (int) (Ui.dp(MainActivity.this, 168) * load);
                 fill.setLayoutParams(flp);
-                if (System.currentTimeMillis() - start < 1500) {
+                if (isFinishing()) return;
+                int total = motionEnabled() ? 1180 : 450;
+                if (System.currentTimeMillis() - start < total) {
                     main.postDelayed(this, 16);
                 } else {
                     showMain("Home");
@@ -629,6 +765,9 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------ main shell
 
     void showMain(String tab) {
+        if (mainShown && tab.equals(currentTab) && currentContent != null) {
+            refreshNext = true;
+        }
         currentTab = tab;
         if ("Home".equals(tab)) {
             setBackRoute("Home", null);
@@ -712,7 +851,14 @@ public class MainActivity extends Activity {
                 sel ? palette.text : palette.muted, true);
             label.setGravity(Gravity.CENTER);
             item.addView(label);
-            item.setOnClickListener(v -> showMain(tab));
+            item.setContentDescription(tab + (sel ? ", selected" : ""));
+            item.setSelected(sel);
+            Ui.ripple(item, palette, 18);
+            Ui.pressable(item);
+            item.setOnClickListener(v -> {
+                if (!tab.equals(currentTab)) hapticTick(v);
+                showMain(tab);
+            });
             bar.addView(item);
         }
         return bar;
@@ -758,7 +904,13 @@ public class MainActivity extends Activity {
             dlp.setMargins(0, Ui.dp(this, 8), Ui.dp(this, 9), 0);
             bell.addView(dot, dlp);
         }
-        bell.setOnClickListener(v -> showMain("Activity"));
+        bell.setContentDescription("Activity");
+        Ui.ripple(bell, palette, 999);
+        Ui.pressable(bell);
+        bell.setOnClickListener(v -> {
+            hapticTick(v);
+            showMain("Activity");
+        });
         row.addView(bell);
         return row;
     }
@@ -768,8 +920,13 @@ public class MainActivity extends Activity {
         bar.setPadding(Ui.dp(this, 16), Ui.dp(this, 16),
             Ui.dp(this, 16), Ui.dp(this, 10));
         Ui.BackButton back = new Ui.BackButton(this, palette);
-        Ui.ripple(back, palette);
-        back.setOnClickListener(v -> { haptic(v); onBack.run(); });
+        Ui.foregroundRipple(back, 999);
+        Ui.pressable(back);
+        back.setOnClickListener(v -> {
+            hapticTick(v);
+            backNext = true;
+            onBack.run();
+        });
         FrameLayout.LayoutParams backLp = new FrameLayout.LayoutParams(
             Ui.dp(this, 44), Ui.dp(this, 44));
         backLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
@@ -961,6 +1118,12 @@ public class MainActivity extends Activity {
             12, palette.muted, false));
         card.addView(Ui.spacer(this, 16));
         card.addView(Ui.primaryButton(this, "Download update", v -> {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
+                    Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{
+                    Manifest.permission.POST_NOTIFICATIONS}, 1004);
+            }
             dialog.dismiss();
             showMain("Settings");
             Updater.downloadUpdate(this, rel, updateCallback(true));
@@ -1090,6 +1253,12 @@ public class MainActivity extends Activity {
                 });
             }
         };
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (isFinishing() && engine != null) engine.cancel();
+        super.onDestroy();
     }
 
     /** Async thumbnail into an ImageView with gradient placeholder. */
