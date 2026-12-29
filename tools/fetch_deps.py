@@ -12,6 +12,7 @@ SEEDS = [
     ("androidx.media3", "media3-transformer", "1.11.2"),
     ("androidx.media3", "media3-effect", "1.11.2"),
     ("androidx.media3", "media3-common", "1.11.2"),
+    ("androidx.annotation", "annotation", "1.9.1"),
 ]
 
 # Compile-only annotation jars not needed at runtime / dex time.
