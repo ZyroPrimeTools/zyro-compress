@@ -48,7 +48,12 @@ public final class JobService extends Service {
     public void onTimeout(int startId, int fgsType) {
         try {
             Runnable timeout = timeoutHandler;
-            if (timeout != null) timeout.run();
+            if (timeout != null) {
+                timeout.run();
+            } else {
+                Runnable cancel = cancelCurrentHandler;
+                if (cancel != null) cancel.run();
+            }
         } catch (Exception ignored) {
         } finally {
             try {
