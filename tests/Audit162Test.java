@@ -8,6 +8,14 @@ public final class Audit162Test {
     public static void main(String[] args) {
         check(Logic.platformByName("WhatsApp").limitBytes() == 64_000_000L, "whatsapp media 64");
         check(Logic.platformByName("WhatsApp Document").limitBytes() == 2_000_000_000L, "whatsapp doc 2gb");
+        check(Logic.platformByName("WhatsApp").restriction.contains("100 MB fast"),
+            "whatsapp fast connection tier disclosed");
+        check(Logic.platformByName("Discord").limitBytes() == 20_000_000L,
+            "discord free 20mb");
+        check(Logic.platformByName("Discord Nitro Basic").limitBytes() == 50_000_000L,
+            "discord basic 50mb");
+        check(Logic.platformByName("Discord Nitro").limitBytes() == 1_000_000_000L,
+            "discord nitro 1gb");
         check(Logic.platformByName("Telegram Premium").limitBytes() == 4_000_000_000L, "tg premium 4gb");
         check(Logic.platformByName("X").restriction.contains("2:20"), "x duration");
         check(!Logic.platformByName("TikTok").sizeVerified, "tiktok not verified");
