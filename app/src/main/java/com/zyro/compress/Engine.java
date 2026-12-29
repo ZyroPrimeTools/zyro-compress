@@ -364,30 +364,42 @@ public final class Engine {
         main.postDelayed(poller, 400);
     }
 
-    /** Software decoders first: they accept sizes hardware rejects. */
+    /**
+     * Strict software-only decoder selector. A retry marked as a
+     * software-codec retry must never silently fall back to hardware:
+     * doing so made the UI claim a software retry even when Media3
+     * could still select the same rejected hardware decoder.
+     */
     private static MediaCodecSelector softwareDecoderSelector() {
         return (mimeType, requiresSecureDecoder,
                 requiresTunnelingDecoder) -> {
-            java.util.List<MediaCodecInfo> infos =
+            java.util.List<MediaCodecInfo> available =
                 MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType,
                     requiresSecureDecoder, requiresTunnelingDecoder);
-            java.util.List<MediaCodecInfo> sorted =
-                new ArrayList<>(infos);
-            sorted.sort((x, y) -> Boolean.compare(
-                y.softwareOnly, x.softwareOnly));
-            return sorted;
+            java.util.List<MediaCodecInfo> software = new ArrayList<>();
+            for (MediaCodecInfo info : available) {
+                if (info.softwareOnly) software.add(info);
+            }
+            return software;
         };
     }
 
-    /** Software encoders first, hardware kept as fallback. */
+    /**
+     * Strict software-only encoder selector. Returning an empty list
+     * lets Media3 fail this attempt explicitly when the device has no
+     * software encoder for the requested MIME type. Hardware is not
+     * reintroduced as a hidden fallback.
+     */
     private static EncoderSelector softwareEncoderSelector() {
         return mimeType -> {
-            java.util.List<android.media.MediaCodecInfo> infos =
-                new ArrayList<>(
-                    EncoderSelector.DEFAULT.selectEncoderInfos(mimeType));
-            infos.sort((x, y) -> Boolean.compare(
-                isSoftwareEncoder(y), isSoftwareEncoder(x)));
-            return com.google.common.collect.ImmutableList.copyOf(infos);
+            java.util.List<android.media.MediaCodecInfo> available =
+                EncoderSelector.DEFAULT.selectEncoderInfos(mimeType);
+            java.util.List<android.media.MediaCodecInfo> software =
+                new ArrayList<>();
+            for (android.media.MediaCodecInfo info : available) {
+                if (isSoftwareEncoder(info)) software.add(info);
+            }
+            return com.google.common.collect.ImmutableList.copyOf(software);
         };
     }
 
