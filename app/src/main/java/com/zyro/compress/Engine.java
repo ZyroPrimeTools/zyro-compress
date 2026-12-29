@@ -389,32 +389,46 @@ public final class Engine {
                 // decoder quirk cannot kill the whole job.
                 return available;
             }
-            // Prefer the OMX.google.* software decoder. It is the
-            // same platform software component as c2.android.*,
-            // reached through the OMX wrapper, whose surface path
-            // is the one the default selector already proves works
-            // in Transformer (default-decoder test passes on the
-            // emulator). Forcing the direct c2.android.* name
-            // failed mid-stream there even though it is the same
-            // decoder, and Media3 decoder fallback only retries
-            // on init failure, never mid-stream. Media3 also
-            // re-sorts by format support, so merely ranking is
-            // not enough: return only the OMX wrapper when it
-            // exists. If it does not, any software decoder,
-            // never hardware: the strict rule stays strict.
-            java.util.List<MediaCodecInfo> omxWrapper =
-                new ArrayList<>();
+            // Strict software retry. Do not trust the
+            // softwareOnly flag alone: on the Android 11
+            // emulator it is false for the platform software
+            // decoder, so filtering on it returned an empty
+            // list and Media3 failed with "No decoders for
+            // format" even though the default selector decodes
+            // the same file fine. A decoder counts as software
+            // when the flag says so, or when it is a platform
+            // software component by name (c2.android.* /
+            // OMX.google.*). Hardware-accelerated decoders are
+            // never returned: the strict rule stays strict.
             java.util.List<MediaCodecInfo> software =
                 new ArrayList<>();
             for (MediaCodecInfo info : available) {
-                if (!info.softwareOnly) continue;
-                software.add(info);
-                if (info.name != null
-                        && info.name.startsWith("OMX.google.")) {
-                    omxWrapper.add(info);
+                Log.i("ZyroEngine", "decoder candidate mime="
+                    + mimeType + " name=" + info.name
+                    + " softwareOnly=" + info.softwareOnly
+                    + " hardwareAccelerated="
+                    + info.hardwareAccelerated
+                    + " vendor=" + info.vendor);
+                if (info.hardwareAccelerated) continue;
+                boolean platformSoftware = info.name != null
+                    && (info.name.startsWith("c2.android.")
+                        || info.name.startsWith("OMX.google."));
+                if (info.softwareOnly || platformSoftware) {
+                    software.add(info);
                 }
             }
-            return !omxWrapper.isEmpty() ? omxWrapper : software;
+            if (software.isEmpty() && !available.isEmpty()
+                    && !available.get(0).hardwareAccelerated) {
+                // No decoder claims to be software, but the
+                // default decoder is not hardware accelerated
+                // either (emulator): it is the software path,
+                // so strict retry may use exactly that one.
+                Log.i("ZyroEngine", "strict software retry using"
+                    + " non-hardware default decoder "
+                    + available.get(0).name);
+                software.add(available.get(0));
+            }
+            return software;
         };
     }
 
