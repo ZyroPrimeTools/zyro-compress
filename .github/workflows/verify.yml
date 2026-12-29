@@ -80,10 +80,10 @@ jobs:
           grep -q "targetSdkVersion:'36'" build/apk-badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           sha256sum "$APK"
-      - name: Android 16 emulator launch smoke test
+      - name: Android 15 emulator launch and real media tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: 35
           target: google_apis
           arch: x86_64
           disable-animations: true
