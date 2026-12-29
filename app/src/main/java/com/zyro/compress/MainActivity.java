@@ -1565,7 +1565,11 @@ public class MainActivity extends Activity {
                                         actualW, actualH,
                                         spec.mute, attempt.mute,
                                         spec.frameRate,
-                                        attempt.frameRate);
+                                        attempt.frameRate)
+                                    + Logic.fallbackEngineNote(
+                                        attempt.softwareDecoder,
+                                        attempt.hdrSdr,
+                                        step.clearEffects);
                             }
                             break;
                         }
@@ -1877,7 +1881,11 @@ public class MainActivity extends Activity {
                                     sample.h265, attempt.h265,
                                     chosenW, chosenH, actualW, actualH,
                                     sample.mute, attempt.mute,
-                                    sample.frameRate, attempt.frameRate);
+                                    sample.frameRate, attempt.frameRate)
+                                    + Logic.fallbackEngineNote(
+                                        attempt.softwareDecoder,
+                                        attempt.hdrSdr,
+                                        step.clearEffects);
                             }
                         } else {
                             lastFailure = new Exception("Sample output was empty.");
