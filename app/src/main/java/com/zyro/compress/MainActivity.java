@@ -1574,7 +1574,9 @@ public class MainActivity extends Activity {
                                         attempt.hdrSdr,
                                         step.clearEffects,
                                         i == steps.size() - 1
-                                            && !attempt.softwareDecoder);
+                                            && !attempt.softwareDecoder,
+                                        spec.audioBitrate,
+                                        attempt.audioBitrate);
                             }
                             break;
                         }
@@ -1892,7 +1894,9 @@ public class MainActivity extends Activity {
                                         attempt.hdrSdr,
                                         step.clearEffects,
                                         i == steps.size() - 1
-                                            && !attempt.softwareDecoder);
+                                            && !attempt.softwareDecoder,
+                                        sample.audioBitrate,
+                                        attempt.audioBitrate);
                             }
                         } else {
                             lastFailure = new Exception("Sample output was empty.");
