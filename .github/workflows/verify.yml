@@ -1,0 +1,30 @@
+name: Zyro Compress verification
+
+on:
+  push:
+    branches:
+      - work/v1.7.0-quality-ui-engine
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  java-regression:
+    name: Pure-Java regression suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run regression tests
+        run: |
+          chmod +x ./run-tests.sh
+          ./run-tests.sh
