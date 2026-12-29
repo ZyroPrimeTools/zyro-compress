@@ -174,9 +174,9 @@ public final class Logic {
     public static final int FILES_FILTER_COLUMNS = 3;
     public static final int FILES_FILTER_COUNT = 6;
     public static final int FILES_GRID_CHIP_HEIGHT_DP = 48;
-    public static final int FILES_GRID_GAP_DP = 8;
-    public static final int FILES_SUMMARY_STRIP_HEIGHT_DP = 80;
-    public static final int FILES_SUMMARY_ICON_DP = 38;
+    public static final int FILES_GRID_GAP_DP = 0;
+    public static final int FILES_SUMMARY_STRIP_HEIGHT_DP = 64;
+    public static final int FILES_SUMMARY_ICON_DP = 34;
     public static final int FILES_EMPTY_CARD_MAX_DP = 136;
     public static final float FILES_CHIP_MAX_SP = 12.5f;
     public static final float FILES_CHIP_MIN_SP = 10.5f;
@@ -1426,6 +1426,44 @@ public final class Logic {
     // ---- v1.4 top audit helpers ----
     public static final int TOUCH_MIN_DP = 48;
     public static final int CHIP_HEIGHT_DP = 48;
+    // v1.5.1: the touch box stays 48dp, the drawn chip is slim.
+    // Drawing the full 48dp made every chip row look oversized on
+    // the user's phone even though the touch target was correct.
+    public static final int CHIP_VISUAL_HEIGHT_DP = 36;
+    public static final int CHIP_VISUAL_INSET_DP =
+        (CHIP_HEIGHT_DP - CHIP_VISUAL_HEIGHT_DP) / 2;
+    public static final int CHIP_RADIUS_DP = 18;
+    public static final int TONAL_VISUAL_HEIGHT_DP = 40;
+    public static final int TONAL_VISUAL_INSET_DP =
+        (TOUCH_MIN_DP - TONAL_VISUAL_HEIGHT_DP) / 2;
+    public static final int SECTION_LABEL_TOP_DP = 14;
+    public static final int SECTION_LABEL_BOTTOM_DP = 8;
+    public static final int PAGE_BOTTOM_PAD_DP = 112;
+    public static final int FLOW_ROW_GAP_DP = 0;
+
+    /** Filename tokens not chosen yet, in builder order. */
+    public static String[] availableNameTokens(String[] chosen) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String token : NAME_TOKENS) {
+            boolean used = false;
+            if (chosen != null) {
+                for (String c : chosen) {
+                    if (token.equals(c)) { used = true; break; }
+                }
+            }
+            if (!used) out.add(token);
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /** Short save-folder chip label; full path is helper text. */
+    public static String saveFolderChipLabel(String folder) {
+        return folder == null ? "" : folder;
+    }
+
+    public static String saveFolderPath(String folder) {
+        return (folder == null ? "Movies" : folder) + "/ZyroCompress";
+    }
 
     /** History search: every word must match name or tool. */
     public static boolean matchesQuery(String name, String tool,
@@ -2584,6 +2622,8 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.5.1: slim premium chips, clear section spacing, "
+            + "compact Files and General settings.",
         "v1.5.0: every tool fixed against top apps, queue, wipe, "
             + "trim handles, honest sizes and bitrates.",
         "v1.4.0: top audit fixes, 48dp targets, predictive back, "

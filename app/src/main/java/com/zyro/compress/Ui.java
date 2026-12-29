@@ -11,6 +11,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.animation.DecelerateInterpolator;
@@ -149,7 +150,18 @@ public final class Ui {
     public static TextView sectionLabel(Context c, Palette p, String s) {
         TextView t = text(c, s.toUpperCase(), 11, p.muted, true);
         t.setLetterSpacing(0.14f);
+        // Breathing room is part of the label itself, so no screen
+        // can glue SORT or TYPE to the chip row above it again.
+        t.setPadding(dp(c, 2), dp(c, Logic.SECTION_LABEL_TOP_DP),
+            dp(c, 2), dp(c, Logic.SECTION_LABEL_BOTTOM_DP));
         return t;
+    }
+
+    /** Slim drawn surface inside a full 48dp touch box. */
+    public static InsetDrawable slimSurface(Context c,
+            android.graphics.drawable.Drawable surface, int insetDp) {
+        return new InsetDrawable(surface, 0, dp(c, insetDp), 0,
+            dp(c, insetDp));
     }
 
     public static LinearLayout column(Context c) {
@@ -213,11 +225,11 @@ public final class Ui {
         d.setColor(p.chip);
         d.setCornerRadius(dp(c, 14));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
-        b.setBackground(d);
+        b.setBackground(slimSurface(c, d, Logic.TONAL_VISUAL_INSET_DP));
         b.setPadding(dp(c, 13), 0, dp(c, 13), 0);
         b.setSingleLine(true);
         b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, TOUCH_MIN)));
-        ripple(b, p, 14);
+        slimRipple(b, p, 14, Logic.TONAL_VISUAL_INSET_DP);
         pressable(b);
         b.setOnClickListener(v -> {
             if (c instanceof MainActivity) ((MainActivity) c).hapticTick(v);
@@ -356,23 +368,27 @@ public final class Ui {
             selected ? Color.WHITE : p.text, true);
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
+        android.graphics.drawable.Drawable surface;
         if (selected) {
-            b.setBackground(gradient(c, 14));
+            surface = gradient(c, Logic.CHIP_RADIUS_DP);
         } else {
             GradientDrawable d = new GradientDrawable();
             d.setColor(p.chip);
-            d.setCornerRadius(dp(c, 14));
+            d.setCornerRadius(dp(c, Logic.CHIP_RADIUS_DP));
             d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
-            b.setBackground(d);
+            surface = d;
         }
+        b.setBackground(slimSurface(c, surface,
+            Logic.CHIP_VISUAL_INSET_DP));
         b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         LinearLayout.LayoutParams params =
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, Logic.CHIP_HEIGHT_DP));
-        params.setMargins(0, 0, dp(c, 8), dp(c, 8));
+        params.setMargins(0, 0, dp(c, 8), 0);
         b.setLayoutParams(params);
         b.setSelected(selected);
         b.setContentDescription(label + (selected ? ", selected" : ""));
-        ripple(b, p, 14);
+        slimRipple(b, p, Logic.CHIP_RADIUS_DP,
+            Logic.CHIP_VISUAL_INSET_DP);
         pressable(b);
         b.setOnClickListener(v -> {
             if (c instanceof MainActivity) ((MainActivity) c).hapticTick(v);
@@ -628,6 +644,24 @@ public final class Ui {
             ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14142E),
             v.getBackground(), mask);
         v.setBackground(ripple);
+    }
+
+    /** Ripple clipped to the slim drawn surface, not touch box. */
+    public static void slimRipple(View v, Palette p, float radiusDp,
+                                  int insetDp) {
+        if (v.getBackground() instanceof RippleDrawable) return;
+        GradientDrawable maskShape = new GradientDrawable();
+        maskShape.setColor(Color.WHITE);
+        maskShape.setCornerRadius(dp(v.getContext(), radiusDp));
+        android.graphics.drawable.Drawable mask = insetDp > 0
+            ? new InsetDrawable(maskShape, 0,
+                dp(v.getContext(), insetDp), 0,
+                dp(v.getContext(), insetDp))
+            : maskShape;
+        boolean dark = p == null || p.dark;
+        v.setBackground(new RippleDrawable(
+            ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14142E),
+            v.getBackground(), mask));
     }
 
     /** Foreground version for custom-drawn surfaces like the hero. */
@@ -1099,7 +1133,9 @@ public final class Ui {
         public FlowLayout(Context c) {
             super(c);
             hGap = dp(c, 8);
-            vGap = dp(c, 8);
+            // Chip touch boxes already carry the slim visual inset;
+            // another row gap made stacked chips look oversized.
+            vGap = dp(c, Logic.FLOW_ROW_GAP_DP);
         }
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int maxW = MeasureSpec.getSize(widthSpec)

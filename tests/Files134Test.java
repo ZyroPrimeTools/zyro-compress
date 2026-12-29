@@ -54,7 +54,8 @@ public final class Files134Test {
         check(Logic.filesHeaderHeightDp() <= 204,
             "whole Files header compact");
         check(Logic.filesHeaderHeightDp()
-                == Logic.FILES_SUMMARY_STRIP_HEIGHT_DP + 12 + 48 * 2 + 8,
+                == Logic.FILES_SUMMARY_STRIP_HEIGHT_DP + 12 + 48 * 2
+                    + Logic.FILES_GRID_GAP_DP,
             "header height strip plus two grid rows");
         check(Logic.FILES_EMPTY_CARD_MAX_DP <= 140,
             "empty card compact, not half the screen");

@@ -1094,3 +1094,44 @@ predictive back, theme switch, open-with, core compress on user exact
 video, update banner. Nothing called perfect.
 Publish order: Release v1.5.0 with APK first, then README/update.json
 exact size 3108202 versionCode 15, verify live.
+
+## v1.5.1 (versionCode 16): slim premium UI from user screenshots
+
+User screenshots 2026-12-29 07:12 PKT (Files, General filename
+builder, General save location): Files chips oversized, SORT/TYPE
+labels glued to chip rows, tall empty finished-jobs card, filename
+builder chosen tokens duplicated under Available, save location
+chips stacked in a long list, tab bar covering bottom content.
+
+Root cause: v1.4/v1.5 drew the full 48dp touch target as the chip
+surface, so correct touch size read as oversized UI. Fix at the
+design-system level: Ui.chip draws a 36dp slim surface inset inside
+the 48dp touch box (Logic.CHIP_VISUAL_HEIGHT_DP), ripple clipped to
+the slim shape, tonal buttons 40dp visual in 48dp touch, flow and
+grid row gaps removed because the inset already carries spacing.
+Section labels own top/bottom padding, and 34 redundant spacers
+after section labels were removed app-wide. Files summary is one
+64dp strip with icon, count and saved lines in a single row.
+Save location is three equal short chips (Movies/DCIM/Download)
+with the full path as helper text. Filename Available excludes
+chosen tokens via Logic.availableNameTokens, with In the name and
+Available headings and Prefix text/Suffix text input hints.
+Page bottom padding raised to 112dp so content scrolls clear of
+the floating tab bar on every padded screen. Whole-app scan also
+compacted empty states, tool tiles (108 to 100dp), platform chips
+(58 to 52dp), settings search and small inputs to slim surfaces.
+Locked design untouched: Logo A, Liquid Glass, no green, English
+only, ghost rules, equal dialog buttons, toggle states, back.
+
+Tests: 780/780 (755 previous + Ui151Test 25; Files134Test header
+formula and Fix150CTest changelog expectation updated).
+APK dist/Zyro-Compress-v1.5.1.apk 3108202 bytes, versionCode 16,
+SHA-256 f776f198d5a1bbae689edbc6517d494b512e97636be2585e6b15308b5d46c709,
+signing certificate identical to v1.5.0 (apksigner digest compared),
+zipalign OK, permissions unchanged, no em/en dash, no green/teal
+control, Roman Urdu literal scan clean, premium honesty unchanged.
+NOT TESTED on device: slim chip look dark/light, Files and General
+screens on the user phone, filename builder flow, bottom scroll
+clearance, update banner from v1.5.0. Nothing called perfect.
+Publish order: Release v1.5.1 with APK first, then README/update.json
+exact size 3108202 versionCode 16, verify live.

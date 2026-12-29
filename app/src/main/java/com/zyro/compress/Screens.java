@@ -34,7 +34,8 @@ final class Screens {
     // ------------------------------------------------------------ helpers
 
     static LinearLayout padded(MainActivity a, LinearLayout col) {
-        col.setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20), Ui.dp(a, 48));
+        col.setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20),
+            Ui.dp(a, Logic.PAGE_BOTTOM_PAD_DP));
         col.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -58,9 +59,9 @@ final class Screens {
                          String subtitle, Runnable click) {
         LinearLayout card = Ui.card(a, a.palette);
         card.setLayoutParams(new LinearLayout.LayoutParams(
-            0, Ui.dp(a, 108), 1f));
-        card.setPadding(Ui.dp(a, 16), Ui.dp(a, 15),
-            Ui.dp(a, 16), Ui.dp(a, 13));
+            0, Ui.dp(a, 100), 1f));
+        card.setPadding(Ui.dp(a, 16), Ui.dp(a, 13),
+            Ui.dp(a, 16), Ui.dp(a, 11));
         card.addView(Ui.icon(a, icon, 27));
         card.addView(Ui.spacer(a, 12));
         TextView t = Ui.text(a, title, 14.5f, a.palette.text, true);
@@ -236,13 +237,13 @@ final class Screens {
                            String body, String button, Runnable click) {
         LinearLayout card = Ui.card(a, a.palette);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
-        card.setPadding(Ui.dp(a, 22), Ui.dp(a, 26),
-            Ui.dp(a, 22), Ui.dp(a, 22));
+        card.setPadding(Ui.dp(a, 20), Ui.dp(a, 18),
+            Ui.dp(a, 20), Ui.dp(a, 18));
         LinearLayout iconRow = Ui.row(a);
         iconRow.setGravity(Gravity.CENTER);
-        iconRow.addView(Ui.iconTile2(a, a.palette, icon, 62));
+        iconRow.addView(Ui.iconTile2(a, a.palette, icon, 52));
         card.addView(iconRow);
-        card.addView(Ui.spacer(a, 15));
+        card.addView(Ui.spacer(a, 11));
         TextView t = Ui.text(a, title, 17, a.palette.text, true);
         t.setGravity(Gravity.CENTER);
         card.addView(t);
@@ -251,7 +252,7 @@ final class Screens {
         bodyView.setGravity(Gravity.CENTER);
         card.addView(bodyView);
         if (button != null) {
-            card.addView(Ui.spacer(a, 17));
+            card.addView(Ui.spacer(a, 13));
             card.addView(Ui.primaryButton(a, button, v -> click.run()));
         }
         return card;
@@ -531,7 +532,9 @@ final class Screens {
                 12, Ui.VIOLET, false));
             statsRow.addView(statsCol);
             TextView view = Ui.text(a, "View  ›", 12.5f, a.palette.text, true);
-            view.setBackground(Ui.glass(a, a.palette, 999));
+            view.setBackground(Ui.slimSurface(a,
+                Ui.glass(a, a.palette, 999),
+                Logic.TONAL_VISUAL_INSET_DP));
             view.setGravity(Gravity.CENTER);
             view.setMinHeight(Ui.dp(a, Ui.TOUCH_MIN));
             view.setPadding(Ui.dp(a, 15), Ui.dp(a, 9),
@@ -853,7 +856,6 @@ final class Screens {
         if (!a.jobQueue.isEmpty()) {
             col.addView(Ui.sectionLabel(a, a.palette,
                 "Queue \u00b7 " + a.jobQueue.size() + " waiting"));
-            col.addView(Ui.spacer(a, 10));
             java.util.List<MainActivity.QueuedJob> waiting;
             synchronized (a.jobQueue) {
                 waiting = new ArrayList<>(a.jobQueue);
@@ -905,7 +907,6 @@ final class Screens {
         }
         if (!a.failedJobs.isEmpty()) {
             col.addView(Ui.sectionLabel(a, a.palette, "Failed"));
-            col.addView(Ui.spacer(a, 10));
             java.util.List<MainActivity.QueuedJob> failed;
             synchronized (a.failedJobs) {
                 failed = new ArrayList<>(a.failedJobs);
@@ -954,7 +955,7 @@ final class Screens {
             card.setGravity(Gravity.CENTER_HORIZONTAL);
             LinearLayout iconRow = Ui.row(a);
             iconRow.setGravity(Gravity.CENTER);
-            iconRow.addView(Ui.iconTile2(a, a.palette, "play", 62));
+            iconRow.addView(Ui.iconTile2(a, a.palette, "play", 52));
             card.addView(iconRow);
             card.addView(Ui.spacer(a, 14));
             TextView t = Ui.text(a, "No active tasks", 17, a.palette.text, true);
@@ -1002,25 +1003,34 @@ final class Screens {
             totalSaved += Math.max(0, e.inputBytes - e.outputBytes);
         }
         LinearLayout summary = Ui.card(a, a.palette);
-        summary.setPadding(Ui.dp(a, 14), Ui.dp(a, 10),
-            Ui.dp(a, 14), Ui.dp(a, 10));
+        summary.setPadding(Ui.dp(a, 14), Ui.dp(a, 8),
+            Ui.dp(a, 14), Ui.dp(a, 8));
         summary.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             Ui.dp(a, Logic.FILES_SUMMARY_STRIP_HEIGHT_DP)));
-        LinearLayout summaryTop = Ui.row(a);
-        summaryTop.addView(Ui.iconTile2(a, a.palette, "history",
+        LinearLayout summaryRow = Ui.row(a);
+        summaryRow.setGravity(Gravity.CENTER_VERTICAL);
+        summaryRow.addView(Ui.iconTile2(a, a.palette, "history",
             Logic.FILES_SUMMARY_ICON_DP));
-        summaryTop.addView(Ui.hSpacer(a, 11));
+        summaryRow.addView(Ui.hSpacer(a, 11));
+        LinearLayout summaryText = Ui.column(a);
+        summaryText.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView count = Ui.text(a,
             entries.size() + (entries.size() == 1
                 ? " finished job" : " finished jobs"),
             14.5f, a.palette.text, true);
         fitSingleLine(count, 10, 14.5f);
-        count.setLayoutParams(new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        summaryTop.addView(count);
+        summaryText.addView(count);
+        TextView saved = Ui.text(a,
+            Logic.formatBytesUnit(totalSaved, a.prefs.units())
+                + " saved \u00b7 " + historySort,
+            11.5f, a.palette.muted, false);
+        fitSingleLine(saved, 10.5f, 11.5f);
+        summaryText.addView(saved);
+        summaryRow.addView(summaryText);
         if (!entries.isEmpty()) {
-            summaryTop.addView(Ui.hSpacer(a, 8));
+            summaryRow.addView(Ui.hSpacer(a, 8));
             TextView clear = Ui.tonalButton(a, a.palette, "Clear all",
                 v -> confirmDialog(a, "Clear history?",
                     "This removes the list only. Your finished files "
@@ -1037,22 +1047,9 @@ final class Screens {
             fitSingleLine(clear, 11, 12.5f);
             clear.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 48)));
-            summaryTop.addView(clear);
+            summaryRow.addView(clear);
         }
-        summary.addView(summaryTop);
-        summary.addView(Ui.spacer(a, 5));
-        LinearLayout summaryBottom = Ui.row(a);
-        summaryBottom.addView(Ui.hSpacer(a,
-            Logic.FILES_SUMMARY_ICON_DP + 11));
-        TextView saved = Ui.text(a,
-            Logic.formatBytesUnit(totalSaved, a.prefs.units())
-                + " saved \u00b7 " + historySort,
-            11.5f, a.palette.muted, false);
-        fitSingleLine(saved, 10.5f, 11.5f);
-        saved.setLayoutParams(new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        summaryBottom.addView(saved);
-        summary.addView(summaryBottom);
+        summary.addView(summaryRow);
         col.addView(summary);
         col.addView(Ui.spacer(a, 12));
 
@@ -1079,9 +1076,7 @@ final class Screens {
             }
             col.addView(gridRow);
         }
-        col.addView(Ui.spacer(a, 12));
         col.addView(Ui.sectionLabel(a, a.palette, "Sort"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout sortRow = Ui.row(a);
         for (String sort : Logic.HISTORY_SORTS) {
             sortRow.addView(Ui.chip(a, a.palette, sort,
@@ -1093,7 +1088,6 @@ final class Screens {
         }
         col.addView(flowOf(a, sortRow));
         col.addView(Ui.sectionLabel(a, a.palette, "Type"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout typeRow = Ui.row(a);
         for (String type : Logic.HISTORY_TYPES) {
             typeRow.addView(Ui.chip(a, a.palette, type,
@@ -1255,11 +1249,11 @@ final class Screens {
             renderSelection.run();
             if (shown.isEmpty()) {
                 LinearLayout empty = Ui.card(a, a.palette);
-                empty.setPadding(Ui.dp(a, 16), Ui.dp(a, 14),
-                    Ui.dp(a, 16), Ui.dp(a, 14));
+                empty.setPadding(Ui.dp(a, 16), Ui.dp(a, 12),
+                    Ui.dp(a, 16), Ui.dp(a, 12));
                 LinearLayout emptyRow = Ui.row(a);
                 emptyRow.addView(Ui.iconTile2(a, a.palette,
-                    "history", 44));
+                    "history", 40));
                 emptyRow.addView(Ui.hSpacer(a, 13));
                 LinearLayout emptyText = Ui.column(a);
                 emptyText.setLayoutParams(
@@ -1280,7 +1274,7 @@ final class Screens {
                     12, a.palette.muted, false));
                 emptyRow.addView(emptyText);
                 empty.addView(emptyRow);
-                empty.addView(Ui.spacer(a, 12));
+                empty.addView(Ui.spacer(a, 8));
                 TextView action = Ui.tonalButton(a, a.palette,
                     "Compress a video", v -> a.showMain("Home"));
                 action.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1507,7 +1501,8 @@ final class Screens {
         LinearLayout col = padded(a, Ui.column(a));
 
         LinearLayout searchWrap = Ui.row(a);
-        searchWrap.setBackground(Ui.glass(a, a.palette, 16));
+        searchWrap.setBackground(Ui.slimSurface(a,
+            Ui.glass(a, a.palette, 16), Logic.TONAL_VISUAL_INSET_DP));
         searchWrap.setPadding(Ui.dp(a, 14), 0, Ui.dp(a, 8), 0);
         searchWrap.addView(Ui.icon(a, "search", 19, a.palette.muted));
         EditText search = new EditText(a);
@@ -1518,7 +1513,7 @@ final class Screens {
         search.setSingleLine(true);
         search.setBackground(null);
         search.setLayoutParams(new LinearLayout.LayoutParams(
-            0, Ui.dp(a, 50), 1f));
+            0, Ui.dp(a, 48), 1f));
         searchWrap.addView(search);
         col.addView(searchWrap);
         col.addView(Ui.spacer(a, 14));
@@ -1695,16 +1690,24 @@ final class Screens {
         LinearLayout locCard = Ui.card(a, a.palette);
         LinearLayout folders = Ui.row(a);
         for (String f : new String[]{"Movies", "DCIM", "Download"}) {
-            folders.addView(Ui.chip(a, a.palette, f + "/ZyroCompress",
+            TextView folderChip = Ui.chip(a, a.palette,
+                Logic.saveFolderChipLabel(f),
                 f.equals(a.prefs.saveFolder()), v -> {
                     a.prefs.saveFolder(f);
                     a.refreshScreen(wrapMain(a, "Settings", settingsGeneral(a)));
-                }));
+                });
+            folderChip.setContentDescription(
+                Logic.saveFolderPath(f)
+                    + (f.equals(a.prefs.saveFolder())
+                        ? ", selected" : ""));
+            folders.addView(folderChip);
         }
-        locCard.addView(flowOf(a, folders));
-        locCard.addView(Ui.spacer(a, 8));
+        locCard.addView(equalRow(a, folders));
+        locCard.addView(Ui.text(a,
+            "Saved in " + Logic.saveFolderPath(a.prefs.saveFolder()),
+            11.5f, a.palette.muted, false));
+        locCard.addView(Ui.spacer(a, 6));
         locCard.addView(Ui.text(a, "Size units", 14.5f, a.palette.text, true));
-        locCard.addView(Ui.spacer(a, 8));
         LinearLayout units = Ui.row(a);
         for (String u : new String[]{"Auto", "MB", "MiB"}) {
             units.addView(Ui.chip(a, a.palette, u,
@@ -1726,6 +1729,8 @@ final class Screens {
         col.addView(Ui.spacer(a, 10));
         LinearLayout nameCard = Ui.card(a, a.palette);
         String[] chosen = Logic.parseTokens(a.prefs.nameTokens());
+        nameCard.addView(Ui.text(a, "In the name", 12.5f,
+            a.palette.muted, true));
         LinearLayout chosenRow = Ui.row(a);
         for (String token : chosen) {
             chosenRow.addView(Ui.chip(a, a.palette,
@@ -1746,11 +1751,9 @@ final class Screens {
                 }));
         }
         nameCard.addView(flowOf(a, chosenRow));
-        nameCard.addView(Ui.spacer(a, 6));
         nameCard.addView(Ui.text(a, "Available", 12.5f, a.palette.muted, true));
-        nameCard.addView(Ui.spacer(a, 8));
         LinearLayout availRow = Ui.row(a);
-        for (String token : Logic.NAME_TOKENS) {
+        for (String token : Logic.availableNameTokens(chosen)) {
             availRow.addView(Ui.chip(a, a.palette, Logic.tokenLabel(token),
                 false, v -> {
                     for (String t : chosen) {
@@ -1768,15 +1771,21 @@ final class Screens {
                     a.refreshScreen(wrapMain(a, "Settings", settingsGeneral(a)));
                 }));
         }
-        nameCard.addView(flowOf(a, availRow));
-        nameCard.addView(Ui.spacer(a, 10));
+        if (Logic.availableNameTokens(chosen).length == 0) {
+            nameCard.addView(Ui.text(a,
+                "All parts are already in the name.", 12,
+                a.palette.muted, false));
+        } else {
+            nameCard.addView(flowOf(a, availRow));
+        }
+        nameCard.addView(Ui.spacer(a, 8));
         LinearLayout prefixRow = Ui.row(a);
-        EditText prefix = smallInput(a, a.prefs.namePrefix(), "Prefix");
+        EditText prefix = smallInput(a, a.prefs.namePrefix(), "Prefix text");
         prefix.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, 48), 1f));
         prefixRow.addView(prefix);
         prefixRow.addView(Ui.hSpacer(a, 10));
-        EditText suffix = smallInput(a, a.prefs.nameSuffix(), "Suffix");
+        EditText suffix = smallInput(a, a.prefs.nameSuffix(), "Suffix text");
         suffix.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, 48), 1f));
         prefixRow.addView(suffix);
@@ -1820,7 +1829,8 @@ final class Screens {
         input.setTextColor(a.palette.text);
         input.setHintTextColor(a.palette.muted);
         input.setSingleLine(true);
-        input.setBackground(Ui.glass(a, a.palette, 14));
+        input.setBackground(Ui.slimSurface(a,
+            Ui.glass(a, a.palette, 14), Logic.TONAL_VISUAL_INSET_DP));
         input.setPadding(Ui.dp(a, 14), Ui.dp(a, 10),
             Ui.dp(a, 14), Ui.dp(a, 10));
         return input;
@@ -2221,7 +2231,6 @@ final class Screens {
         // PASS badge and tab pill in the chosen theme.
         LinearLayout preview = Ui.card(a, a.palette);
         preview.addView(Ui.sectionLabel(a, a.palette, "Preview"));
-        preview.addView(Ui.spacer(a, 12));
         LinearLayout previewRow = Ui.row(a);
         Ui.LogoView previewLogo = Ui.logo(a, 46);
         previewLogo.setElevation(Ui.dp(a, 10));
@@ -2289,7 +2298,6 @@ final class Screens {
         col.addView(Ui.spacer(a, 16));
         LinearLayout designCard = Ui.card(a, a.palette);
         designCard.addView(Ui.sectionLabel(a, a.palette, "Design system"));
-        designCard.addView(Ui.spacer(a, 10));
         designCard.addView(settingRow(a, "Liquid Glass",
             "Blue, violet and pink. No green, ever.",
             Ui.passBadge(a, a.palette, true, "LOCKED")));
@@ -2386,7 +2394,6 @@ final class Screens {
         col.addView(Ui.spacer(a, 16));
         LinearLayout how = Ui.card(a, a.palette);
         how.addView(Ui.sectionLabel(a, a.palette, "How updates work"));
-        how.addView(Ui.spacer(a, 10));
         String[] steps = {
             "1. The app checks the small update feed on GitHub.",
             "2. A banner shows the version and size first. Nothing "
@@ -2431,7 +2438,6 @@ final class Screens {
         col.addView(Ui.spacer(a, 16));
         LinearLayout card = Ui.card(a, a.palette);
         card.addView(Ui.sectionLabel(a, a.palette, "Free today"));
-        card.addView(Ui.spacer(a, 10));
         String[] free = {
             "Platform Pass with measured PASS check",
             "Quick Compress, Custom Size, Batch and Smart Scan",
@@ -2904,9 +2910,9 @@ final class Screens {
                              String size, boolean selected, Runnable click) {
         LinearLayout chip = Ui.column(a);
         chip.setLayoutParams(new LinearLayout.LayoutParams(
-            0, Ui.dp(a, 58), 1f));
-        chip.setPadding(Ui.dp(a, 11), Ui.dp(a, 9),
-            Ui.dp(a, 10), Ui.dp(a, 9));
+            0, Ui.dp(a, 52), 1f));
+        chip.setPadding(Ui.dp(a, 11), Ui.dp(a, 7),
+            Ui.dp(a, 10), Ui.dp(a, 7));
         chip.setBackground(selected ? Ui.gradient(a, 15)
             : Ui.glass(a, a.palette, 15));
         LinearLayout top = Ui.row(a);
@@ -2956,7 +2962,6 @@ final class Screens {
                              boolean targetMode, int effectiveKbps) {
         LinearLayout col = Ui.column(a);
         col.addView(Ui.sectionLabel(a, a.palette, "Codec"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout codecs = Ui.row(a);
         codecs.addView(Ui.chip(a, a.palette, "H.265 Efficient", opts.h265,
             v -> { opts.h265 = true; onChange.run(); }));
@@ -2966,7 +2971,6 @@ final class Screens {
         col.addView(Ui.spacer(a, 6));
 
         col.addView(Ui.sectionLabel(a, a.palette, "Resolution"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout resolutions = Ui.row(a);
         for (int h : new int[]{0, 2160, 1440, 1080, 720, 480, 360}) {
             if (h != 0 && h >= Logic.shortSide(info.width, info.height)) {
@@ -2980,7 +2984,6 @@ final class Screens {
         col.addView(Ui.spacer(a, 6));
 
         col.addView(Ui.sectionLabel(a, a.palette, "Frame rate"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout fpsRow = Ui.row(a);
         for (int f : new int[]{0, 60, 30, 24}) {
             fpsRow.addView(Ui.chip(a, a.palette,
@@ -2991,7 +2994,6 @@ final class Screens {
         col.addView(Ui.spacer(a, 6));
 
         col.addView(Ui.sectionLabel(a, a.palette, "Audio"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout audioRow = Ui.row(a);
         for (int kb : Logic.audioChipsKbps(
                 Engine.maxAacBitrate() / 1000)) {
@@ -3016,7 +3018,6 @@ final class Screens {
                 "Volume · " + Math.round(value) + "%")));
         col.addView(Ui.spacer(a, 10));
         col.addView(Ui.sectionLabel(a, a.palette, "Aspect ratio"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout aspectRow = Ui.row(a);
         for (int asp : new int[]{0, 169, 916, 11, 45, 43, 219}) {
             aspectRow.addView(Ui.chip(a, a.palette,
@@ -3063,7 +3064,6 @@ final class Screens {
         }
         col.addView(Ui.spacer(a, 10));
         col.addView(Ui.sectionLabel(a, a.palette, "Advanced bitrate"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout bitRow = Ui.row(a);
         boolean advancedOn = Logic.advancedBitrateEnabled(targetMode);
         for (int kb : new int[]{0, 1000, 2000, 4000, 8000}) {
@@ -3082,7 +3082,9 @@ final class Screens {
             if (!advancedOn) {
                 // Disabled reads disabled: muted solid, no alpha.
                 bitChip.setTextColor(a.palette.muted);
-                bitChip.setBackground(Ui.glass(a, a.palette, 14));
+                bitChip.setBackground(Ui.slimSurface(a,
+                    Ui.glass(a, a.palette, 18),
+                    Logic.CHIP_VISUAL_INSET_DP));
                 bitChip.setContentDescription(
                     (kb == 0 ? "Auto" : (kb / 1000) + " Mbps")
                         + ", off in target mode");
@@ -4180,7 +4182,6 @@ final class Screens {
                 col.addView(trimActions);
                 col.addView(Ui.spacer(a, 14));
                 col.addView(Ui.sectionLabel(a, a.palette, "Trim mode"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout modeRow = Ui.row(a);
                 modeRow.addView(Ui.chip(a, a.palette,
                     "Lossless copy (fast)", state.losslessTrim,
@@ -4205,7 +4206,6 @@ final class Screens {
             case "Resize": {
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Output size"));
-                col.addView(Ui.spacer(a, 8));
                 col.addView(Ui.gradientText(a,
                     Logic.resizeExactLabel(state.resizeWidth,
                         state.resizeExactHeight), 26));
@@ -4252,7 +4252,6 @@ final class Screens {
                 }
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Percentage"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout pctRow = Ui.row(a);
                 for (int pct : new int[]{75, 50, 25}) {
                     int[] size = Logic.resizePercentSize(info.width,
@@ -4270,7 +4269,6 @@ final class Screens {
                 col.addView(flowOf(a, pctRow));
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Custom width x height"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout customRow = Ui.row(a);
                 EditText widthField = smallInput(a,
                     String.valueOf(state.resizeWidth), "Width");
@@ -4393,7 +4391,6 @@ final class Screens {
             case "Extract Audio": {
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Audio quality"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout row = Ui.row(a);
                 for (int kb : Logic.audioChipsKbps(
                         Engine.maxAacBitrate() / 1000)) {
@@ -4408,7 +4405,6 @@ final class Screens {
                 }
                 col.addView(flowOf(a, row));
                 col.addView(Ui.sectionLabel(a, a.palette, "Mode"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout modeRow = Ui.row(a);
                 if (Logic.audioCopyPossible(info.audioCodec)) {
                     modeRow.addView(Ui.chip(a, a.palette,
@@ -4474,7 +4470,6 @@ final class Screens {
                 col.addView(Ui.spacer(a, 12));
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Convert to"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout row = Ui.row(a);
                 row.addView(Ui.chip(a, a.palette, "H.265 MP4",
                     state.convertH265,
@@ -4492,7 +4487,6 @@ final class Screens {
                     12, a.palette.muted, false));
                 col.addView(Ui.spacer(a, 12));
                 col.addView(Ui.sectionLabel(a, a.palette, "Quality"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout qualityRow = Ui.row(a);
                 for (String q : new String[]{"Original", "High",
                         "Balanced", "Smallest"}) {
@@ -4529,7 +4523,6 @@ final class Screens {
                         + " KBPS")));
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Resolution"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout resRow = Ui.row(a);
                 resRow.addView(Ui.chip(a, a.palette,
                     "Original " + Logic.resizeExactLabel(info.width,
@@ -4654,7 +4647,6 @@ final class Screens {
                         + " EXACT")));
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Duration"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout durRow = Ui.row(a);
                 for (int d : new int[]{3, 5, 10}) {
                     durRow.addView(Ui.chip(a, a.palette, d + "s",
@@ -4678,7 +4670,6 @@ final class Screens {
                 col.addView(flowOf(a, durRow));
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Frame rate"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout fpsRow = Ui.row(a);
                 for (int f : Logic.GIF_FPS) {
                     fpsRow.addView(Ui.chip(a, a.palette, f + "fps",
@@ -4690,7 +4681,6 @@ final class Screens {
                 }
                 col.addView(flowOf(a, fpsRow));
                 col.addView(Ui.sectionLabel(a, a.palette, "Width"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout widthRow = Ui.row(a);
                 for (int w : new int[]{320, 480, 640}) {
                     widthRow.addView(Ui.chip(a, a.palette, w + "px",
@@ -4703,7 +4693,6 @@ final class Screens {
                 col.addView(flowOf(a, widthRow));
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Colours"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout colorRow = Ui.row(a);
                 for (int c : Logic.GIF_COLORS) {
                     colorRow.addView(Ui.chip(a, a.palette,
@@ -4717,7 +4706,6 @@ final class Screens {
                 col.addView(flowOf(a, colorRow));
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Dithering"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout ditherRow = Ui.row(a);
                 ditherRow.addView(Ui.chip(a, a.palette,
                     "On, smoother gradients", state.gifDither,
@@ -4735,7 +4723,6 @@ final class Screens {
                 col.addView(flowOf(a, ditherRow));
                 col.addView(Ui.sectionLabel(a, a.palette,
                     "Target size auto"));
-                col.addView(Ui.spacer(a, 8));
                 LinearLayout targetRow = Ui.row(a);
                 for (int mb : new int[]{0, 2, 5, 10, 16}) {
                     targetRow.addView(Ui.chip(a, a.palette,
@@ -4769,7 +4756,6 @@ final class Screens {
                 LinearLayout previewCard = Ui.card(a, a.palette);
                 previewCard.addView(Ui.sectionLabel(a, a.palette,
                     "Preview"));
-                previewCard.addView(Ui.spacer(a, 10));
                 if (state.gifPreviewPath != null) {
                     ImageView preview = new ImageView(a);
                     preview.setScaleType(
@@ -5363,7 +5349,6 @@ final class Screens {
             12.5f, a.palette.muted, false));
         col.addView(Ui.spacer(a, 12));
         col.addView(Ui.sectionLabel(a, a.palette, "Size"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout tierRow = Ui.row(a);
         for (String tier : Logic.SCAN_TIERS) {
             tierRow.addView(Ui.chip(a, a.palette, tier,
@@ -5374,7 +5359,6 @@ final class Screens {
         }
         col.addView(flowOf(a, tierRow));
         col.addView(Ui.sectionLabel(a, a.palette, "Sort"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout sortRow = Ui.row(a);
         for (String sort : Logic.SCAN_SORTS) {
             sortRow.addView(Ui.chip(a, a.palette, sort,
@@ -5577,7 +5561,6 @@ final class Screens {
         col.addView(batchSummary);
         col.addView(Ui.spacer(a, 16));
         col.addView(Ui.sectionLabel(a, a.palette, "Same setting for all"));
-        col.addView(Ui.spacer(a, 8));
         LinearLayout pRow = Ui.row(a);
         for (int i = 0; i < Logic.PLATFORMS.length; i++) {
             Logic.Platform pl = Logic.PLATFORMS[i];
@@ -6357,7 +6340,6 @@ final class Screens {
         Runnable rebuild = () -> { a.markRefresh(); renderCompare(a, state); };
 
         col.addView(Ui.sectionLabel(a, a.palette, "Original"));
-        col.addView(Ui.spacer(a, 8));
         col.addView(compareSlot(a, state, true,
             () -> a.pickVideo(uri -> {
                 state.original = uri;
@@ -6369,7 +6351,6 @@ final class Screens {
         col.addView(compareChipView(a, state.origChip));
         col.addView(Ui.spacer(a, 16));
         col.addView(Ui.sectionLabel(a, a.palette, "Compressed"));
-        col.addView(Ui.spacer(a, 8));
         col.addView(compareSlot(a, state, false,
             () -> a.pickVideo(uri -> {
                 state.compressed = uri;
@@ -6442,7 +6423,6 @@ final class Screens {
             col.addView(sharedSeek);
             // Sound: one side at a time, compressed muted by default.
             col.addView(Ui.sectionLabel(a, a.palette, "Sound"));
-            col.addView(Ui.spacer(a, 8));
             LinearLayout soundRow = Ui.row(a);
             String[] soundLabels = {"Original", "Compressed", "Mute"};
             for (int mode = 0; mode < soundLabels.length; mode++) {
