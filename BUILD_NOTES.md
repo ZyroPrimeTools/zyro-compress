@@ -1264,3 +1264,32 @@ Device NOT TESTED, owner verdict pending, nothing perfect.
 Publish parent: Release v1.6.1 first, then README/update.json
 exact size 3166388 vc20. Backup commit: v1.6.0 release commit
 f2995d0 / feed c2516da.
+
+## v1.6.2 ChatGPT audit (2026-12-29)
+P0 Platform Pass truth: official limits checked 2026-12-29.
+WhatsApp media 64 MB safe (100 fast), WhatsApp Document 2 GB
+separate, Telegram Premium 4 GB, LinkedIn 5 GB, X 512 MB +
+2:20 restriction, Shorts 3 min square/vertical, TikTok/
+Instagram/Shorts/Email size NOT VERIFIED targets labelled,
+size/format/restrictions separate, no acceptance guarantee.
+P0 signing fail-closed in build-apk.sh: missing key or
+credentials stops build, never creates replacement key.
+Docs sync: README prepared v1.6.2 (parent pushes after
+release), TOOL_COMPARE v1.4.0 historical note added.
+P1 Smart Best encoder capability summary from MediaCodec
+(size/fps/bitrate/performance points) shown in setup.
+Queue: JobService onDestroy removes stale foreground
+notification; queue already durable/restored, full
+service-owned rewrite not done (risk, Activity-owned queue
+with foreground service remains). Conversion: WebM/AAC/Ogg/
+WAV muxers not in Media3 1.4.1 deps (checked classes.jar,
+only Mp4/FragmentedMp4), so no fake formats added; needs
+Media3 migration first. Media3 latest and target API 35/36
+mediaProcessing assessed: only android-34 SDK here, so
+migration NOT TESTED/not done, target stays 34 dataSync.
+Tests 907/907 (892 + Audit162Test 15). APK 3166388 bytes
+vc21 minSdk24 SHA-256
+dcbc2f2a9ace0193659b71be2a562bf47e68635415551b4c4b4be8164c9c3f1c,
+signing cert same as v1.6.1. Device NOT TESTED.
+Publish parent: Release v1.6.2 first, then README/update.json
+exact size 3166388 vc21.

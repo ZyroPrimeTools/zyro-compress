@@ -32,7 +32,7 @@ public final class Ui153Test {
             "All", "Today", "This Week", "Compressed", "Tools",
             "PASS", "Newest", "Oldest", "Most saved",
             "All types", "Video", "Audio", "GIF",
-            "WhatsApp 16 MB", "Discord 20 MB",
+            "WhatsApp 64 MB", "Discord 20 MB",
             "H.264 Compatible", "H.265 Efficient",
             "H.264 MP4", "H.265 MP4", "Quality only", "Mute",
             "Original Name", "Video Bitrate", "Audio Bitrate",

@@ -484,6 +484,58 @@ public final class Engine {
         return found;
     }
 
+    /** Real encoder capability summary for Smart Best. Queries
+     *  supported size, frame rate, bitrate range and, on API 29+,
+     *  performance points. Empty fields stay honest. */
+    public static String encoderCapabilitySummary(boolean h265,
+                                                  int width, int height,
+                                                  int fps) {
+        String mime = h265 ? MimeTypes.VIDEO_H265
+            : MimeTypes.VIDEO_H264;
+        int maxW = 0, maxH = 0, maxFps = 0, minK = 0, maxK = 0;
+        boolean perf = false;
+        try {
+            android.media.MediaCodecList list = new android.media
+                .MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (!mime.equals(type)) continue;
+                    android.media.MediaCodecInfo.CodecCapabilities caps =
+                        info.getCapabilitiesForType(type);
+                    if (caps == null || caps.getVideoCapabilities() == null) {
+                        continue;
+                    }
+                    android.media.MediaCodecInfo.VideoCapabilities vc =
+                        caps.getVideoCapabilities();
+                    if (vc.getSupportedWidths() != null) {
+                        maxW = Math.max(maxW, vc.getSupportedWidths().getUpper());
+                    }
+                    if (vc.getSupportedHeights() != null) {
+                        maxH = Math.max(maxH, vc.getSupportedHeights().getUpper());
+                    }
+                    if (vc.getSupportedFrameRates() != null) {
+                        maxFps = Math.max(maxFps,
+                            vc.getSupportedFrameRates().getUpper());
+                    }
+                    if (vc.getBitrateRange() != null) {
+                        int lo = vc.getBitrateRange().getLower() / 1000;
+                        int hi = vc.getBitrateRange().getUpper() / 1000;
+                        minK = minK == 0 ? lo : Math.min(minK, lo);
+                        maxK = Math.max(maxK, hi);
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= 29
+                            && vc.getSupportedPerformancePoints() != null
+                            && !vc.getSupportedPerformancePoints().isEmpty()) {
+                        perf = true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return Logic.capabilityNote(h265, maxW, maxH, maxFps,
+            minK, maxK, perf);
+    }
+
     /** Flattened cause chain so the real failing stage is visible. */
     static String flattenChain(Throwable t) {
         StringBuilder sb = new StringBuilder();

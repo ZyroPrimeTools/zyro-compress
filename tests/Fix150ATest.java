@@ -57,8 +57,8 @@ public final class Fix150ATest {
             .contains("encoder floor"), "clamp raise explained");
 
         // 4. Decimal MB everywhere platforms count.
-        check(Logic.platformByName("WhatsApp").limitBytes() == 16_000_000L,
-            "16 MB decimal");
+        check(Logic.platformByName("WhatsApp").limitBytes() == 64_000_000L,
+            "64 MB decimal");
         check(Logic.exactMbToBytes("16") == 16_000_000L, "exact decimal");
         check(Logic.exactMbToBytes("2.5") == 2_500_000L, "exact fraction");
         check(Logic.exactMbToBytes("junk") == -1, "exact junk rejected");

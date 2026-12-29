@@ -1,5 +1,12 @@
 # Zyro Compress — har tool ka online top tools se one-by-one compare
 
+> **Update 2026-12-29 (v1.6.2):** ye report v1.4.0 ki hai aur
+> historical hai. Us ke baad Smart Scan cap, durable queue,
+> Platform Pass limits, signing fail-closed aur Smart Best
+> capability fix ho chuke hain. Current sach BUILD_NOTES.md aur
+> RELEASE_NOTES_v1.6.2.md mein hai. Is report ko current defect
+> list na samjho.
+
 Date: 2026-12-29. Version checked: v1.4.0 code in
 `~/workspace/zyro-compress/app/src`. Koi build, koi code change, koi
 publish nahi hua. Ye sirf check aur result hai; kaam user ke kehne par

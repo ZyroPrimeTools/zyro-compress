@@ -2269,7 +2269,7 @@ final class Screens {
         preview.addView(previewRow);
         preview.addView(Ui.spacer(a, 14));
         LinearLayout sampleChips = Ui.row(a);
-        TextView sampleA = Ui.chip(a, a.palette, "WhatsApp 16 MB",
+        TextView sampleA = Ui.chip(a, a.palette, "WhatsApp 64 MB",
             true, v -> {});
         sampleA.setClickable(false);
         sampleChips.addView(sampleA);
@@ -2543,8 +2543,8 @@ final class Screens {
                 Intent intent = new Intent(Intent.ACTION_SEND);
                 intent.setType("text/plain");
                 intent.putExtra(Intent.EXTRA_TEXT,
-                    "Zyro Compress: fit videos inside the WhatsApp "
-                        + "16 MB limit, with a measured PASS check. "
+                    "Zyro Compress: fit videos inside real platform "
+                        + "limits, with a measured SIZE PASS check. "
                         + "https://github.com/ZyroPrimeTools/zyro-compress");
                 a.startActivity(Intent.createChooser(intent, "Share app"));
             } catch (Exception ignored) {}
@@ -3240,6 +3240,11 @@ final class Screens {
         smartCard.addView(Ui.spacer(a, 6));
         smartCard.addView(Ui.text(a, best.reason, 12.5f,
             a.palette.muted, false));
+        smartCard.addView(Ui.spacer(a, 4));
+        smartCard.addView(Ui.text(a,
+            Engine.encoderCapabilitySummary(best.h265, info.width,
+                info.height, info.fps),
+            11.5f, a.palette.muted, false));
         smartCard.addView(Ui.spacer(a, 12));
         LinearLayout smartRow = Ui.row(a);
         smartRow.addView(Ui.tonalButton(a, a.palette, "Apply Smart Best",
@@ -3394,9 +3399,10 @@ final class Screens {
                         pl.name.replace("Discord Nitro Basic",
                                 "Nitro Basic")
                             .replace("Discord Nitro", "Nitro"),
-                        pl.limitMb >= 1000
+                        (pl.limitMb >= 1000
                             ? Logic.trimNum(pl.limitMb / 1000) + " GB"
-                            : (int) pl.limitMb + " MB",
+                            : (int) pl.limitMb + " MB")
+                            + (pl.sizeVerified ? "" : " target"),
                         !state.exactMode && state.targetPresetBytes == 0
                             && state.platform == pl,
                         () -> {
@@ -3466,6 +3472,11 @@ final class Screens {
                     a.setBackRoute("SettingsSub", rebuild);
                 }));
             col.addView(exactRow);
+            if (!state.exactMode && state.targetPresetBytes == 0) {
+                col.addView(Ui.spacer(a, 10));
+                col.addView(Ui.text(a, state.platform.truthLine(),
+                    12, a.palette.muted, false));
+            }
             if (state.exactMode) {
                 col.addView(Ui.spacer(a, 12));
                 EditText input = new EditText(a);

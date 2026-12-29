@@ -12,32 +12,67 @@ public final class Logic {
     public static final class Platform {
         public final String name;
         public final double limitMb;
+        public final String restriction;
+        public final boolean sizeVerified;
         public Platform(String name, double limitMb) {
-            this.name = name; this.limitMb = limitMb;
+            this(name, limitMb, "", true);
         }
-        // Decimal MB, the way platforms count: 16 MB is exactly
-        // 16,000,000 bytes. The old MiB maths made a "16 MB" file
+        public Platform(String name, double limitMb,
+                        String restriction, boolean sizeVerified) {
+            this.name = name; this.limitMb = limitMb;
+            this.restriction = restriction == null ? "" : restriction;
+            this.sizeVerified = sizeVerified;
+        }
+        // Decimal MB, the way platforms count: 64 MB is exactly
+        // 64,000,000 bytes. The old MiB maths made a "16 MB" file
         // 16.78 MB in platform bytes, so PASS could still reject.
         public long limitBytes() { return Math.round(limitMb * 1_000_000); }
         public String label() {
+            if (!sizeVerified) return name + " target " + trimNum(limitMb) + " MB";
             if (limitMb >= 1000) return name + " " + trimNum(limitMb / 1000) + " GB";
             return name + " " + trimNum(limitMb) + " MB";
         }
+        public String truthLine() {
+            if (!sizeVerified) {
+                return "SIZE TARGET NOT VERIFIED"
+                    + (restriction.isEmpty() ? ""
+                        : " \u00b7 RESTRICTIONS: " + restriction);
+            }
+            return "SIZE LIMIT " + label().substring(name.length()).trim()
+                + (restriction.isEmpty() ? ""
+                    : " \u00b7 RESTRICTIONS: " + restriction);
+        }
     }
 
-    // Discord tiers checked 2026-12-29 against Discord help
-    // reporting: free 20 MB, Nitro Basic 50 MB, Nitro 1 GB.
+    // Platform truth checked 2026-12-29 against official help
+    // pages (WhatsApp FAQ, Discord Support, Gmail Help, X Help,
+    // Telegram FAQ, YouTube Help, LinkedIn Help). Where no
+    // official file-size is published (TikTok, Instagram) the
+    // number is a practical target only, marked NOT VERIFIED,
+    // never claimed as the platform limit. WhatsApp media is
+    // 64 MB on a slow connection, 100 MB fast; 64 is the safe
+    // target. Document route is a separate 2 GB preset.
     public static final Platform[] PLATFORMS = {
-        new Platform("WhatsApp", 16),
-        new Platform("Discord", 20),
-        new Platform("Discord Nitro Basic", 50),
-        new Platform("Discord Nitro", 1000),
-        new Platform("Email", 25),
-        new Platform("TikTok", 72),
-        new Platform("YT Shorts", 256),
-        new Platform("X", 512),
-        new Platform("Instagram", 650),
-        new Platform("Telegram", 2000),
+        new Platform("WhatsApp", 64,
+            "media 64 MB slow, 100 MB fast connection", true),
+        new Platform("WhatsApp Document", 2000,
+            "send as Document, no media compression", true),
+        new Platform("Discord", 20, "", true),
+        new Platform("Discord Nitro Basic", 50, "", true),
+        new Platform("Discord Nitro", 1000, "", true),
+        new Platform("Email", 20,
+            "safe for most email, Gmail allows 25 MB", false),
+        new Platform("TikTok", 72,
+            "upload up to 60 min, size not published", false),
+        new Platform("YT Shorts", 256,
+            "up to 3 min, square or vertical", false),
+        new Platform("X", 512, "free up to 2:20", true),
+        new Platform("Instagram", 650,
+            "Reels up to 20 min, size not published", false),
+        new Platform("Telegram", 2000, "", true),
+        new Platform("Telegram Premium", 4000,
+            "sender needs Premium", true),
+        new Platform("LinkedIn", 5000, "up to 15 min", true),
     };
 
     /**
@@ -50,7 +85,10 @@ public final class Logic {
         for (Platform p : PLATFORMS) {
             // One Discord icon in the hero; tiers live in setup.
             if (!"Email".equals(p.name)
-                    && !p.name.startsWith("Discord Nitro")) out.add(p);
+                    && !p.name.startsWith("Discord Nitro")
+                    && !"WhatsApp Document".equals(p.name)
+                    && !"Telegram Premium".equals(p.name)
+                    && !"LinkedIn".equals(p.name)) out.add(p);
         }
         return out.toArray(new Platform[0]);
     }
@@ -730,14 +768,14 @@ public final class Logic {
         return new TargetPreset[]{
             new TargetPreset("GitHub", 10),
             new TargetPreset("Discord", 20),
-            new TargetPreset("Email", 25),
+            new TargetPreset("Gmail", 25),
             new TargetPreset("Stories / Nitro Basic", 50),
             new TargetPreset("Messenger / BlueSky", 100),
             new TargetPreset("Nitro / Reels", 1000),
             new TargetPreset("Twitter / X", 512),
-            new TargetPreset("WhatsApp / Telegram", 2000),
-            new TargetPreset("TG Premium / Feed", 4000),
-            new TargetPreset("X Premium", 8000),
+            new TargetPreset("WhatsApp Document / Telegram", 2000),
+            new TargetPreset("Telegram Premium", 4000),
+            new TargetPreset("Large target", 8000),
         };
     }
 
@@ -1328,6 +1366,26 @@ public final class Logic {
         return b;
     }
 
+    /** Honest encoder capability note from real device ranges. */
+    public static String capabilityNote(boolean h265, int maxW, int maxH,
+                                        int maxFps, int minKbps,
+                                        int maxKbps, boolean perfKnown) {
+        if (maxW <= 0 || maxH <= 0) {
+            return "Encoder capability not reported by this phone.";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(h265 ? "H.265" : "H.264").append(" encoder up to ")
+            .append(maxW).append('x').append(maxH);
+        if (maxFps > 0) sb.append(" at ").append(maxFps).append("fps");
+        if (minKbps > 0 && maxKbps >= minKbps) {
+            sb.append(", ").append(minKbps).append(" to ")
+                .append(maxKbps).append(" kbps");
+        }
+        sb.append(perfKnown ? ". Performance points reported."
+            : ". Performance points not reported.");
+        return sb.toString();
+    }
+
     /** One Smart Best suggestion chip with its honest estimate. */
     public static final class SmartSuggestion {
         public String label;
@@ -1705,10 +1763,24 @@ public final class Logic {
      *  never guaranteed by a size check alone. */
     public static String platformStatusLine(boolean sizePass,
                                             boolean h265) {
-        return (sizePass ? "SIZE PASS" : "SIZE OVER LIMIT")
+        return platformStatusLine(sizePass, h265, null);
+    }
+
+    /** Size, format and restrictions stated separately. */
+    public static String platformStatusLine(boolean sizePass,
+                                            boolean h265,
+                                            Platform platform) {
+        String size = platform != null && !platform.sizeVerified
+            ? (sizePass ? "SIZE TARGET MET, NOT VERIFIED"
+                : "SIZE OVER TARGET, NOT VERIFIED")
+            : (sizePass ? "SIZE PASS" : "SIZE OVER LIMIT");
+        String line = size
             + " \u00b7 FORMAT " + (h265 ? "H.265/AAC MP4"
-                : "H.264/AAC MP4")
-            + " \u00b7 platform acceptance not guaranteed";
+                : "H.264/AAC MP4");
+        if (platform != null && !platform.restriction.isEmpty()) {
+            line += " \u00b7 RESTRICTIONS: " + platform.restriction;
+        }
+        return line + " \u00b7 platform acceptance not guaranteed";
     }
     /** Send Ready line naming the platform and its real limit. */
     public static String sendReadyLine(String platformName,
@@ -2715,6 +2787,8 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.6.2: Platform Pass truth, official limits, "
+            + "fail-closed signing, encoder capability in Smart Best.",
         "v1.6.1: square-video compress fixed, encoder-aligned "
             + "sizes, fallback truly shrinks, honest estimates.",
         "v1.6.0: Android 7 support, full Smart Scan with no cap, "

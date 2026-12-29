@@ -106,7 +106,6 @@ echo "== sign =="
 # in the same folder. Env vars KEYSTORE_PATH/KEYSTORE_PASSWORD/KEY_ALIAS/
 # KEY_PASSWORD always win.
 KEY_DIR="$HOME/workspace/signing-keys"
-mkdir -p "$KEY_DIR"
 KEYSTORE="${KEYSTORE_PATH:-$KEY_DIR/zyro-compress-release.keystore}"
 CRED_FILE="$KEY_DIR/zyro-compress-credentials.txt"
 if [ -z "$KEYSTORE_PASSWORD" ] && [ -f "$CRED_FILE" ]; then
@@ -120,20 +119,15 @@ if [ -z "$KEYSTORE_PASSWORD" ] && [ -f "$CRED_FILE" ]; then
 fi
 KEY_ALIAS="${KEY_ALIAS:-zyrocompress}"
 if [ ! -f "$KEYSTORE" ]; then
-  if [ -n "$KEYSTORE_PATH" ]; then
-    echo "KEYSTORE_PATH set but file missing: $KEYSTORE" >&2; exit 1
-  fi
-  KEYSTORE_PASSWORD="$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | head -c 24)"
-  KEY_PASSWORD="$KEYSTORE_PASSWORD"
-  "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" \
-    -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
-    -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=Zyro Compress,O=Zyro,C=PK" > /dev/null 2>&1
-  umask 077
-  printf 'KEYSTORE_PASSWORD=%s\nKEY_PASSWORD=%s\nKEY_ALIAS=%s\n' \
-    "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > "$CRED_FILE"
-  chmod 600 "$CRED_FILE" "$KEYSTORE"
-  echo "created new release keystore: $KEYSTORE"
+  echo "Release signing key missing: $KEYSTORE" >&2
+  echo "Fail-closed: refusing to create a replacement key." >&2
+  echo "Restore the original keystore and credentials, then rebuild." >&2
+  exit 1
+fi
+if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+  echo "Release signing credentials missing." >&2
+  echo "Fail-closed: restore credentials outside the project." >&2
+  exit 1
 fi
 echo "signing with: $KEYSTORE (alias $KEY_ALIAS)"
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass "pass:$KEYSTORE_PASSWORD" \

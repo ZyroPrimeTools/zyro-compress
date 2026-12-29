@@ -51,8 +51,8 @@ public final class Master161Test {
         String st = Logic.platformStatusLine(true, false);
         check(st.contains("SIZE PASS")
             && st.contains("not guaranteed"), "honest status");
-        check(Logic.CHANGELOG_LINES[0].startsWith("v1.6.1"),
-            "changelog v1.6.1");
+        check(Logic.CHANGELOG_LINES[0].startsWith("v1.6.2"),
+            "changelog v1.6.2");
         System.out.println("Master161Test: " + passed + " passed");
     }
 }

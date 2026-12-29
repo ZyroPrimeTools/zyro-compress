@@ -39,6 +39,20 @@ public final class JobService extends Service {
     public IBinder onBind(Intent intent) { return null; }
 
     @Override
+    public void onDestroy() {
+        // Never leave a stale ongoing notification behind when
+        // Android stops the service (timeout, task removal).
+        try {
+            if (Build.VERSION.SDK_INT >= 24) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } else {
+                stopForeground(true);
+            }
+        } catch (Exception ignored) {}
+        super.onDestroy();
+    }
+
+    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String title = intent != null
             ? intent.getStringExtra("title") : null;

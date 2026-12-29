@@ -41,11 +41,11 @@ public class LogicTest {
         check("retry estimate fits",
             Logic.estimateBytes(corrected, 128_000, durMs) <= target16);
 
-        eq("platform label whatsapp", "WhatsApp 16 MB",
+        eq("platform label whatsapp", "WhatsApp 64 MB",
             Logic.PLATFORMS[0].label());
         eq("platform label telegram", "Telegram 2 GB",
             Logic.platformByName("Telegram").label());
-        eq("platform bytes", target16, Logic.PLATFORMS[0].limitBytes());
+        eq("platform bytes", 64_000_000L, Logic.PLATFORMS[0].limitBytes());
 
         eq("format MB", "15.4 MB",
             Logic.formatBytes(15_400_000L));
