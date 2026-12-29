@@ -29,8 +29,9 @@ public final class ThemeUiInstrumentedTest {
         SharedPreferences prefs = context.getSharedPreferences(
             "zyro_compress", Context.MODE_PRIVATE);
         String originalTheme = prefs.getString("theme", "Auto");
-        File outputDir = new File(context.getExternalFilesDir(null),
-            "theme-qa");
+        File externalFiles = context.getExternalFilesDir(null);
+        assertNotNull("External files directory unavailable", externalFiles);
+        File outputDir = new File(externalFiles, "theme-qa");
         assertTrue("Theme screenshot directory unavailable",
             outputDir.isDirectory() || outputDir.mkdirs());
 
