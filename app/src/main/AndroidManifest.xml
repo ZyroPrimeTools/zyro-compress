@@ -21,12 +21,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keep the periodic update-check job across reboots. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Compression foreground service with progress and Cancel,
-         so a long job survives leaving the app. Android 14 rules:
-         a declared type plus its matching permission. The
-         mediaProcessing type only exists from API 35, so at
-         targetSdk 34 dataSync is the honest working type; switch
-         both lines to mediaProcessing when targetSdk reaches 35. -->
+    <!-- Compression foreground service with progress and Cancel.
+         API 35+ uses mediaProcessing (the correct type for video
+         transcoding) with its six-hour timeout callback. Older
+         Android versions use dataSync as a compatibility fallback. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
