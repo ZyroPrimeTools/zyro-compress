@@ -4,7 +4,7 @@
 
 ## ⬇️ Download
 
-### [📥 Download Zyro Compress v1.6.1 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.6.1/Zyro-Compress-v1.6.1.apk)
+### [📥 Download Zyro Compress v1.6.2 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.6.2/Zyro-Compress-v1.6.2.apk)
 
 Direct APK, no zip. Android 7.0 or newer. After installing, future
 updates arrive inside the app direct from GitHub.
@@ -13,8 +13,9 @@ updates arrive inside the app direct from GitHub.
 
 **Other apps shrink videos. Zyro makes them sendable, and checks.**
 
-Pick a video, pick where it has to go: WhatsApp 16 MB, Discord
-20 MB, Email 25 MB, TikTok, X, Instagram, Telegram, or an exact MB
+Pick a video, pick where it has to go: WhatsApp 64 MB media or 2 GB Document, Discord
+20 MB, X, Telegram, LinkedIn, or a practical target for TikTok,
+Instagram and Shorts where no official size is published, or an exact MB
 target of your own. Zyro Compress estimates the result before it
 starts, compresses on the phone hardware encoder, then **measures
 the real output file** and reports **PASS** or **OVER LIMIT**. If the
@@ -68,24 +69,24 @@ a corrected bitrate. No guessing, no "probably fits".
 3. If Play Protect shows a warning for this sideloaded build, tap
    **More details**, then **Install anyway**. This is normal for
    apps installed outside the Play Store.
-4. Open Zyro Compress, pick a big video, choose WhatsApp 16 MB in
+4. Open Zyro Compress, pick a big video, choose WhatsApp 64 MB in
    Platform Pass, and watch it pass.
 
-Updating from an older version: install v1.6.1 over it, or accept the in-app update prompt. Same signing key, your
+Updating from an older version: install v1.6.2 over it, or accept the in-app update prompt. Same signing key, your
 settings and history stay.
 
 ## 🛠️ Technical
 
-- Package `com.zyro.compress` · Version 1.6.1 (versionCode 20)
-- Min Android 10 (API 29) · Target Android 14 (API 34)
+- Package `com.zyro.compress` · Version 1.6.2 (versionCode 21)
+- Min Android 7.0 (API 24) · Target Android 14 (API 34)
 - Engine: Jetpack Media3 Transformer, Android hardware encoder
-- APK size: about 2.9 MB
-- Build: `./build-apk.sh` · Tests: `./run-tests.sh` (97 tests)
+- APK size: about 3.0 MB
+- Build: `./build-apk.sh` · Tests: `./run-tests.sh` (900+ tests)
 
 ## 🔎 Search keywords
 
 video compressor, compress video, reduce video size, shrink video,
-WhatsApp 16 MB video, Discord 20 MB video, email video size,
+WhatsApp 64 MB video, Discord 20 MB video, email video size,
 platform pass, exact MB video, batch video compressor, trim video,
 resize video, extract audio, video converter, offline video tools, video to gif,
 no watermark, Android video compressor
