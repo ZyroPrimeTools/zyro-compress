@@ -58,8 +58,10 @@ public final class Fix121Test {
             && steps.get(1).volumePercent == 100,
             "second attempt is safe H.264");
         Logic.FallbackStep last = steps.get(steps.size() - 1);
-        check(!last.h265 && last.capShortSide == 360,
-            "last attempt is H.264 360p");
+        check(!last.h265 && last.capShortSide == 360
+                && !last.softwareDecoder
+                && last.label.contains("default decoder"),
+            "last attempt restores default decoder at H.264 360p");
         for (int i = 0; i < steps.size(); i++) {
             for (int j = i + 1; j < steps.size(); j++) {
                 check(!steps.get(i).key().equals(steps.get(j).key()),
@@ -68,14 +70,16 @@ public final class Fix121Test {
         }
         List<Logic.FallbackStep> alreadySafe = Logic.fallbackSteps(
             false, 360, 0, 100, 640, 360, false);
-        check(alreadySafe.size() >= 3
-                && alreadySafe.get(alreadySafe.size() - 1).softwareCodec,
-            "even safe settings retry with software codec");
+        check(alreadySafe.size() >= 4
+                && alreadySafe.get(2).softwareDecoder
+                && !alreadySafe.get(alreadySafe.size() - 1).softwareDecoder,
+            "safe settings try software decoder then restore default decoder");
         List<Logic.FallbackStep> audio = Logic.fallbackSteps(
             true, 0, 0, 150, 1080, 2400, true);
-        check(audio.size() == 3 && audio.get(1).volumePercent == 100
-                && audio.get(2).softwareCodec,
-            "audio job falls back to untouched then software");
+        check(audio.size() == 4 && audio.get(1).volumePercent == 100
+                && audio.get(2).softwareDecoder
+                && !audio.get(3).softwareDecoder,
+            "audio job tries software then default decoder fallback");
 
         // Error mapping: plain English, next step, no raw Media3 text.
         String frame = Logic.exportErrorMessage(
