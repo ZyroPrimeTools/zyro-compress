@@ -67,7 +67,8 @@ echo "== aapt2 compile app res =="
 "$BT/aapt2" compile --dir "$SRC/res" -o "$OUT/apk/res.zip"
 echo "== aapt2 link =="
 "$BT/aapt2" link -o "$OUT/apk/unsigned.apk" -I "$ANDROID_JAR" \
-  --manifest "$SRC/AndroidManifest.xml" --java "$OUT/apk/gen" \
+  --manifest "$SRC/AndroidManifest.xml" --rename-manifest-package com.zyro.compress \
+  --java "$OUT/apk/gen" \
   --extra-packages "$EXTRA_PACKAGES" \
   --min-sdk-version 24 --target-sdk-version 36 \
   "$OUT/apk/res.zip" $RES_ZIPS
