@@ -38,6 +38,26 @@ public final class JobService extends Service {
     @Override
     public IBinder onBind(Intent intent) { return null; }
 
+    /**
+     * Android 15+ enforces a six-hour rolling limit for mediaProcessing.
+     * Stop the queue promptly, persist waiting jobs as cancelled/failed
+     * through the activity handler, and stop this service before the
+     * system's short timeout grace period expires.
+     */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        try {
+            Runnable cancel = cancelAllHandler;
+            if (cancel != null) cancel.run();
+        } catch (Exception ignored) {
+        } finally {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } catch (Exception ignored) {}
+            stopSelf(startId);
+        }
+    }
+
     @Override
     public void onDestroy() {
         // Never leave a stale ongoing notification behind when
@@ -68,8 +88,10 @@ public final class JobService extends Service {
             progress, queued);
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+                int type = Build.VERSION.SDK_INT >= 35
+                    ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+                    : ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+                startForeground(NOTIFICATION_ID, notification, type);
             } else {
                 startForeground(NOTIFICATION_ID, notification);
             }
