@@ -1,13 +1,11 @@
 package com.zyro.compress;
 
 import android.content.Context;
-import android.media.metrics.LogSessionId;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
 import androidx.media3.common.Effect;
-import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
@@ -21,16 +19,15 @@ import androidx.media3.effect.SpeedChangeEffect;
 import androidx.media3.common.util.Clock;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
-import androidx.media3.transformer.Codec;
 import androidx.media3.transformer.DefaultAssetLoaderFactory;
 import androidx.media3.transformer.DefaultDecoderFactory;
 import androidx.media3.transformer.EditedMediaItemSequence;
 import androidx.media3.transformer.EncoderSelector;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.DefaultEncoderFactory;
+import androidx.media3.transformer.AudioEncoderSettings;
 import androidx.media3.transformer.EditedMediaItem;
 import androidx.media3.transformer.Effects;
-import androidx.media3.transformer.ExportException;
 import androidx.media3.transformer.ExportResult;
 import androidx.media3.transformer.ProgressHolder;
 import androidx.media3.transformer.Transformer;
@@ -269,7 +266,11 @@ public final class Engine {
         int safeAudioBitrate = Logic.clampAudioBitrate(spec.audioBitrate,
             maxAacBitrate());
         DefaultEncoderFactory.Builder delegateBuilder =
-            new DefaultEncoderFactory.Builder(context).setEnableFallback(true);
+            new DefaultEncoderFactory.Builder(context)
+                .setEnableFallback(true)
+                .setRequestedAudioEncoderSettings(
+                    new AudioEncoderSettings.Builder()
+                        .setBitrate(safeAudioBitrate).build());
         if (safeVideoBitrate > 0 && !spec.removeVideo) {
             // Capped operating rate: Media3 otherwise requests an
             // unbounded rate some Qualcomm encoders reject outright.
@@ -282,28 +283,9 @@ public final class Engine {
                     .build());
         }
         // A software-decoder retry must not also force a software
-        // encoder. Many phones expose a software decoder but no usable
-        // software video encoder. Keep Media3's hardware-first encoder
-        // selection and its enabled fallback chain independent.
-        final DefaultEncoderFactory delegate = delegateBuilder.build();
-        // Wrap so the chosen audio bitrate is genuinely applied.
-        Codec.EncoderFactory encoderFactory = new Codec.EncoderFactory() {
-            @Override
-            public Codec createForAudioEncoding(Format format,
-                                                LogSessionId logSessionId)
-                    throws ExportException {
-                return delegate.createForAudioEncoding(
-                    format.buildUpon()
-                        .setAverageBitrate(safeAudioBitrate).build(),
-                    logSessionId);
-            }
-            @Override
-            public Codec createForVideoEncoding(Format format,
-                                                LogSessionId logSessionId)
-                    throws ExportException {
-                return delegate.createForVideoEncoding(format, logSessionId);
-            }
-        };
+        // encoder. Keep Media3's hardware-first encoder selection and
+        // its enabled format/codec fallback chain independent.
+        DefaultEncoderFactory encoderFactory = delegateBuilder.build();
 
         ProgressHolder holder = new ProgressHolder();
         Runnable poller = new Runnable() {
