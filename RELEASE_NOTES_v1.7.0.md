@@ -12,7 +12,7 @@ versionCode: 22
 - Run sample previews through the same safe codec fallback ladder as full compression, and report when safer settings were needed.
 
 ## Interface
-- Add safe edge-to-edge insets for status bars, navigation bars and display cutouts on Android 11+.
+- Add safe edge-to-edge insets for status bars, navigation bars, display cutouts and the on-screen keyboard on Android 11+.
 - Keep transparent system bars consistent when the user switches light/dark theme while the app is open.
 - Add balanced vertical spacing between wrapped filter rows.
 - Hide the zero-count summary strip on an empty Files screen and remove the duplicate sort label from the saved-size summary.
