@@ -269,6 +269,10 @@ public final class Engine {
         DefaultEncoderFactory.Builder delegateBuilder =
             new DefaultEncoderFactory.Builder(context)
                 .setEnableFallback(true)
+                // Use Google's chipset-specific CodecDB Lite guidance
+                // for encoder choice/B-frame settings when available.
+                // Missing device data falls back to Media3 defaults.
+                .setEnableCodecDbLite(true)
                 .setRequestedAudioEncoderSettings(
                     new AudioEncoderSettings.Builder()
                         .setBitrate(safeAudioBitrate).build());
