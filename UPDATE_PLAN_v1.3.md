@@ -160,3 +160,11 @@ Risks named honestly:
   promises them.
 - No release called good before user device test on the failed
   recording and rapid-tap check.
+
+## User direction 2026-12-29 05:31 PKT
+
+User will now point out things one by one. Each fix must be an
+advanced-level professional fix: check online best practice, update
+own knowledge, apply properly so the app reaches fully advanced
+level. Fixes are not landing right yet. Wait for his items, then
+work on exactly what he names, advanced-level development.

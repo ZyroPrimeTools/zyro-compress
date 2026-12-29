@@ -332,11 +332,21 @@ public final class Ui {
             }
             blend = 0f;
             animator = ValueAnimator.ofFloat(0f, 1f);
-            animator.setDuration(320);
+            animator.setDuration(220);
             animator.setInterpolator(new DecelerateInterpolator());
             animator.addUpdateListener(a -> {
                 blend = (float) a.getAnimatedValue();
                 invalidate();
+            });
+            animator.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(
+                        android.animation.Animator animation) {
+                    // Never rest at a partial blend: that is a
+                    // half-dark, half-light ghost backdrop.
+                    blend = 1f;
+                    from = to;
+                    invalidate();
+                }
             });
             animator.start();
         }
@@ -454,7 +464,38 @@ public final class Ui {
         ripple(v, p, 18);
     }
 
+    /**
+     * Cancel any running animator and restore the resting transform.
+     * Android does not run end actions on cancel, so every cancel in
+     * the app goes through here or a partial alpha/scale survives as
+     * a blurry ghost.
+     */
+    public static void resetView(View v) {
+        if (v == null) return;
+        v.animate().cancel();
+        v.animate().setListener(null);
+        v.setAlpha(Logic.REST_ALPHA);
+        v.setScaleX(Logic.REST_SCALE);
+        v.setScaleY(Logic.REST_SCALE);
+        v.setTranslationX(Logic.REST_TRANSLATION);
+        v.setTranslationY(Logic.REST_TRANSLATION);
+    }
+
+    /** Reset a whole subtree before it leaves the window. */
+    public static void resetTree(View v) {
+        if (v == null) return;
+        resetView(v);
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                resetTree(group.getChildAt(i));
+            }
+        }
+    }
+
     public static void ripple(View v, Palette p, float radiusDp) {
+        // Wrapping a ripple in another ripple doubles the hold glow.
+        if (v.getBackground() instanceof RippleDrawable) return;
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.WHITE);
         mask.setCornerRadius(dp(v.getContext(), radiusDp));
@@ -467,6 +508,7 @@ public final class Ui {
 
     /** Foreground version for custom-drawn surfaces like the hero. */
     public static void foregroundRipple(View v, float radiusDp) {
+        if (v.getForeground() instanceof RippleDrawable) return;
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.WHITE);
         mask.setCornerRadius(dp(v.getContext(), radiusDp));
@@ -476,35 +518,69 @@ public final class Ui {
 
     /**
      * Gentle press scale, the way premium apps answer a touch.
-     * Only acts while the view is clickable, never eats the click.
+     * Small controls only: scaling a large card blurs its text and
+     * shows the backdrop at its edges, which reads as a blurry
+     * double screen on hold. Large surfaces answer with the clipped
+     * ripple alone. Every exit path (up, cancel, drag out, detach)
+     * restores scale 1, so a cancelled animator can never leave a
+     * view shrunk or translucent.
      */
     public static void pressable(View v) {
+        v.addOnAttachStateChangeListener(
+            new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    resetView(view);
+                }
+                @Override public void onViewDetachedFromWindow(View view) {
+                    resetView(view);
+                }
+            });
         v.setOnTouchListener((view, event) -> {
             if (!view.isClickable() || !view.isEnabled()) return false;
             boolean reduce = view.getContext() instanceof MainActivity
                 && !((MainActivity) view.getContext()).motionEnabled();
             if (reduce) return false;
+            float density = view.getResources().getDisplayMetrics().density;
+            float target = Logic.pressScaleFor(
+                Math.round(view.getWidth() / density),
+                Math.round(view.getHeight() / density));
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    if (target >= 1f) break;
                     view.animate().cancel();
-                    view.animate().scaleX(0.975f).scaleY(0.975f)
-                        .setDuration(110)
+                    view.setAlpha(Logic.REST_ALPHA);
+                    view.animate().scaleX(target).scaleY(target)
+                        .setDuration(90)
                         .setInterpolator(new DecelerateInterpolator())
                         .start();
                     break;
+                case MotionEvent.ACTION_MOVE: {
+                    float x = event.getX(), y = event.getY();
+                    boolean inside = x >= 0 && y >= 0
+                        && x <= view.getWidth() && y <= view.getHeight();
+                    if (!inside) settlePress(view);
+                    break;
+                }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    view.animate().cancel();
-                    view.animate().scaleX(1f).scaleY(1f)
-                        .setDuration(180)
-                        .setInterpolator(new DecelerateInterpolator())
-                        .start();
+                    settlePress(view);
                     break;
                 default:
                     break;
             }
             return false;
         });
+    }
+
+    private static void settlePress(View view) {
+        view.animate().cancel();
+        view.setAlpha(Logic.REST_ALPHA);
+        if (view.getScaleX() == 1f && view.getScaleY() == 1f) return;
+        view.animate().scaleX(1f).scaleY(1f)
+            .setDuration(140)
+            .setInterpolator(new DecelerateInterpolator())
+            .withEndAction(() -> resetView(view))
+            .start();
     }
 
     /**
@@ -1192,6 +1268,19 @@ public final class Ui {
         private final Handler handler = new Handler(Looper.getMainLooper());
         private boolean scrubbing;
         private final Uri uri;
+        private long lastToggleMs = 0;
+        private boolean fullscreenOpen = false;
+        /** True while the activity moves this player into a rebuilt
+         *  screen, so detach must not kill playback or flash black. */
+        boolean reuseDetach = false;
+
+        Uri playerUri() { return uri; }
+
+        void setPlayerHeight(int heightDp) {
+            setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(getContext(), heightDp)));
+        }
 
         public PlayerView(Context c, Palette p, Uri uri, int heightDp) {
             super(c);
@@ -1298,6 +1387,9 @@ public final class Ui {
         }
 
         private void toggle() {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (!Logic.shouldAcceptToggle(lastToggleMs, now)) return;
+            lastToggleMs = now;
             if (video.isPlaying()) video.pause(); else video.start();
             update();
         }
@@ -1309,6 +1401,8 @@ public final class Ui {
         }
 
         private void fullscreen(Context c) {
+            if (fullscreenOpen) return;
+            fullscreenOpen = true;
             int pos = video.getCurrentPosition();
             boolean wasPlaying = video.isPlaying();
             video.pause();
@@ -1337,6 +1431,7 @@ public final class Ui {
                 if (wasPlaying) big.start();
             });
             dialog.setOnDismissListener(d -> {
+                fullscreenOpen = false;
                 big.stopPlayback();
                 video.seekTo(pos);
                 update();
@@ -1345,15 +1440,31 @@ public final class Ui {
             dialog.show();
         }
 
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            handler.removeCallbacks(ticker);
+            handler.post(ticker);
+            update();
+        }
+
         @Override protected void onDetachedFromWindow() {
             handler.removeCallbacks(ticker);
-            try { video.stopPlayback(); } catch (Exception ignored) {}
+            if (!reuseDetach) {
+                try { video.stopPlayback(); } catch (Exception ignored) {}
+            }
+            reuseDetach = false;
             super.onDetachedFromWindow();
         }
     }
 
     public static PlayerView player(Context c, Palette p, Uri uri,
                                     int heightDp) {
+        // Reuse the live player across option-chip rebuilds of the
+        // same video. Recreating VideoView on every tap was a black
+        // blink and a playback restart.
+        if (c instanceof MainActivity) {
+            return ((MainActivity) c).obtainPlayer(uri, heightDp);
+        }
         return new PlayerView(c, p, uri, heightDp);
     }
 }

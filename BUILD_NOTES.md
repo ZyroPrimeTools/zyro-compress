@@ -531,3 +531,71 @@ feed with exact size 3034474, versionCode 7), then verify live
 README, download URL and raw update.json. Source without
 README/update.json is pushed before the release so installed
 v1.2.1 never sees a 404 update.
+
+## v1.3.1 (versionCode 8): ghost/blink advanced fix, one issue only
+
+User 2026-12-29 05:33 PKT: first fix the blink and ghost type
+screen on tap, double tap and hold, everywhere in the app, then
+move to other issues. Online research first (Android
+ViewPropertyAnimator reference, RippleDrawable reference, double
+tap guard practice), then full code audit.
+
+Research applied: a cancelled ViewPropertyAnimator never runs its
+end action and leaves partial alpha/scale behind, so content alpha
+is never animated; ripple needs a mask layer or it draws outside
+bounds, and wrapping a ripple in a ripple doubles the hold glow;
+double tap protection is scoped per one-shot action with a
+monotonic clock, while tab switching is guarded by state, not a
+timer, so legitimate fast switching still works.
+
+Root causes found and fixed:
+- Navigation, sheet and message pill faded alpha 0 to 1 over the
+  glowing backdrop: translucent double screen on every tap, worse
+  on rapid taps restarting the fade. Now translation only at full
+  opacity (Logic.CONTENT_ALPHA), cancel/end listeners reset the
+  resting transform, old tree resetTree before synchronous removal.
+- Press scale 0.975 on every surface: holding a large card shrank
+  and blurred its text and revealed backdrop at the edges. Now
+  size-aware (Logic.pressScaleFor): small controls 0.985, large
+  surfaces no scale, ripple only; up/cancel/drag-out/detach all
+  restore scale 1. Ripple double-wrap guarded.
+- Double tap: same-tab tap rebuilt the screen, back could run
+  twice, picker/dialog/job could open twice. State guard on tabs,
+  pickerOpen/sheetOpen flags, jobRunning guard, 450ms monotonic
+  debounce on back, 300ms on player toggle, fullscreen guard.
+- Setup/tool option chips rebuilt the screen and recreated
+  VideoView: black flash and playback restart per tap. Live
+  PlayerView is now reused across rebuilds of the same video
+  (reuseDetach), released on real navigation away.
+- Scroll restore was posted after first draw: one frame at top,
+  then jump. Now restored in OnPreDraw before first frame.
+- Activity rebuilt whole screen per progress percent, and
+  setScreen nulled the job card listener. Pending listener is
+  promoted by setScreen, card paints in place, rebuild only when
+  running flips. Progress bar animator cancels its predecessor.
+- Thumbnails reloaded async per rebuild: placeholder flash. Now
+  LruCache, cached thumbnails set synchronously.
+- Theme: backdrop blended 220ms behind instantly rebuilt cards,
+  half-dark half-light. Backdrop and content now switch same
+  frame; backdrop animator end pins blend to 1.
+- Result logo and splash could rest at partial alpha; logo is
+  scale-only with reset, splash reduced-motion starts opaque and
+  final alphas pinned before Home.
+
+Tests: 257/257 (230 previous + 27 GhostTest: opaque policy, nav
+travel bounds, press scale bounds, debounce windows, toggle guard).
+APK dist/Zyro-Compress-v1.3.1.apk 3038570 bytes, versionCode 8,
+SHA-256 f0267f22a4764c58de1ea14d89edc5b878860731ba1d7ae44a7284b342df1032,
+signing certificate identical to v1.3.0 (apksigner verified),
+zipalign OK, permissions unchanged, no em/en dash, no green.
+NOT TESTED on device: tap/double-tap/hold feel everywhere, player
+reuse across chips, rapid tabs, sheet look, both themes, update
+prompt from v1.3.0. Nothing is called perfect, device verdict is
+the user's.
+
+Publish order: GitHub Release v1.3.1 with APK asset first
+(browser), then push README.md + update.json (parent prepares
+feed with exact size 3038570, versionCode 8), then verify live
+README, download URL and raw update.json. Source without
+README/update.json is pushed before the release so installed
+v1.3.0 never sees a 404 update.

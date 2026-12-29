@@ -53,6 +53,15 @@ public class MainActivity extends Activity {
     View toastView;
     int toastGeneration = 0;
     String lastActivityShown = "";
+    boolean lastActivityRunning = false;
+    // One-shot action guards: double tap must never open two
+    // pickers, two sheets, two jobs, or go back twice.
+    boolean pickerOpen = false;
+    boolean sheetOpen = false;
+    long lastBackMs = 0;
+    Ui.PlayerView cachedPlayer = null;
+    final android.util.LruCache<String, Bitmap> thumbCache =
+        new android.util.LruCache<>(48);
     boolean refreshNext = false;
     boolean backNext = false;
     long lastHapticMs = 0;
@@ -70,6 +79,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!Logic.shouldAcceptTap(lastBackMs, now)) return;
+        lastBackMs = now;
         if (backAction != null) {
             Runnable action = backAction;
             backAction = null;
@@ -121,6 +133,10 @@ public class MainActivity extends Activity {
 
     interface JobUiListener { void onJobChanged(); }
     volatile JobUiListener jobUiListener;
+    /** Set by a job card while its screen is being built; promoted
+     *  by setScreen so the card paints progress in place instead of
+     *  the whole screen rebuilding per percent. */
+    volatile JobUiListener pendingJobUiListener;
 
     interface PickCallback { void onPicked(Uri uri); }
     interface PickManyCallback { void onPicked(List<Uri> uris); }
@@ -190,7 +206,10 @@ public class MainActivity extends Activity {
             flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         }
         getWindow().getDecorView().setSystemUiVisibility(flags);
-        if (root != null) root.setPalette(palette, motionEnabled());
+        // Backdrop and content change in the same frame. A lagging
+        // backdrop blend behind instantly rebuilt cards read as a
+        // half-dark, half-light double screen.
+        if (root != null) root.setPalette(palette, false);
     }
 
     /**
@@ -203,7 +222,7 @@ public class MainActivity extends Activity {
         if (msg == null || msg.isEmpty() || root == null) return;
         final int generation = ++toastGeneration;
         if (toastView != null) {
-            toastView.animate().cancel();
+            Ui.resetView(toastView);
             root.removeView(toastView);
             toastView = null;
         }
@@ -220,14 +239,17 @@ public class MainActivity extends Activity {
         lp.setMargins(Ui.dp(this, 24), 0, Ui.dp(this, 24), Ui.dp(this, 104));
         root.addView(pill, lp);
         toastView = pill;
+        pill.setAlpha(Logic.CONTENT_ALPHA);
         if (motionEnabled()) {
-            pill.setAlpha(0f);
-            pill.setTranslationY(Ui.dp(this, 10));
-            pill.animate().alpha(1f).translationY(0f).setDuration(180)
-                .setInterpolator(new DecelerateInterpolator()).start();
+            pill.setTranslationY(Ui.dp(this, 8));
+            pill.animate().translationY(0f).setDuration(160)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(() -> Ui.resetView(pill))
+                .start();
         }
         main.postDelayed(() -> {
             if (generation == toastGeneration && toastView == pill) {
+                Ui.resetView(pill);
                 root.removeView(pill);
                 toastView = null;
             }
@@ -259,18 +281,19 @@ public class MainActivity extends Activity {
     /**
      * Swap screens above the persistent backdrop.
      *
-     * Ghosting fix: the old screen is removed synchronously before
-     * the new one is added, so exactly one content screen exists at
-     * any moment. v1.2.0 crossfaded the new screen over the old and
-     * removed the old in an animation end action; a rapid second
-     * tap cancelled that action and left translucent screens stacked
-     * forever. Now only the new screen animates, over the backdrop,
-     * and a generation guard resets it if a newer swap interrupts.
-     * Refresh (chip tap, filter, slider) swaps instantly in place
-     * with scroll preserved: no blink, no fade, no ghost.
+     * Ghost/blink policy (v1.3.1, researched): content alpha is
+     * never animated. A cancelled ViewPropertyAnimator does not run
+     * its end action and leaves partial alpha behind, and glass
+     * cards fading over the glowing backdrop read as a translucent
+     * double screen on every tap. Navigation travels a few dp at
+     * full opacity; refresh swaps instantly in place. The old tree
+     * is reset and removed synchronously before the new one is
+     * added, so exactly one content screen exists at any moment,
+     * and scroll is restored before first draw, never after it.
      */
     void setScreen(View content) {
-        jobUiListener = null;
+        jobUiListener = pendingJobUiListener;
+        pendingJobUiListener = null;
         boolean refresh = refreshNext;
         boolean back = backNext;
         refreshNext = false;
@@ -282,17 +305,15 @@ public class MainActivity extends Activity {
             ScrollView oldScroll = findScroll(old);
             if (oldScroll != null) scrollY = oldScroll.getScrollY();
         }
-        if (old != null) old.animate().cancel();
-        if (toastView != null) toastView.animate().cancel();
+        if (!refresh && !treeContains(content, cachedPlayer)) {
+            releaseCachedPlayer();
+        }
+        if (old != null) Ui.resetTree(old);
+        if (toastView != null) Ui.resetView(toastView);
         toastView = null;
         toastGeneration++;
         root.removeAllViews();
-        content.animate().cancel();
-        content.setAlpha(1f);
-        content.setTranslationX(0f);
-        content.setTranslationY(0f);
-        content.setScaleX(1f);
-        content.setScaleY(1f);
+        Ui.resetTree(content);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT);
@@ -303,29 +324,89 @@ public class MainActivity extends Activity {
             ScrollView newScroll = findScroll(content);
             if (newScroll != null) {
                 int y = scrollY;
-                newScroll.post(() -> {
-                    if (generation == screenGeneration) {
-                        newScroll.scrollTo(0, y);
-                    }
-                });
+                // Restore before the first frame is drawn. Posting
+                // it drew one frame at the top, then jumped: blink.
+                newScroll.getViewTreeObserver().addOnPreDrawListener(
+                    new android.view.ViewTreeObserver.OnPreDrawListener() {
+                        @Override public boolean onPreDraw() {
+                            newScroll.getViewTreeObserver()
+                                .removeOnPreDrawListener(this);
+                            if (generation == screenGeneration) {
+                                newScroll.scrollTo(0, y);
+                            }
+                            return true;
+                        }
+                    });
             }
         }
         int duration = Logic.screenMotionMs(refresh, !motionEnabled());
         if (old == null || !mainShown || duration == 0) return;
-        content.setAlpha(0f);
-        content.setTranslationY(Ui.dp(this, back ? 0 : 12));
-        content.setTranslationX(Ui.dp(this, back ? -16 : 0));
-        content.animate().alpha(1f).translationY(0f).translationX(0f)
+        content.setAlpha(Logic.CONTENT_ALPHA);
+        content.setTranslationY(Ui.dp(this,
+            back ? 0 : Logic.NAV_TRAVEL_DP));
+        content.setTranslationX(Ui.dp(this,
+            back ? -Logic.BACK_TRAVEL_DP : 0));
+        content.animate().translationY(0f).translationX(0f)
             .setDuration(duration)
             .setInterpolator(new DecelerateInterpolator())
-            .withEndAction(() -> {
-                if (generation == screenGeneration) {
-                    content.setAlpha(1f);
-                    content.setTranslationX(0f);
-                    content.setTranslationY(0f);
+            .setListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(
+                        android.animation.Animator animation) {
+                    if (generation == screenGeneration) {
+                        Ui.resetView(content);
+                    }
+                }
+                @Override public void onAnimationCancel(
+                        android.animation.Animator animation) {
+                    if (generation == screenGeneration) {
+                        Ui.resetView(content);
+                    }
                 }
             })
             .start();
+    }
+
+    /**
+     * Live player reuse across option-chip rebuilds of one video.
+     * The player is detached with reuseDetach set so playback and
+     * position survive; recreating VideoView per tap flashed black.
+     */
+    Ui.PlayerView obtainPlayer(Uri uri, int heightDp) {
+        if (cachedPlayer != null && uri != null
+                && uri.equals(cachedPlayer.playerUri())) {
+            if (cachedPlayer.getParent() instanceof ViewGroup) {
+                cachedPlayer.reuseDetach = true;
+                ((ViewGroup) cachedPlayer.getParent())
+                    .removeView(cachedPlayer);
+            }
+            Ui.resetView(cachedPlayer);
+            cachedPlayer.setPlayerHeight(heightDp);
+            return cachedPlayer;
+        }
+        releaseCachedPlayer();
+        cachedPlayer = new Ui.PlayerView(this, palette, uri, heightDp);
+        return cachedPlayer;
+    }
+
+    private boolean treeContains(View rootView, View target) {
+        if (rootView == null || target == null) return false;
+        if (rootView == target) return true;
+        if (rootView instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) rootView;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (treeContains(group.getChildAt(i), target)) return true;
+            }
+        }
+        return false;
+    }
+
+    void releaseCachedPlayer() {
+        if (cachedPlayer == null) return;
+        Ui.PlayerView player = cachedPlayer;
+        cachedPlayer = null;
+        if (player.getParent() instanceof ViewGroup) {
+            ((ViewGroup) player.getParent()).removeView(player);
+        }
     }
 
     private ScrollView findScroll(View v) {
@@ -343,6 +424,8 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------ picking
 
     void pickVideo(PickCallback callback) {
+        if (pickerOpen) return;
+        pickerOpen = true;
         pickCallback = callback;
         jobError = null;
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -355,6 +438,8 @@ public class MainActivity extends Activity {
     }
 
     void pickVideos(PickManyCallback callback) {
+        if (pickerOpen) return;
+        pickerOpen = true;
         pickManyCallback = callback;
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("video/*");
@@ -399,6 +484,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        pickerOpen = false;
         if (resultCode != RESULT_OK || data == null) return;
         if (requestCode == REQ_PICK_ONE && data.getData() != null
                 && pickCallback != null) {
@@ -467,6 +553,10 @@ public class MainActivity extends Activity {
     void executeJob(Engine.JobSpec spec, Store.VideoInfo info, String toolLabel,
                     String outputName, Long limitBytes, boolean audio,
                     JobCallback callback) {
+        if (jobRunning) {
+            toast("Already working on a video.");
+            return;
+        }
         jobRunning = true;
         cancelRequested = false;
         jobError = null;
@@ -830,13 +920,13 @@ public class MainActivity extends Activity {
         LinearLayout nameRow = Ui.row(this);
         nameRow.setGravity(Gravity.CENTER);
         nameRow.addView(Ui.text(this, "ZYRO Compress", 33, palette.text, true));
-        nameRow.setAlpha(0f);
+        nameRow.setAlpha(motionEnabled() ? 0f : 1f);
         col.addView(nameRow);
         col.addView(Ui.spacer(this, 7));
         TextView sub = Ui.text(this, "VIDEO COMPRESSOR", 11.5f, Ui.VIOLET, true);
         sub.setLetterSpacing(0.32f);
         sub.setGravity(Gravity.CENTER);
-        sub.setAlpha(0f);
+        sub.setAlpha(motionEnabled() ? 0f : 1f);
         col.addView(sub);
         col.addView(Ui.spacer(this, 34));
 
@@ -855,7 +945,7 @@ public class MainActivity extends Activity {
         TextView tag = Ui.text(this, "Compress. Share. Anywhere.", 13,
             palette.muted, false);
         tag.setGravity(Gravity.CENTER);
-        tag.setAlpha(0f);
+        tag.setAlpha(motionEnabled() ? 0f : 1f);
         col.addView(tag);
 
         FrameLayout splashRoot = new FrameLayout(this);
@@ -892,6 +982,9 @@ public class MainActivity extends Activity {
                 if (System.currentTimeMillis() - start < total) {
                     main.postDelayed(this, 16);
                 } else {
+                    nameRow.setAlpha(1f);
+                    sub.setAlpha(1f);
+                    tag.setAlpha(1f);
                     showMain("Home");
                 }
             }
@@ -902,6 +995,18 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------ main shell
 
     void showMain(String tab) {
+        showMain(tab, false);
+    }
+
+    void showMain(String tab, boolean force) {
+        // State guard, not a timer: tapping the tab you are already
+        // on must not rebuild the screen. That rebuild was a blink
+        // on every double tap. Forced refresh is for job settle.
+        if (!force && mainShown && tab.equals(currentTab)
+                && currentContent != null
+                && tab.equals(currentRoute)) {
+            return;
+        }
         if (mainShown && tab.equals(currentTab) && currentContent != null) {
             refreshNext = true;
         }
@@ -945,13 +1050,18 @@ public class MainActivity extends Activity {
             }, 450);
         }
         if ("Activity".equals(tab)) {
+            lastActivityRunning = jobRunning;
+            // The job card paints progress in place through its own
+            // listener. Rebuilding the whole screen per percent was
+            // a blink machine; rebuild only when running flips.
+            JobUiListener cardListener = jobUiListener;
             jobUiListener = () -> {
                 if (!"Activity".equals(currentTab)) return;
-                String shown = jobRunning + "/" + jobProgress + "/"
-                    + jobStatus + "/" + jobError;
-                if (shown.equals(lastActivityShown)) return;
-                lastActivityShown = shown;
-                showMain("Activity");
+                if (cardListener != null) cardListener.onJobChanged();
+                if (jobRunning != lastActivityRunning) {
+                    lastActivityRunning = jobRunning;
+                    showMain("Activity", true);
+                }
             };
         }
     }
@@ -1065,6 +1175,9 @@ public class MainActivity extends Activity {
         Ui.foregroundRipple(back, 999);
         Ui.pressable(back);
         back.setOnClickListener(v -> {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (!Logic.shouldAcceptTap(lastBackMs, now)) return;
+            lastBackMs = now;
             hapticTick(v);
             backNext = true;
             onBack.run();
@@ -1409,9 +1522,18 @@ public class MainActivity extends Activity {
         iv.setBackground(Ui.gradient(this, 14));
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         iv.setLayoutParams(Ui.lp(Ui.dp(this, widthDp), Ui.dp(this, heightDp)));
+        String key = uri == null ? "" : uri.toString();
+        Bitmap cached = thumbCache.get(key);
+        if (cached != null) {
+            iv.setImageBitmap(cached);
+            return iv;
+        }
         thumbExecutor.execute(() -> {
             Bitmap bmp = Store.thumbnail(this, uri);
-            if (bmp != null) main.post(() -> iv.setImageBitmap(bmp));
+            if (bmp != null) {
+                thumbCache.put(key, bmp);
+                main.post(() -> iv.setImageBitmap(bmp));
+            }
         });
         return iv;
     }

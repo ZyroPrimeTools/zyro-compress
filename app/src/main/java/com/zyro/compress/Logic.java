@@ -78,7 +78,58 @@ public final class Logic {
      */
     public static int screenMotionMs(boolean refresh, boolean reduceMotion) {
         if (refresh || reduceMotion) return 0;
-        return 190;
+        return 160;
+    }
+
+    // -------------------------------------- v1.3.1 ghost/blink policy
+    // Researched Android practice, applied app-wide: a cancelled
+    // ViewPropertyAnimator never runs its end action and leaves the
+    // view at whatever partial alpha/scale it reached, so content
+    // alpha is never animated at all. Screens, sheets and the message
+    // pill travel a few dp at full opacity; press scale is small and
+    // only on small controls, because scaling a large card blurs its
+    // text and reveals the backdrop at its edges on hold.
+
+    /** Content, sheet and pill alpha: always fully opaque. */
+    public static final float CONTENT_ALPHA = 1f;
+    /** Navigation travel in dp, translation only, never a fade. */
+    public static final int NAV_TRAVEL_DP = 10;
+    public static final int BACK_TRAVEL_DP = 14;
+    /** Press scale for small controls only. Large surfaces: 1f. */
+    public static final float PRESS_SCALE_SMALL = 0.985f;
+    public static final float PRESS_SCALE_LARGE = 1f;
+    public static final int PRESS_SCALE_MAX_WIDTH_DP = 240;
+    public static final int PRESS_SCALE_MAX_HEIGHT_DP = 76;
+
+    public static float pressScaleFor(int widthDp, int heightDp) {
+        if (widthDp <= 0 || heightDp <= 0) return PRESS_SCALE_LARGE;
+        return widthDp <= PRESS_SCALE_MAX_WIDTH_DP
+            && heightDp <= PRESS_SCALE_MAX_HEIGHT_DP
+            ? PRESS_SCALE_SMALL : PRESS_SCALE_LARGE;
+    }
+
+    /** Resting transform every animator cancel/end must restore. */
+    public static final float REST_ALPHA = 1f;
+    public static final float REST_SCALE = 1f;
+    public static final float REST_TRANSLATION = 0f;
+
+    /**
+     * Double-tap guard for one-shot actions (picker, dialog, back,
+     * job start). Scoped per action, monotonic clock at call sites.
+     * Legitimate rapid tab switching is guarded by state instead,
+     * never by this timer.
+     */
+    public static final long TAP_DEBOUNCE_MS = 450;
+
+    public static boolean shouldAcceptTap(long lastMs, long nowMs) {
+        return lastMs <= 0 || nowMs - lastMs >= TAP_DEBOUNCE_MS;
+    }
+
+    /** Player play/pause toggle guard against double-tap flipping. */
+    public static final long TOGGLE_DEBOUNCE_MS = 300;
+
+    public static boolean shouldAcceptToggle(long lastMs, long nowMs) {
+        return lastMs <= 0 || nowMs - lastMs >= TOGGLE_DEBOUNCE_MS;
     }
 
     // -------------------------------------------------- encode geometry

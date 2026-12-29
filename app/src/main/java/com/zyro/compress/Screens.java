@@ -125,7 +125,12 @@ final class Screens {
     /** Premium in-app sheet dialog, same glass system as every screen. */
     static Dialog sheetDialog(MainActivity a, String title, View body,
                             String positiveLabel, Runnable onPositive) {
+        // One sheet at a time: a double tap must never stack two
+        // dialogs into a double screen.
+        if (a.sheetOpen) return null;
+        a.sheetOpen = true;
         Dialog dialog = new Dialog(a);
+        dialog.setOnDismissListener(d -> a.sheetOpen = false);
         LinearLayout card = Ui.card(a, a.palette);
         // Opaque sheet, always. Background chips must never show
         // through and fight the text (user screenshot 2026-12-29).
@@ -162,12 +167,15 @@ final class Screens {
                 android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
         dialog.show();
+        // Travel only, full opacity. Fading an opaque sheet in made
+        // the screen behind show through: the transparent ghost.
+        card.setAlpha(Logic.CONTENT_ALPHA);
         if (a.motionEnabled()) {
-            card.setAlpha(0f);
-            card.setTranslationY(Ui.dp(a, 16));
-            card.animate().alpha(1f).translationY(0f)
-                .setDuration(220)
+            card.setTranslationY(Ui.dp(a, 14));
+            card.animate().translationY(0f)
+                .setDuration(200)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                .withEndAction(() -> Ui.resetView(card))
                 .start();
         }
         return dialog;
@@ -311,8 +319,13 @@ final class Screens {
                 fill.setLayoutParams(flp);
                 return;
             }
+            Object previous = fill.getTag();
+            if (previous instanceof android.animation.ValueAnimator) {
+                ((android.animation.ValueAnimator) previous).cancel();
+            }
             android.animation.ValueAnimator anim =
                 android.animation.ValueAnimator.ofInt(flp.width, target);
+            fill.setTag(anim);
             anim.setDuration(280);
             anim.setInterpolator(
                 new android.view.animation.DecelerateInterpolator());
@@ -326,7 +339,7 @@ final class Screens {
         card.addView(Ui.spacer(a, 12));
         card.addView(Ui.tonalButton(a, a.palette, "Cancel",
             v -> a.cancelJob()));
-        a.jobUiListener = () -> {
+        a.pendingJobUiListener = () -> {
             status.setText(a.jobStatus);
             title.setText(a.jobTitle);
             pct.setText(a.jobProgress + "%");
@@ -1989,6 +2002,7 @@ final class Screens {
             paint.run();
             pill.setContentDescription(state[0] ? "On" : "Off");
             if (a.motionEnabled()) {
+                knob.animate().cancel();
                 knob.animate().translationX(state[0] ? travel : 0f)
                     .setDuration(190)
                     .setInterpolator(
@@ -3714,15 +3728,14 @@ final class Screens {
             data.celebrated = true;
             if (Boolean.TRUE.equals(data.pass)) a.haptic(col);
             if (a.motionEnabled()) {
-                resultLogo.setScaleX(0.72f);
-                resultLogo.setScaleY(0.72f);
-                resultLogo.setAlpha(0f);
-                resultLogo.animate().alpha(1f).scaleX(1.06f).scaleY(1.06f)
-                    .setDuration(300)
+                resultLogo.setAlpha(Logic.CONTENT_ALPHA);
+                resultLogo.setScaleX(0.86f);
+                resultLogo.setScaleY(0.86f);
+                resultLogo.animate().scaleX(1f).scaleY(1f)
+                    .setDuration(260)
                     .setInterpolator(
                         new android.view.animation.DecelerateInterpolator())
-                    .withEndAction(() -> resultLogo.animate()
-                        .scaleX(1f).scaleY(1f).setDuration(160).start())
+                    .withEndAction(() -> Ui.resetView(resultLogo))
                     .start();
             }
         }
