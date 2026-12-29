@@ -582,6 +582,19 @@ public final class Logic {
             + "with a lower resolution, or pick the video again.";
     }
 
+    /** Explain non-size fallback changes without hiding encoder choice. */
+    public static String fallbackEngineNote(boolean softwareDecoder,
+                                            boolean hdrSdr,
+                                            boolean clearEffects) {
+        StringBuilder note = new StringBuilder();
+        if (softwareDecoder) {
+            note.append("Software decoder used; video encoder remains automatic. ");
+        }
+        if (hdrSdr) note.append("HDR input interpreted as SDR. ");
+        if (clearEffects) note.append("Crop and visual effects removed. ");
+        return note.toString();
+    }
+
     public static String trimNum(double v) {
         if (v == Math.round(v)) return String.valueOf(Math.round(v));
         return String.format(Locale.US, "%.1f", v);
