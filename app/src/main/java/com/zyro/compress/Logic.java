@@ -219,6 +219,11 @@ public final class Logic {
     public static final float FILES_CHIP_MAX_SP = 12.5f;
     public static final float FILES_CHIP_MIN_SP = 10.5f;
 
+    /** Empty history uses the empty-state card, not a zero-stat strip. */
+    public static boolean showFilesSummary(int finishedJobs) {
+        return finishedJobs > 0;
+    }
+
     /** Rows in the equal filter grid. Six filters, three columns. */
     public static int filesFilterRows() {
         return (FILES_FILTER_COUNT + FILES_FILTER_COLUMNS - 1)
