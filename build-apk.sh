@@ -21,8 +21,15 @@ for cand in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "$HOME/workspace/tools/android-s
   if [ -n "$cand" ] && [ -d "$cand/build-tools" ]; then SDK="$cand"; break; fi
 done
 [ -n "$SDK" ] || { echo "Android SDK not found." >&2; exit 1; }
-BT="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)"; BT="${BT%/}"
-ANDROID_JAR="$(ls "$SDK"/platforms/*/android.jar | sort -V | tail -1)"
+COMPILE_SDK_VERSION="${COMPILE_SDK_VERSION:-36}"
+BUILD_TOOLS_VERSION="${BUILD_TOOLS_VERSION:-36.0.0}"
+BT="$SDK/build-tools/$BUILD_TOOLS_VERSION"
+PLATFORM="$SDK/platforms/android-$COMPILE_SDK_VERSION"
+ANDROID_JAR="$PLATFORM/android.jar"
+[ -x "$BT/aapt2" ] && [ -f "$ANDROID_JAR" ] || {
+  echo "Required Android SDK platform/build-tools missing: API $COMPILE_SDK_VERSION / $BUILD_TOOLS_VERSION" >&2
+  exit 1
+}
 echo "build-tools: $BT  platform: $ANDROID_JAR"
 
 SRC=app/src/main
@@ -143,7 +150,7 @@ echo "signing with: $KEYSTORE (alias $KEY_ALIAS)"
   --out "$APK" "$OUT/apk/aligned.apk"
 
 echo "== verify =="
-"$BT/apksigner" verify --verbose --print-certs "$APK" > "$OUT/apk/signature.txt"
+"$BT/apksigner" verify --verbose --print-certs "$APK" > "$OUT/apk/signature.txt" 2>&1
 cat "$OUT/apk/signature.txt" | head -8
 ACTUAL_CERT="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' \
   "$OUT/apk/signature.txt" | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
