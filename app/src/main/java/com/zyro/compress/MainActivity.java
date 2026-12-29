@@ -67,6 +67,8 @@ public class MainActivity extends Activity {
     long lastHapticMs = 0;
     String currentTab = "Home";
     boolean mainShown = false;
+    java.util.List<Uri> pendingShareUris = null;
+    long lastJobNotifyMs = 0;
     // System Back: one level back inside the app. Only Home closes.
     String currentRoute = "Home";
     Runnable backAction = null;
@@ -92,6 +94,96 @@ public class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    /** Predictive back (Android 13+): same one-level route. */
+    void registerPredictiveBack() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        try {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                () -> onBackPressed());
+        } catch (Exception ignored) {}
+    }
+
+    /** Videos shared into Zyro from gallery or other apps. */
+    java.util.List<Uri> shareUrisFrom(Intent intent) {
+        if (intent == null) return null;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action)
+                && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return null;
+        if (!Logic.isVideoMime(intent.getType())) return null;
+        java.util.List<Uri> out = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) out.add(u);
+        } else {
+            java.util.ArrayList<Uri> list =
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (list != null) out.addAll(list);
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    void handlePendingShare() {
+        if (pendingShareUris == null) return;
+        java.util.List<Uri> uris = pendingShareUris;
+        pendingShareUris = null;
+        executor.execute(() -> {
+            java.util.List<Store.VideoInfo> infos = new ArrayList<>();
+            for (Uri u : uris) {
+                Store.VideoInfo info = Store.videoInfo(this, u);
+                if (info != null && info.durationMs > 0) infos.add(info);
+            }
+            main.post(() -> {
+                if (infos.isEmpty()) {
+                    toast("That shared video could not be read.");
+                } else if (infos.size() == 1) {
+                    Screens.setup(this, infos.get(0), "Platform");
+                } else {
+                    Screens.batch(this, infos);
+                }
+            });
+        });
+    }
+
+    /** Compression progress and result notification, so a long job
+     *  is visible outside the app like top compressor apps. */
+    void notifyJob(String tool, int state, long in, long out,
+                   int progress) {
+        try {
+            android.app.NotificationManager nm =
+                (android.app.NotificationManager)
+                    getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(
+                    new android.app.NotificationChannel("compression",
+                        "Compression",
+                        android.app.NotificationManager
+                            .IMPORTANCE_DEFAULT));
+            }
+            Intent open = new Intent(this, MainActivity.class);
+            open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            android.app.PendingIntent pi =
+                android.app.PendingIntent.getActivity(this, 77, open,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                        | android.app.PendingIntent.FLAG_IMMUTABLE);
+            android.app.Notification.Builder b =
+                Build.VERSION.SDK_INT >= 26
+                    ? new android.app.Notification.Builder(this,
+                        "compression")
+                    : new android.app.Notification.Builder(this);
+            b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(Logic.jobNotificationTitle(tool, state))
+                .setContentText(Logic.jobNotificationBody(in, out,
+                    progress))
+                .setContentIntent(pi)
+                .setAutoCancel(state != 0)
+                .setOngoing(state == 0);
+            if (state == 0) b.setProgress(100, progress, progress <= 0);
+            nm.notify(7701, b.build());
+        } catch (Exception ignored) {}
     }
 
     /** Next setScreen is an in-place refresh, not a navigation. */
@@ -193,6 +285,8 @@ public class MainActivity extends Activity {
         // Notification permission is asked in context, when an update
         // download actually starts, not cold on first launch.
         pendingUpdateAction = updateActionFrom(getIntent());
+        pendingShareUris = shareUrisFrom(getIntent());
+        registerPredictiveBack();
         showSplash();
     }
 
@@ -586,6 +680,7 @@ public class MainActivity extends Activity {
         jobStatus = "Compressing";
         jobProgress = 0;
         notifyJobUi();
+        notifyJob(toolLabel, 0, info.sizeBytes, 0, 0);
         executor.execute(() -> {
             String ext = audio ? "m4a" : "mp4";
             File tmp = new File(getCacheDir(),
@@ -642,6 +737,12 @@ public class MainActivity extends Activity {
                         engine.run(attempt, tmp, pct -> {
                             jobProgress = pct;
                             notifyJobUi();
+                            long nowMs = System.currentTimeMillis();
+                            if (nowMs - lastJobNotifyMs > 2000) {
+                                lastJobNotifyMs = nowMs;
+                                notifyJob(toolLabel, 0, info.sizeBytes,
+                                    0, pct);
+                            }
                         });
                         if (tmp.length() > 0) {
                             current = attempt;
@@ -789,6 +890,7 @@ public class MainActivity extends Activity {
                 data.outputName = outputName;
                 jobRunning = false;
                 notifyJobUi();
+                notifyJob(toolLabel, 1, info.sizeBytes, actual, 100);
                 main.post(() -> callback.onDone(data));
             } catch (Exception e) {
                 jobRunning = false;
@@ -1089,6 +1191,7 @@ public class MainActivity extends Activity {
                             "You are on the latest version. "
                                     + "Settings and history stayed as they were.");
                 }
+                handlePendingShare();
                 if (pendingUpdateAction != null) {
                     String action = pendingUpdateAction;
                     pendingUpdateAction = null;
@@ -1190,7 +1293,7 @@ public class MainActivity extends Activity {
         row.addView(col);
         FrameLayout bell = new FrameLayout(this);
         bell.setBackground(Ui.glass(this, palette, 999));
-        bell.setLayoutParams(Ui.lp(Ui.dp(this, 42), Ui.dp(this, 42)));
+        bell.setLayoutParams(Ui.lp(Ui.dp(this, 48), Ui.dp(this, 48)));
         Ui.IconView bellIcon = Ui.icon(this, "bell", 21, palette.text);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
             Ui.dp(this, 21), Ui.dp(this, 21));
@@ -1232,7 +1335,7 @@ public class MainActivity extends Activity {
             onBack.run();
         });
         FrameLayout.LayoutParams backLp = new FrameLayout.LayoutParams(
-            Ui.dp(this, 44), Ui.dp(this, 44));
+            Ui.dp(this, 48), Ui.dp(this, 48));
         backLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
         bar.addView(back, backLp);
         TextView titleView = Ui.text(this, title, 17.5f, palette.text, true);
@@ -1276,6 +1379,12 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        java.util.List<Uri> shared = shareUrisFrom(intent);
+        if (shared != null) {
+            pendingShareUris = shared;
+            if (mainShown) handlePendingShare();
+            return;
+        }
         String action = updateActionFrom(intent);
         if (action == null) return;
         if (!mainShown) { pendingUpdateAction = action; return; }

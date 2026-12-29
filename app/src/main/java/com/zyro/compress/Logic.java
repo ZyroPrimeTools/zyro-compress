@@ -164,7 +164,7 @@ public final class Logic {
     public static final int FILES_PAGE_PAD_DP = 20;
     public static final int FILES_FILTER_COLUMNS = 3;
     public static final int FILES_FILTER_COUNT = 6;
-    public static final int FILES_GRID_CHIP_HEIGHT_DP = 42;
+    public static final int FILES_GRID_CHIP_HEIGHT_DP = 48;
     public static final int FILES_GRID_GAP_DP = 8;
     public static final int FILES_SUMMARY_STRIP_HEIGHT_DP = 80;
     public static final int FILES_SUMMARY_ICON_DP = 38;
@@ -1094,5 +1094,45 @@ public final class Logic {
         if (next < 0) next = 0;
         if (durationMs > 0 && next > durationMs) next = durationMs;
         return next;
+    }
+
+    // ---- v1.4 top audit helpers ----
+    public static final int TOUCH_MIN_DP = 48;
+    public static final int CHIP_HEIGHT_DP = 44;
+
+    /** History search: every word must match name or tool. */
+    public static boolean matchesQuery(String name, String tool,
+                                       String query) {
+        if (query == null || query.trim().isEmpty()) return true;
+        String hay = ((name == null ? "" : name) + " "
+            + (tool == null ? "" : tool)).toLowerCase();
+        for (String w : query.trim().toLowerCase().split("\\s+")) {
+            if (!hay.contains(w)) return false;
+        }
+        return true;
+    }
+
+    /** Job notification text, plain English, no raw codes. */
+    public static String jobNotificationTitle(String tool, int state) {
+        if (state == 1) return tool + " done";
+        if (state == 2) return tool + " could not finish";
+        return tool + " working";
+    }
+    public static String jobNotificationBody(long inputBytes,
+                                             long outputBytes,
+                                             int progress) {
+        if (outputBytes > 0 && inputBytes > 0) {
+            return formatBytes(inputBytes) + " to "
+                + formatBytes(outputBytes) + ", "
+                + smallerPercent(inputBytes, outputBytes)
+                + "% smaller";
+        }
+        if (progress > 0) return progress + "% done";
+        return "Tap to open Zyro Compress";
+    }
+
+    /** Share intent accepted only for video mime types. */
+    public static boolean isVideoMime(String mime) {
+        return mime != null && mime.startsWith("video/");
     }
 }

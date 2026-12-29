@@ -695,6 +695,8 @@ final class Screens {
 
     // ------------------------------------------------------------ History
 
+    static String historyQuery = "";
+
     static View history(MainActivity a) {
         return historyFiltered(a, "All");
     }
@@ -749,7 +751,7 @@ final class Screens {
             clear.setPadding(Ui.dp(a, 11), 0, Ui.dp(a, 11), 0);
             fitSingleLine(clear, 11, 12.5f);
             clear.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 38)));
+                ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 48)));
             summaryTop.addView(clear);
         }
         summary.addView(summaryTop);
@@ -793,6 +795,36 @@ final class Screens {
             col.addView(gridRow);
         }
         col.addView(Ui.spacer(a, Logic.FILES_EMPTY_TOP_DP));
+        if (!entries.isEmpty()) {
+            EditText search = smallInput(a, historyQuery,
+                "Search finished jobs");
+            search.setSingleLine(true);
+            search.setContentDescription("Search finished jobs");
+            search.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 48)));
+            search.addTextChangedListener(
+                new android.text.TextWatcher() {
+                    @Override public void beforeTextChanged(
+                        CharSequence s, int st, int c, int af) {}
+                    @Override public void onTextChanged(
+                        CharSequence s, int st, int b, int c) {}
+                    @Override public void afterTextChanged(
+                        android.text.Editable s) {
+                        String q = s.toString();
+                        if (q.equals(historyQuery)) return;
+                        historyQuery = q;
+                        a.markRefresh();
+                        a.refreshScreen(wrapMain(a, "Files",
+                            historyFiltered(a, filter)));
+                    }
+                });
+            col.addView(search);
+            col.addView(Ui.spacer(a, 12));
+            if (historyQuery.length() > 0) {
+                search.requestFocus();
+                search.setSelection(search.getText().length());
+            }
+        }
 
         List<Store.HistoryEntry> shown = new ArrayList<>();
         for (Store.HistoryEntry e : entries) {
@@ -817,7 +849,8 @@ final class Screens {
                     break;
                 default: keep = true;
             }
-            if (keep) shown.add(e);
+            if (keep && Logic.matchesQuery(e.title, e.tool,
+                    historyQuery)) shown.add(e);
         }
 
         if (shown.isEmpty()) {
@@ -841,7 +874,10 @@ final class Screens {
             TextView sub = Ui.text(a, entries.isEmpty()
                 ? "Finished videos will appear here with before "
                     + "and after size."
-                : "No jobs match this filter yet.",
+                : historyQuery.isEmpty()
+                    ? "No jobs match this filter yet."
+                    : "No jobs match \"" + historyQuery
+                        + "\". Clear the search to see all.",
                 12, a.palette.muted, false);
             emptyText.addView(sub);
             emptyRow.addView(emptyText);
@@ -850,7 +886,7 @@ final class Screens {
             TextView action = Ui.tonalButton(a, a.palette,
                 "Compress a video", v -> a.showMain("Home"));
             action.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 42)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 48)));
             empty.addView(action);
             col.addView(empty);
         } else {
@@ -2077,6 +2113,11 @@ final class Screens {
         }
         row.addView(col);
         row.addView(trailing);
+        if (trailing instanceof Ui.ToggleView) {
+            row.setClickable(true);
+            row.setContentDescription(title);
+            row.setOnClickListener(v -> trailing.performClick());
+        }
         return row;
     }
 
@@ -3642,6 +3683,22 @@ final class Screens {
             row.addView(infoCol);
             if ("PASS ✓".equals(state.states[i])) {
                 row.addView(Ui.passBadge(a, a.palette, true));
+            } else if (!state.started && !a.jobRunning
+                    && infos.size() > 1) {
+                final int idx = i;
+                TextView remove = Ui.tonalButton(a, a.palette,
+                    "Remove", v -> {
+                        infos.remove(idx);
+                        String[] next = new String[infos.size()];
+                        int w = 0;
+                        for (int k = 0; k < state.states.length; k++) {
+                            if (k != idx) next[w++] = state.states[k];
+                        }
+                        state.states = next;
+                        rebuild.run();
+                    });
+                remove.setTextColor(Ui.PINK);
+                row.addView(remove);
             }
             card.addView(row);
             col.addView(card);

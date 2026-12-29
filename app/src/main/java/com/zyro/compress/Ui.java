@@ -48,7 +48,7 @@ public final class Ui {
     public static final int RADIUS_CHIP = 999;
     public static final int SPACE_PAGE = 20;
     public static final int SPACE_SECTION = 16;
-    public static final int TOUCH_MIN = 44;
+    public static final int TOUCH_MIN = 48; // Material minimum touch target
 
     /** Opaque sheet surface. Background never shows through a sheet. */
     public static GradientDrawable sheetSurface(Context c, Palette p) {
@@ -216,7 +216,7 @@ public final class Ui {
         b.setBackground(d);
         b.setPadding(dp(c, 13), 0, dp(c, 13), 0);
         b.setSingleLine(true);
-        b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 42)));
+        b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, TOUCH_MIN)));
         ripple(b, p, 14);
         pressable(b);
         b.setOnClickListener(v -> {
@@ -284,6 +284,13 @@ public final class Ui {
             });
             animator.start();
         }
+        @Override public void onInitializeAccessibilityNodeInfo(
+                android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setClassName("android.widget.Switch");
+            info.setCheckable(true);
+            info.setChecked(on);
+        }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
@@ -334,7 +341,8 @@ public final class Ui {
 
     public static TextView chip(Context c, Palette p, String label,
                                 boolean selected, View.OnClickListener click) {
-        TextView b = text(c, label, 12.5f, selected ? Color.WHITE : p.text, true);
+        TextView b = text(c, selected ? "\u2713 " + label : label, 12.5f,
+            selected ? Color.WHITE : p.text, true);
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
         if (selected) {
@@ -348,7 +356,7 @@ public final class Ui {
         }
         b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         LinearLayout.LayoutParams params =
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 38));
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 44));
         params.setMargins(0, 0, dp(c, 8), dp(c, 8));
         b.setLayoutParams(params);
         b.setSelected(selected);

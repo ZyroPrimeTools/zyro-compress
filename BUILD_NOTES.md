@@ -877,3 +877,42 @@ then push README.md + update.json (parent prepares feed exact size
 3046762, versionCode 13), verify live. Source without
 README/update.json pushed before release so installed builds never
 see a 404 update.
+
+## v1.4.0 (versionCode 14): top-level full audit and fix
+
+User: every option/feature checked one by one against online top
+best code/settings/premium lists, mismatch fixed to top level.
+Research subagents: Android/Material 3 standards and Media3/top
+compressor patterns. Full table in TOP_AUDIT_v1.4.md.
+
+Already top, kept untouched: Home, Platform Pass measured PASS,
+Quick, Custom, Smart Scan, Trim, Resize, Convert, Extract Audio,
+GIF, Speed, Compare, Activity, all Settings sections, Appearance,
+Updates, Premium honesty, About/Privacy, player, opaque sheets,
+equal buttons, animation ghost rules, haptics, estimate, encoder
+fallback, permissions and privacy.
+
+Mismatch fixed: 48dp touch targets (tonal buttons, Files grid
+chips, bell, back; chips 44dp with selected checkmark so selection
+is not colour alone), toggle switch accessibility semantics and
+whole settings row tappable, predictive back callback plus manifest
+opt-in, compression progress/done notification, share SEND and
+SEND_MULTIPLE video into setup/batch, Files history search with
+clear no-match wording, batch remove item before start.
+
+Tests: 450/450 current suite (TopAudit140Test 18 new; Files134Test
+header bound updated for 48dp chips). APK
+dist/Zyro-Compress-v1.4.0.apk 3050858 bytes, versionCode 14,
+SHA-256 38529db16b2cc2ac3430c72ad5ba704713f5a7bdb390c306323892bd6eafb6ad,
+signing certificate identical to v1.3.6 (apksigner digest compared),
+zipalign OK, permissions unchanged, no em/en dash in changed files.
+NOT TESTED on device: predictive back feel, compression
+notification, share-from-gallery, Files search keyboard, batch
+remove, toggle row tap, both themes at large font, core compress
+on user exact video, update banner from v1.3.6. Nothing perfect.
+
+Publish order: GitHub Release v1.4.0 with APK asset first (browser),
+then push README.md + update.json (parent prepares feed exact size
+3050858, versionCode 14), verify live. Source without
+README/update.json pushed before release so installed builds never
+see a 404 update.

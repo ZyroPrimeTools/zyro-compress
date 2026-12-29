@@ -15,7 +15,7 @@ public final class Files134Test {
         check(Logic.filesFilterRows() == 2, "two grid rows");
         check(Logic.filesFilterGridBalanced(), "no orphan chip");
         check(Logic.FILES_GRID_CHIP_HEIGHT_DP >= 40
-                && Logic.FILES_GRID_CHIP_HEIGHT_DP <= 44,
+                && Logic.FILES_GRID_CHIP_HEIGHT_DP <= 48,
             "chip height premium touch size");
 
         // Longest label fits its equal chip, measured, at narrow,
@@ -51,10 +51,10 @@ public final class Files134Test {
             "empty-state count line fits whole");
 
         // Header total stays compact and empty card is bounded.
-        check(Logic.filesHeaderHeightDp() <= 192,
+        check(Logic.filesHeaderHeightDp() <= 204,
             "whole Files header compact");
         check(Logic.filesHeaderHeightDp()
-                == Logic.FILES_SUMMARY_STRIP_HEIGHT_DP + 12 + 42 * 2 + 8,
+                == Logic.FILES_SUMMARY_STRIP_HEIGHT_DP + 12 + 48 * 2 + 8,
             "header height strip plus two grid rows");
         check(Logic.FILES_EMPTY_CARD_MAX_DP <= 140,
             "empty card compact, not half the screen");
