@@ -10,7 +10,7 @@ versionCode: 22
 - Preserve waiting queue entries when Android ends a media-processing session; keep the interrupted active job available for retry.
 - Separate software-decoder fallback from video-encoder selection. A decoder fallback no longer forces a software video encoder; Media3 retains its hardware encoder selection and fallback chain.
 - Add a final low-resolution default/hardware-first decoder retry after strict software-decoder attempts, including audio extraction, and disclose which decoder path was used.
-- Run sample previews through the same safe codec fallback ladder as full compression, and report when safer settings were needed.
+- Run sample previews through the same safe codec fallback ladder as full compression, and report decoder, resolution, audio-bitrate and effect changes when safer settings were needed.
 
 ## Interface
 - Add safe edge-to-edge insets for status bars, navigation bars, display cutouts and the on-screen keyboard on Android 11+.
