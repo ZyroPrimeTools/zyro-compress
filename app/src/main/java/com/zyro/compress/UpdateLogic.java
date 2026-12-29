@@ -22,6 +22,15 @@ public final class UpdateLogic {
     // never hide a newer release. Higher versionCode wins.
     public static final String UPDATE_JSON_URL =
             "https://raw.githubusercontent.com/" + REPO + "/main/update.json";
+    // Third source (v1.5.2): the same update.json through the API
+    // contents endpoint with a raw Accept header. It bypasses the
+    // raw CDN cache (max-age=300) entirely, so a just pushed feed
+    // is visible at once even while the CDN still serves the old
+    // copy. Only queried when the first two sources show nothing
+    // newer, to save unauthenticated API quota.
+    public static final String CONTENTS_API =
+            "https://api.github.com/repos/" + REPO
+            + "/contents/update.json?ref=main";
 
     public static final class Release {
         public String tag = "";        // v2.1.0
@@ -310,8 +319,66 @@ public final class UpdateLogic {
 
     /** Query the API unless GitHub told us to back off until reset. */
     public static boolean apiQueryAllowed(long nowMs, long resetMs) {
-        return resetMs <= 0 || nowMs >= resetMs;
+        return apiQueryAllowed(nowMs, resetMs, false);
     }
+
+    /**
+     * v1.5.2 root cause: the manual flag reached fetchRelease but
+     * was never used, so a manual check obeyed the background
+     * rate-limit backoff and the cached API answer (old version)
+     * competed against a stale raw CDN feed (also old). Both
+     * agreed on the old version and the app said "latest" while
+     * v1.5.1 was already published. A manual check is the user
+     * explicitly asking now: it always queries fresh and never
+     * lets a backoff or a cached answer decide.
+     */
+    public static boolean apiQueryAllowed(long nowMs, long resetMs,
+                                          boolean manual) {
+        return manual || resetMs <= 0 || nowMs >= resetMs;
+    }
+
+    /** Manual checks send no ETag: no 304 can resurrect the cached
+     *  old answer. Background checks keep ETag validation. */
+    public static boolean sendEtag(boolean manual) {
+        return !manual;
+    }
+
+    public enum CheckVerdict {
+        UPDATE_AVAILABLE, // a source shows a newer release
+        UP_TO_DATE,       // a fresh source confirms nothing newer
+        UNCONFIRMED       // only stale/cached answers: never claim latest
+    }
+
+    /**
+     * "You are on the latest version" needs fresh proof: a source
+     * that bypassed caches (manual cache-busted API/contents, an
+     * ETag 304 validation, or a raw answer with no cache age).
+     * A stale raw 200 plus a cached API answer agreeing on the
+     * old version is exactly how v1.5.1 stayed hidden, so that
+     * combination is UNCONFIRMED, not up to date. A newer release
+     * from any source, even cached, is still offered.
+     */
+    public static CheckVerdict checkVerdict(int currentCode,
+                                            int bestCode,
+                                            boolean freshProof) {
+        if (bestCode > currentCode) {
+            return CheckVerdict.UPDATE_AVAILABLE;
+        }
+        return freshProof ? CheckVerdict.UP_TO_DATE
+                : CheckVerdict.UNCONFIRMED;
+    }
+
+    /** A response is fresh proof when it validated (304) or came
+     *  with no cache age. Age -1 means the header was absent. */
+    public static boolean isFreshProof(int httpCode, long ageSeconds) {
+        if (httpCode == 304) return true;
+        return httpCode == 200 && ageSeconds <= 0;
+    }
+
+    public static final String UNCONFIRMED_MESSAGE =
+            "Could not confirm the latest version right now. "
+            + "GitHub may be busy or still updating. "
+            + "Tap Check for updates again in a little while.";
 
     /** Back off when the remaining quota is nearly gone, so the
      *  last requests stay for a manual check after reset. */

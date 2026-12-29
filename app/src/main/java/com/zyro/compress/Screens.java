@@ -119,11 +119,22 @@ final class Screens {
         FrameLayout box = new FrameLayout(a);
         box.setLayoutParams(Ui.lp(Ui.dp(a, Ui.TOUCH_MIN),
             Ui.dp(a, Ui.TOUCH_MIN)));
-        TextView mark = Ui.text(a, checked ? "\u2713" : "", 17,
+        TextView mark = Ui.text(a, checked ? "\u2713" : "", 18,
             checked ? Color.WHITE : a.palette.muted, true);
         mark.setGravity(Gravity.CENTER);
-        mark.setBackground(checked ? Ui.gradient(a, 12)
-            : Ui.glass(a, a.palette, 12));
+        if (checked) {
+            mark.setBackground(Ui.gradient(a, 10));
+        } else {
+            // Unchecked must read as a real empty box, not a faint
+            // circle: clear border on a quiet surface.
+            android.graphics.drawable.GradientDrawable empty =
+                new android.graphics.drawable.GradientDrawable();
+            empty.setColor(a.palette.dark ? 0x0DFFFFFF : 0x66FFFFFF);
+            empty.setCornerRadius(Ui.dp(a, 10));
+            empty.setStroke(Math.max(2, Ui.dp(a, 2)),
+                a.palette.dark ? 0x66FFFFFF : 0x4D14142E);
+            mark.setBackground(empty);
+        }
         FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
             Ui.dp(a, 30), Ui.dp(a, 30));
         mlp.gravity = Gravity.CENTER;
@@ -5412,16 +5423,12 @@ final class Screens {
         }
         selectionCard.addView(Ui.spacer(a, 10));
         LinearLayout selectionActions = Ui.row(a);
-        TextView compressSelected = Ui.primaryButton(a,
-            selected.isEmpty() ? "Compress selected"
-                : "Compress " + selected.size() + " selected",
-            v -> {
-                if (selected.isEmpty()) {
-                    a.toast("Tick at least one video first.");
-                    return;
-                }
-                batch(a, new ArrayList<>(selected));
-            });
+        TextView compressSelected = selected.isEmpty()
+            ? Ui.primaryButtonDisabled(a, a.palette,
+                "Compress selected")
+            : Ui.primaryButton(a,
+                "Compress " + selected.size() + " selected",
+                v -> batch(a, new ArrayList<>(selected)));
         compressSelected.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, Logic.DIALOG_BUTTON_HEIGHT_DP), 1f));
         selectionActions.addView(compressSelected);
@@ -5486,8 +5493,13 @@ final class Screens {
                     + " · " + Logic.scanTier(info.sizeBytes),
                 11.5f, a.palette.muted, false));
             row.addView(infoCol);
-            row.addView(Ui.gradientText(a,
-                Logic.formatBytes(info.sizeBytes), 15));
+            // One clean colour: a gradient size is half blue half
+            // pink and hard to read at a glance.
+            TextView sizeText = Ui.text(a,
+                Logic.formatBytes(info.sizeBytes), 15,
+                a.palette.text, true);
+            sizeText.setSingleLine(true);
+            row.addView(sizeText);
             card.addView(row);
             Ui.ripple(card, a.palette, 22);
             card.setContentDescription("Compress " + info.name);

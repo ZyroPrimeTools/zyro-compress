@@ -1135,3 +1135,49 @@ screens on the user phone, filename builder flow, bottom scroll
 clearance, update banner from v1.5.0. Nothing called perfect.
 Publish order: Release v1.5.1 with APK first, then README/update.json
 exact size 3108202 versionCode 16, verify live.
+
+## v1.5.2 (versionCode 17): update bug root cause + Smart Scan states
+
+Evidence: user phone v1.5.0, manual check 29 Dec 7:24 AM said
+"You are on the latest version (1.5.0)" while v1.5.1 (16) was
+published and the live raw feed already served it. Root cause in
+code: fetchRelease received the manual flag and never used it.
+A manual check obeyed the background API rate-limit backoff
+(apiQuotaLow remaining <= 2 sets reset up to an hour; unauthenticated
+quota is 60/hour per IP, shared on carrier NAT), so the API was
+not queried and the cached API answer (1.5.0) competed with the
+raw CDN feed (Cache-Control max-age=300, stale 200 seen before
+even cache busted). Both stale sources agreed on the old version
+and pickNewer returned it, so the app claimed latest. The equal
+apkSize 3108202 for v1.5.0/v1.5.1 was a red herring: zipalign
+padding quantizes size, hashes differ.
+
+Fix: manual bypasses backoff, sends no ETag (no 304 resurrection),
+cache busts API too; third source update.json via API contents
+endpoint (raw Accept, no CDN cache) queried only when first two
+show nothing newer; checkVerdict claims UP_TO_DATE only with
+fresh proof (API/contents 200 or ETag 304), stale agreement is
+UNCONFIRMED with an honest could-not-confirm message, newer from
+any source still offered. Raw alone never confirms latest.
+
+Smart Scan (user screenshot 07:14): Compress selected uses
+Ui.primaryButtonDisabled (muted, same size, no click) when
+nothing is ticked; checkbox unchecked is a clear bordered box,
+checked gradient with tick; size text one clean palette colour,
+gradient removed.
+
+Tests: 798/798 (780 previous + Update152Test 18; Fix150CTest
+changelog expectation moved to v1.5.2). APK
+dist/Zyro-Compress-v1.5.2.apk 3108202 bytes, versionCode 17,
+SHA-256 b4a3e1a6be377f920c98c7fefcf7ffdc578cf2dba9b40c2f916165b477fb58f7,
+signing certificate identical to v1.5.1 (apksigner digest
+compared), zipalign OK, permissions unchanged, no em/en dash in
+changed files, no green/teal control.
+NOT TESTED on device: manual check from v1.5.0/v1.5.1 phone,
+contents source on carrier network, Smart Scan states dark/light,
+update banner. Note: installed v1.5.0 has the old updater, so
+this one update may still need the direct APK or a later check
+once caches expire; from v1.5.2 the manual check is fresh.
+Nothing called perfect.
+Publish order: Release v1.5.2 with APK first, then README/update.json
+exact size 3108202 versionCode 17, verify live.

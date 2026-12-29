@@ -2622,6 +2622,8 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.5.2: manual update check always fresh, latest is only "
+            + "claimed with fresh proof, Smart Scan selection states.",
         "v1.5.1: slim premium chips, clear section spacing, "
             + "compact Files and General settings.",
         "v1.5.0: every tool fixed against top apps, queue, wipe, "

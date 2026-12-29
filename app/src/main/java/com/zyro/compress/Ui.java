@@ -217,6 +217,24 @@ public final class Ui {
         return b;
     }
 
+    /** Primary button in its disabled state: muted surface, muted
+     *  text, same size, no ripple, no click. A full-gradient button
+     *  must never look ready when its action cannot run yet. */
+    public static TextView primaryButtonDisabled(Context c, Palette p,
+                                                 String label) {
+        TextView b = text(c, label, 15.5f, p.muted, true);
+        b.setGravity(Gravity.CENTER);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(p.dark ? 0x14FFFFFF : 0x0F14142E);
+        d.setCornerRadius(dp(c, 17));
+        d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
+        b.setBackground(d);
+        b.setLayoutParams(lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 54)));
+        b.setEnabled(false);
+        b.setClickable(false);
+        return b;
+    }
+
     public static TextView tonalButton(Context c, Palette p, String label,
                                        View.OnClickListener click) {
         TextView b = text(c, label, 13.5f, p.text, true);

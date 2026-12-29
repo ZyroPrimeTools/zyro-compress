@@ -593,7 +593,7 @@ public final class Updater {
     }
 
     /**
-     * BOTH sources, higher versionCode wins (v1.3.5). The raw CDN
+     * All sources, higher versionCode wins (v1.3.5, v1.5.2). The raw CDN
      * served a stale update.json with a 200 even cache-busted, and
      * the old flow stopped there, so a published update never
      * prompted. The Releases API is read on every check too, ETag
@@ -606,14 +606,31 @@ public final class Updater {
     private static UpdateLogic.Release fetchRelease(Context c,
                                                     boolean manual,
                                                     Callback cb) {
+        // v1.5.2: manual means fresh, always. The old code took
+        // the manual flag and never used it, so a manual check
+        // obeyed the background rate-limit backoff, the cached
+        // API answer (old version) competed with a stale raw CDN
+        // feed (old version, max-age=300), both agreed, and the
+        // app claimed "latest" while v1.5.1 was published.
+        // Now: manual bypasses backoff, sends no ETag, cache
+        // busts every source, and a third source (update.json via
+        // the API contents endpoint, no CDN cache) is read when
+        // the first two show nothing newer. "Latest" is claimed
+        // only with fresh proof, never from stale agreement.
+        boolean freshProof = false;
         UpdateLogic.Release raw = null;
         Exception rawError = null;
         HttpURLConnection conn = null;
         try {
             conn = openFresh(UpdateLogic.UPDATE_JSON_URL);
-            if (conn.getResponseCode() == 200) {
+            int rawHttp = conn.getResponseCode();
+            if (rawHttp == 200) {
                 raw = UpdateLogic.parseUpdateJson(
                         readAll(conn.getInputStream()));
+                // Raw alone is never fresh proof: its CDN served
+                // a stale 200 even cache busted before. It can
+                // offer a newer release, it cannot confirm latest.
+                // Only the API sources below can do that.
             }
         } catch (Exception e) {
             rawError = e;
@@ -626,17 +643,25 @@ public final class Updater {
         int apiHttp = -1;
         long now = System.currentTimeMillis();
         long reset = prefs(c).getLong(KEY_API_RESET, 0);
-        if (UpdateLogic.apiQueryAllowed(now, reset)) {
+        if (UpdateLogic.apiQueryAllowed(now, reset, manual)) {
             conn = null;
             try {
-                // API: no cache busting query, ETag does the work.
-                conn = open(UpdateLogic.LATEST_API);
+                // Manual: cache busting query, no ETag, so neither
+                // the API edge cache (s-maxage=60) nor a 304 can
+                // hand back the old answer. Background keeps ETag
+                // validation, which is itself fresh proof.
+                conn = open(manual
+                        ? UpdateLogic.freshUrl(UpdateLogic.LATEST_API, now)
+                        : UpdateLogic.LATEST_API);
                 conn.setUseCaches(false);
                 conn.setRequestProperty("Cache-Control",
                         UpdateLogic.FRESH_CACHE_CONTROL);
-                String etag = prefs(c).getString(KEY_API_ETAG, "");
-                if (etag != null && !etag.isEmpty()) {
-                    conn.setRequestProperty("If-None-Match", etag);
+                conn.setRequestProperty("Pragma", "no-cache");
+                if (UpdateLogic.sendEtag(manual)) {
+                    String etag = prefs(c).getString(KEY_API_ETAG, "");
+                    if (etag != null && !etag.isEmpty()) {
+                        conn.setRequestProperty("If-None-Match", etag);
+                    }
                 }
                 apiHttp = conn.getResponseCode();
                 if (apiHttp == 200) {
@@ -646,9 +671,11 @@ public final class Updater {
                         api = fresh;
                         cacheApiRelease(c, fresh,
                                 conn.getHeaderField("ETag"));
+                        freshProof = true;
                     }
                 } else if (apiHttp == 304) {
-                    // Unchanged: cached answer stands.
+                    // Validated unchanged by GitHub itself.
+                    freshProof = true;
                 } else if (apiHttp == 403 || apiHttp == 429) {
                     rememberRateReset(c, conn);
                 }
@@ -664,7 +691,61 @@ public final class Updater {
         }
 
         UpdateLogic.Release best = UpdateLogic.pickNewer(raw, api);
-        if (best != null && best.usable()) return best;
+        int current = currentVersionCode(c);
+
+        // Third source, only when nothing newer is known yet and
+        // querying is allowed: update.json through the contents
+        // API, which has no raw CDN cache in front of it.
+        if ((best == null || !best.usable()
+                || best.versionCode <= current)
+                && UpdateLogic.apiQueryAllowed(
+                        System.currentTimeMillis(),
+                        prefs(c).getLong(KEY_API_RESET, 0), manual)) {
+            conn = null;
+            try {
+                conn = open(UpdateLogic.freshUrl(
+                        UpdateLogic.CONTENTS_API,
+                        System.currentTimeMillis()));
+                conn.setUseCaches(false);
+                conn.setRequestProperty("Cache-Control",
+                        UpdateLogic.FRESH_CACHE_CONTROL);
+                conn.setRequestProperty("Pragma", "no-cache");
+                conn.setRequestProperty("Accept",
+                        "application/vnd.github.raw+json");
+                int contentsHttp = conn.getResponseCode();
+                if (contentsHttp == 200) {
+                    UpdateLogic.Release feed =
+                            UpdateLogic.parseUpdateJson(
+                                    readAll(conn.getInputStream()));
+                    if (feed.usable()) {
+                        best = UpdateLogic.pickNewer(best, feed);
+                        freshProof = true;
+                    }
+                } else if (contentsHttp == 403
+                        || contentsHttp == 429) {
+                    rememberRateReset(c, conn);
+                    if (apiHttp < 0) apiHttp = contentsHttp;
+                }
+            } catch (Exception e) {
+                if (apiError == null) apiError = e;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+
+        if (best != null && best.usable()) {
+            if (UpdateLogic.checkVerdict(current, best.versionCode,
+                    freshProof)
+                    == UpdateLogic.CheckVerdict.UNCONFIRMED) {
+                // Only stale or cached answers, all showing the
+                // installed version. That is not proof of latest.
+                setState(State.FAILED, -1, null,
+                        UpdateLogic.UNCONFIRMED_MESSAGE);
+                cb.onError(UpdateLogic.UNCONFIRMED_MESSAGE);
+                return null;
+            }
+            return best;
+        }
         if (best != null && (raw != null || api != null)) return best;
         UpdateLogic.Failure kind;
         if (apiHttp > 0) {
