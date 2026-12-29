@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zyro-compress-v1.7.0-${{ github.ref }}
+  group: zyro-compress-v1.7.0-final-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
