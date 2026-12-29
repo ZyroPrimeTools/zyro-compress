@@ -326,6 +326,7 @@ public class MainActivity extends Activity {
     volatile int jobProgress = 0;
     volatile String jobError = null;
     volatile boolean cancelRequested = false;
+    volatile boolean serviceTimedOut = false;
     // ETA from real progress speed, -1 while estimating.
     volatile long jobEtaMs = -1;
     volatile long jobStartedMs = 0;
@@ -879,6 +880,20 @@ public class MainActivity extends Activity {
         engine.cancel();
     }
 
+    /**
+     * Android's mediaProcessing time budget expired. Stop only the
+     * active encode; preserve waiting jobs in durable storage so the
+     * user can resume the queue after reopening the app.
+     */
+    void handleMediaProcessingTimeout() {
+        serviceTimedOut = true;
+        cancelRequested = true;
+        jobStatus = "Paused by Android background processing limit";
+        persistDurableQueue();
+        if (engine != null) engine.cancel();
+        notifyJobUi();
+    }
+
     /** Cancel every waiting job too; the running one stops now. */
     void cancelAllJobs() {
         java.util.List<QueuedJob> waiting;
@@ -967,6 +982,7 @@ public class MainActivity extends Activity {
         etaSampleMs = jobStartedMs;
         JobService.cancelCurrentHandler = this::cancelJob;
         JobService.cancelAllHandler = this::cancelAllJobs;
+        JobService.timeoutHandler = this::handleMediaProcessingTimeout;
         // Notification permission in context: a job just started,
         // so progress and Cancel outside the app make sense now.
         if (Build.VERSION.SDK_INT >= 33 && !askedJobNotifPermission
@@ -1001,14 +1017,29 @@ public class MainActivity extends Activity {
         QueuedJob settled = currentJob;
         currentJob = null;
         persistDurableQueueSoon();
-        if (!success && settled != null && !cancelRequested) {
-            settled.error = errorMessage;
+        final boolean timedOut = serviceTimedOut;
+        if (!success && settled != null
+                && (!cancelRequested || timedOut)) {
+            settled.error = timedOut
+                ? "Android paused this encode at its background "
+                    + "media-processing time limit. Retry this job "
+                    + "when the app is open."
+                : errorMessage;
             failedJobs.add(0, settled);
             while (failedJobs.size() > 10) {
                 failedJobs.remove(failedJobs.size() - 1);
             }
         }
         main.post(() -> {
+            if (timedOut) {
+                // Do not start another job under an expired service
+                // budget. Waiting jobs remain in the durable queue.
+                serviceTimedOut = false;
+                persistDurableQueue();
+                JobService.stop(this);
+                notifyJobUi();
+                return;
+            }
             QueuedJob next = null;
             synchronized (jobQueue) {
                 if (!jobQueue.isEmpty()) next = jobQueue.remove(0);
@@ -2805,6 +2836,7 @@ public class MainActivity extends Activity {
             JobService.stop(this);
             JobService.cancelCurrentHandler = null;
             JobService.cancelAllHandler = null;
+            JobService.timeoutHandler = null;
             if (engine != null) engine.cancel();
         }
         super.onDestroy();
