@@ -3,9 +3,11 @@ name: Zyro Compress verification
 on:
   push:
     branches:
+      - main
       - work/v1.7.0-quality-ui-engine
+      - work/v1.7.3-theme-ui-polish
   pull_request:
-    types: [opened, reopened]
+    types: [opened, reopened, synchronize, ready_for_review]
     branches:
       - main
   workflow_dispatch:
@@ -14,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zyro-compress-v1.7.0-final-${{ github.ref }}
+  group: zyro-compress-v1.7.4-final-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -51,7 +53,7 @@ jobs:
   android-debug-build:
     name: Android compile and debug APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -77,7 +79,10 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee build/apk-badging.txt
-          grep -q "package: name='com.zyro.compress' versionCode='22' versionName='1.7.0'" build/apk-badging.txt
+          VERSION_NAME="$(grep -o 'android:versionName="[^"]*"' app/src/main/AndroidManifest.xml | head -1 | cut -d'"' -f2)"
+          VERSION_CODE="$(grep -o 'android:versionCode="[^"]*"' app/src/main/AndroidManifest.xml | head -1 | cut -d'"' -f2)"
+          test -n "$VERSION_NAME" && test -n "$VERSION_CODE"
+          grep -q "package: name='com.zyro.compress' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" build/apk-badging.txt
           grep -q "sdkVersion:'24'" build/apk-badging.txt
           grep -q "targetSdkVersion:'36'" build/apk-badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
@@ -100,9 +105,7 @@ jobs:
           script: |
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.zyro.compress/.MainActivity
-            sleep 12
-            adb shell pidof com.zyro.compress
-            adb logcat -d -t 2500 > build/emulator-logcat.txt
+            sleep 12; APP_PID="$(adb shell pidof com.zyro.compress | tr -d '\r' | xargs)"; adb logcat -d -t 5000 > build/emulator-logcat.txt; test -n "$APP_PID" || { echo "Zyro Compress process did not appear after startup wait."; tail -n 240 build/emulator-logcat.txt; exit 1; }; echo "Zyro Compress process PID: $APP_PID"
             grep -A4 "FATAL EXCEPTION" build/emulator-logcat.txt | grep -q "Process: com.zyro.compress" && tail -n 160 build/emulator-logcat.txt && exit 1 || true
             command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
             ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x240:rate=30 -f lavfi -i sine=frequency=1000:sample_rate=44100 -t 4 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 600k -c:a aac -b:a 96k -movflags +faststart zyro-ci-input.mp4
@@ -111,11 +114,23 @@ jobs:
             echo "Starting Media3 instrumentation tests"
             timeout --signal=INT --kill-after=30s 8m gradle --no-daemon connectedDebugAndroidTest || (adb logcat -d -t 6000 | grep -E 'ZyroEngine|ExportException|MediaCodec|ACodec|CCodec' | tail -n 250; exit 1)
             echo "Media3 instrumentation tests completed"
+            adb logcat -d -s ZyroThemeQA:I | tee build/theme-qa-log.txt
+            mkdir -p build/theme-qa && adb pull /sdcard/Download/theme-qa/light-home.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/light-compress.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/light-settings.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/dark-home.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/dark-compress.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/dark-settings.png build/theme-qa/ && ls -la build/theme-qa
+            test -s build/theme-qa/light-home.png
+            test -s build/theme-qa/light-compress.png
+            test -s build/theme-qa/light-settings.png
+            test -s build/theme-qa/dark-home.png
+            test -s build/theme-qa/dark-compress.png
+            test -s build/theme-qa/dark-settings.png
+            adb logcat -d -t 6000 > build/emulator-logcat-after-tests.txt
+            grep -A4 "FATAL EXCEPTION" build/emulator-logcat-after-tests.txt | grep -q "Process: com.zyro.compress" && tail -n 200 build/emulator-logcat-after-tests.txt && exit 1 || true
       - name: Upload debug APK audit artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zyro-compress-v1.7.0-debug-audit
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: zyro-compress-v1.7.4-debug-audit
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            build/theme-qa/*.png
           if-no-files-found: error
           retention-days: 7
 
@@ -128,7 +143,7 @@ jobs:
       - name: Download verified debug APK
         uses: actions/download-artifact@v4
         with:
-          name: zyro-compress-v1.7.0-debug-audit
+          name: zyro-compress-v1.7.4-debug-audit
           path: artifact
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -152,7 +167,7 @@ jobs:
           script: |
             set -eu
             adb devices -l
-            adb install artifact/app-debug.apk
+            find artifact -name '*.apk' -print && adb install $(find artifact -name 'app-debug.apk' | head -1)
             adb shell am start -n com.zyro.compress/.MainActivity
             sleep 12
             adb shell pidof com.zyro.compress
@@ -202,13 +217,16 @@ jobs:
           set -eu
           chmod +x ./build-apk.sh
           ./build-apk.sh
-          APK="dist/Zyro-Compress-v1.7.0.apk"
+          VERSION_NAME="$(grep -o 'android:versionName="[^"]*"' app/src/main/AndroidManifest.xml | head -1 | cut -d'"' -f2)"
+          VERSION_CODE="$(grep -o 'android:versionCode="[^"]*"' app/src/main/AndroidManifest.xml | head -1 | cut -d'"' -f2)"
+          APK="dist/Zyro-Compress-v${VERSION_NAME}.apk"
+          test -n "$VERSION_NAME" && test -n "$VERSION_CODE"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c 4 "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" \
             | tee "$RUNNER_TEMP/manual-build-badging.txt"
-          grep -q "package: name='com.zyro.compress' versionCode='22' versionName='1.7.0'" \
+          grep -q "package: name='com.zyro.compress' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" \
             "$RUNNER_TEMP/manual-build-badging.txt"
           grep -q "targetSdkVersion:'36'" "$RUNNER_TEMP/manual-build-badging.txt"
           sha256sum "$APK"

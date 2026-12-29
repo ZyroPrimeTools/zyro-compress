@@ -470,7 +470,18 @@ public class MainActivity extends Activity {
             ? Color.TRANSPARENT : palette.bgBottom);
         getWindow().setBackgroundDrawable(
             new android.graphics.drawable.ColorDrawable(palette.bgBottom));
-        int flags = getWindow().getDecorView().getSystemUiVisibility();
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Keep the app palette visible behind transparent system bars.
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+        // DecorView may not be attached during Activity.onCreate(). On
+        // Android 11+, Window.getInsetsController() can therefore be null
+        // internally and throw before the first frame. Apply compatible
+        // appearance flags immediately, then use the modern controller
+        // only after the decor has been attached.
+        View decor = getWindow().getDecorView();
+        int flags = decor.getSystemUiVisibility();
         if (dark) {
             flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
@@ -478,7 +489,22 @@ public class MainActivity extends Activity {
             flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         }
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        decor.setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= 30) {
+            final int appearanceMask =
+                android.view.WindowInsetsController
+                    .APPEARANCE_LIGHT_STATUS_BARS
+                | android.view.WindowInsetsController
+                    .APPEARANCE_LIGHT_NAVIGATION_BARS;
+            decor.post(() -> {
+                android.view.WindowInsetsController controller =
+                    getWindow().getInsetsController();
+                if (controller != null) {
+                    controller.setSystemBarsAppearance(
+                        dark ? 0 : appearanceMask, appearanceMask);
+                }
+            });
+        }
         // Backdrop and content change in the same frame. A lagging
         // backdrop blend behind instantly rebuilt cards read as a
         // half-dark, half-light double screen.
@@ -2275,8 +2301,8 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable barBg =
             new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                palette.dark ? new int[]{0xF21C1C3A, 0xF2121228}
-                             : new int[]{0xFFFFFFFF, 0xFFF0F1FA});
+                palette.dark ? new int[]{0xF21A2438, 0xF2101727}
+                             : new int[]{0xFFFFFFFF, 0xFFF7F9FE});
         barBg.setCornerRadius(Ui.dp(this, 24));
         barBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.cardBorder);
         bar.setBackground(barBg);
@@ -2300,13 +2326,15 @@ public class MainActivity extends Activity {
                     new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable
                             .Orientation.TL_BR,
-                        palette.dark ? new int[]{0x592F7BFF, 0x597C5CFF, 0x59E84FA3} : new int[]{0x8C2F7BFF, 0x8C7C5CFF, 0x8CE84FA3});
+                        palette.dark ? new int[]{0x552F7BFF, 0x557C5CFF, 0x55E84FA3} : new int[]{0x6A2F7BFF, 0x6A7C5CFF, 0x6AE84FA3});
                 selBg.setCornerRadius(Ui.dp(this, 18));
-                selBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.dark ? 0x40FFFFFF : 0x667C5CFF);
+                selBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.dark ? 0x38FFFFFF : 0x557C5CFF);
                 item.setBackground(selBg);
             }
-            item.setPadding(Ui.dp(this, 18), Ui.dp(this, 8),
-                Ui.dp(this, 18), Ui.dp(this, 8));
+            // Keep all four destinations inside their equal-width slots on
+            // compact phones and larger display/font scales.
+            item.setPadding(Ui.dp(this, 6), Ui.dp(this, 8),
+                Ui.dp(this, 6), Ui.dp(this, 8));
             item.setMinimumHeight(Ui.dp(this, Ui.TOUCH_MIN));
             item.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -2315,6 +2343,14 @@ public class MainActivity extends Activity {
             TextView label = Ui.text(this, tab, 10.5f,
                 sel ? palette.text : palette.muted, true);
             label.setGravity(Gravity.CENTER);
+            label.setSingleLine(true);
+            label.setIncludeFontPadding(false);
+            if (Build.VERSION.SDK_INT >= 26) {
+                label.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP);
+            } else {
+                label.setTextSize(9.5f);
+            }
             item.addView(label);
             item.setContentDescription(tab + (sel ? ", selected" : ""));
             item.setSelected(sel);

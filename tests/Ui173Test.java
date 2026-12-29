@@ -21,15 +21,15 @@ public final class Ui173Test {
         check(!Logic.showFilesSummary(9), "summary never shows");
         check(Logic.PAGE_BOTTOM_PAD_DP == 28, "no falto bottom blank");
         String ui = read("app/src/main/java/com/zyro/compress/Ui.java");
-        check(ui.contains("0xFFD9DDF3"), "light bg deep contrast");
-        check(ui.contains("0x5C14142E"), "light border strong");
-        check(ui.contains("0x24FFFFFF, 0x45FFFFFF"), "dark card contrast");
+        check(ui.contains("0xFFF4F6FC, 0xFFE9EDF8"), "neutral light background");
+        check(ui.contains("0x3D465B78"), "light border strong");
+        check(ui.contains("0x20FFFFFF, 0x55FFFFFF"), "dark card contrast");
         check(ui.contains("centerPlay"), "player centre play");
         check(ui.contains("setSplitTrack(false)"), "seek no teal split");
         check(ui.contains("0xE605050F"), "player scrim opaque bottom");
         check(screens.contains("Ui.iconTile2(a, a.palette, icon, 40)"), "tool icons in tiles");
         String main = read("app/src/main/java/com/zyro/compress/MainActivity.java");
-        check(main.contains("0xFFFFFFFF, 0xFFF0F1FA"), "tab bar opaque light");
+        check(main.contains("0xFFFFFFFF, 0xFFF7F9FE"), "tab bar opaque light");
         System.out.println("Ui173Test: " + passed + " passed");
     }
 }

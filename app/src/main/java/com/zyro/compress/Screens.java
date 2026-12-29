@@ -140,7 +140,7 @@ final class Screens {
             empty.setColor(a.palette.dark ? 0x0DFFFFFF : 0x66FFFFFF);
             empty.setCornerRadius(Ui.dp(a, 10));
             empty.setStroke(Math.max(2, Ui.dp(a, 2)),
-                a.palette.dark ? 0x66FFFFFF : 0x4D14142E);
+                a.palette.dark ? 0x66FFFFFF : a.palette.cardBorder);
             mark.setBackground(empty);
         }
         FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
@@ -2069,7 +2069,7 @@ final class Screens {
                     new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable
                             .Orientation.TL_BR,
-                        new int[]{0x592F7BFF, 0x597C5CFF, 0x59E84FA3});
+                        new int[]{0x552F7BFF, 0x557C5CFF, 0x55E84FA3});
                 selBg.setCornerRadius(Ui.dp(a, 15));
                 item.setBackground(selBg);
             }
@@ -5034,7 +5034,7 @@ final class Screens {
                                SliderCallback cb,
                                SliderCallback live) {
         SeekBar bar = new SeekBar(a);
-        Ui.styleSeekBar(bar);
+        Ui.styleSeekBar(bar, a.palette);
         bar.setMax(1000);
         float span = Math.max(0.001f, max - min);
         bar.setProgress(Math.max(0, Math.min(1000,
@@ -6273,7 +6273,7 @@ final class Screens {
             // Shared seek: one bar moves both videos together.
             col.addView(Ui.sectionLabel(a, a.palette, "Shared seek"));
             SeekBar sharedSeek = new SeekBar(a);
-            Ui.styleSeekBar(sharedSeek);
+            Ui.styleSeekBar(sharedSeek, a.palette);
             sharedSeek.setMax(1000);
             sharedSeek.setContentDescription("Shared seek");
             sharedSeek.setLayoutParams(Ui.lp(

@@ -55,8 +55,8 @@ public final class Ui {
     public static GradientDrawable sheetSurface(Context c, Palette p) {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            p.dark ? new int[]{0xFF1B1B38, 0xFF121228}
-                   : new int[]{0xFFFFFFFF, 0xFFF0F1FA});
+            p.dark ? new int[]{0xFF202B40, 0xFF121A2B}
+                   : new int[]{0xFFFFFFFF, 0xFFF7F9FF});
         d.setCornerRadius(dp(c, RADIUS_SHEET));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         return d;
@@ -74,11 +74,11 @@ public final class Ui {
     }
 
     public static final Palette DARK = new Palette(true,
-        0xFF0D0D26, 0xFF060612, 0xFFF7F7FF, 0xFFB8B8D8,
-        0x24FFFFFF, 0x45FFFFFF, 0x2BFFFFFF);
+        0xFF11182A, 0xFF090F1D, 0xFFF7F8FC, 0xFFB7C0D2,
+        0x20FFFFFF, 0x55FFFFFF, 0x26FFFFFF);
     public static final Palette LIGHT = new Palette(false,
-        0xFFD9DDF3, 0xFFC3C9E8, 0xFF0E0E24, 0xFF3D3D63,
-        0xFFFFFFFF, 0x5C14142E, 0xFFE1E4F6);
+        0xFFF4F6FC, 0xFFE9EDF8, 0xFF111827, 0xFF525D73,
+        0xFFFFFFFF, 0x3D465B78, 0xFFE9EDF7);
 
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -105,8 +105,8 @@ public final class Ui {
     public static GradientDrawable glass(Context c, Palette p, float radiusDp) {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            p.dark ? new int[]{0x2EFFFFFF, 0x17FFFFFF}
-                   : new int[]{0xFFFFFFFF, 0xFFF4F5FC});
+            p.dark ? new int[]{0x24FFFFFF, 0x14FFFFFF}
+                   : new int[]{0xFFFFFFFF, 0xFFF7F9FE});
         d.setCornerRadius(dp(c, radiusDp));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         return d;
@@ -200,8 +200,8 @@ public final class Ui {
         l.setLayoutParams(matchWrap());
         l.setElevation(dp(c, p.dark ? 8 : 7));
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            l.setOutlineAmbientShadowColor(p.dark ? 0xFF000000 : 0xFF4A4A8A);
-            l.setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF4A4A8A);
+            l.setOutlineAmbientShadowColor(p.dark ? 0xFF000000 : 0xFF52627A);
+            l.setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF52627A);
         }
         pressable(l);
         return l;
@@ -246,7 +246,7 @@ public final class Ui {
         TextView b = text(c, label, 13.5f, p.text, true);
         b.setGravity(Gravity.CENTER);
         GradientDrawable d = new GradientDrawable();
-        d.setColor(p.dark ? p.chip : 0xFFE1E4F6);
+        d.setColor(p.chip);
         d.setCornerRadius(dp(c, 14));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         b.setBackground(slimSurface(c, d, Logic.TONAL_VISUAL_INSET_DP));
@@ -380,11 +380,11 @@ public final class Ui {
     }
 
     /** Brand seek bar: violet thumb and progress, never system teal. */
-    public static void styleSeekBar(SeekBar bar) {
+    public static void styleSeekBar(SeekBar bar, Palette p) {
         bar.setProgressTintList(ColorStateList.valueOf(PINK));
         bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
         bar.setProgressBackgroundTintList(
-            ColorStateList.valueOf(0x66FFFFFF));
+            ColorStateList.valueOf(p.dark ? 0x66FFFFFF : 0x443D465B));
         bar.setSplitTrack(false);
         bar.setPadding(dp(bar.getContext(), 14), 0,
             dp(bar.getContext(), 14), 0);
@@ -547,7 +547,7 @@ public final class Ui {
             canvas.drawRect(0, 0, w, h, paint);
             float darkMix = (from.dark ? 1f - blend : 0f)
                 + (to.dark ? blend : 0f);
-            float a = 0.14f + 0.06f * darkMix;
+            float a = 0.035f + 0.025f * darkMix;
             glow(canvas, w * 0.05f, h * 0.02f, w * 0.85f, BLUE, a);
             glow(canvas, w * 1.0f, h * 0.32f, w * 0.8f, PINK, a * 0.8f);
             glow(canvas, w * 0.4f, h * 1.02f, w * 0.9f, VIOLET, a * 0.7f);
@@ -1822,7 +1822,7 @@ public final class Ui {
             bar.setBackground(scrim);
             bar.setPadding(dp(c, 10), dp(c, 14), dp(c, 10), dp(c, 8));
             seek = new SeekBar(c);
-            styleSeekBar(seek);
+            styleSeekBar(seek, p);
             seek.setMax(1000);
             seek.setContentDescription("Seek");
             seek.setLayoutParams(lp(
