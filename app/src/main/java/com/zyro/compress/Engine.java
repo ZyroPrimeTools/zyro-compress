@@ -15,7 +15,14 @@ import androidx.media3.common.audio.SonicAudioProcessor;
 import androidx.media3.effect.FrameDropEffect;
 import androidx.media3.effect.Presentation;
 import androidx.media3.effect.SpeedChangeEffect;
+import androidx.media3.common.util.Clock;
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.transformer.Codec;
+import androidx.media3.transformer.DefaultAssetLoaderFactory;
+import androidx.media3.transformer.DefaultDecoderFactory;
+import androidx.media3.transformer.EditedMediaItemSequence;
+import androidx.media3.transformer.EncoderSelector;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.DefaultEncoderFactory;
 import androidx.media3.transformer.EditedMediaItem;
@@ -54,6 +61,8 @@ public final class Engine {
         public float speed = 1f;
         public int volumePercent = 100;
         public boolean cropToFit = false; // aspect ratio crop
+        public boolean softwareCodec = false; // software decoder+encoder
+        public boolean hdrSdr = false;    // force HDR input to SDR
 
         public JobSpec copy() {
             JobSpec s = new JobSpec();
@@ -67,6 +76,7 @@ public final class Engine {
             s.trimStartMs = trimStartMs; s.trimEndMs = trimEndMs;
             s.speed = speed; s.volumePercent = volumePercent;
             s.cropToFit = cropToFit;
+            s.softwareCodec = softwareCodec; s.hdrSdr = hdrSdr;
             return s;
         }
     }
@@ -181,12 +191,30 @@ public final class Engine {
             edited.setEffects(new Effects(audioProcessors, videoEffects));
         }
 
+        int safeVideoBitrate = spec.removeVideo ? spec.videoBitrate
+            : Logic.clampVideoBitrate(spec.videoBitrate,
+                spec.targetWidth > 0 ? spec.targetWidth
+                    : spec.sourceWidth,
+                spec.targetHeight > 0 ? spec.targetHeight
+                    : spec.sourceHeight,
+                spec.frameRate);
+        int safeAudioBitrate = Logic.clampAudioBitrate(spec.audioBitrate);
         DefaultEncoderFactory.Builder delegateBuilder =
             new DefaultEncoderFactory.Builder(context).setEnableFallback(true);
-        if (spec.videoBitrate > 0) {
+        if (safeVideoBitrate > 0 && !spec.removeVideo) {
+            // Capped operating rate: Media3 otherwise requests an
+            // unbounded rate some Qualcomm encoders reject outright.
             delegateBuilder.setRequestedVideoEncoderSettings(
                 new VideoEncoderSettings.Builder()
-                    .setBitrate(spec.videoBitrate).build());
+                    .setBitrate(safeVideoBitrate)
+                    .setEncoderPerformanceParameters(30,
+                        androidx.media3.common.C
+                            .MEDIA_CODEC_PRIORITY_NON_REALTIME)
+                    .build());
+        }
+        if (spec.softwareCodec) {
+            delegateBuilder.setVideoEncoderSelector(
+                softwareEncoderSelector());
         }
         final DefaultEncoderFactory delegate = delegateBuilder.build();
         // Wrap so the chosen audio bitrate is genuinely applied.
@@ -195,7 +223,8 @@ public final class Engine {
             public Codec createForAudioEncoding(Format format)
                     throws ExportException {
                 return delegate.createForAudioEncoding(
-                    format.buildUpon().setAverageBitrate(spec.audioBitrate).build());
+                    format.buildUpon()
+                        .setAverageBitrate(safeAudioBitrate).build());
             }
             @Override
             public Codec createForVideoEncoding(Format format)
@@ -235,17 +264,89 @@ public final class Engine {
                                     ExportResult result,
                                     ExportException exception) {
                     done.set(true);
+                    String chain = flattenChain(exception);
                     failure.set(new Exception(Logic.exportErrorMessage(
-                        exception.getErrorCodeName(),
-                        exception.getMessage())));
+                        exception.getErrorCodeName(), chain)));
                     latch.countDown();
                 }
             })
+            .setAssetLoaderFactory(new DefaultAssetLoaderFactory(
+                context,
+                new DefaultDecoderFactory.Builder(context)
+                    .setEnableDecoderFallback(true)
+                    .setMediaCodecSelector(spec.softwareCodec
+                        ? softwareDecoderSelector()
+                        : MediaCodecSelector.DEFAULT)
+                    .build(),
+                Clock.DEFAULT))
+            .setMaxDelayBetweenMuxerSamplesMs(
+                androidx.media3.common.C.TIME_UNSET)
             .build();
         transformer = t;
-        t.start(edited.build(), output.getAbsolutePath());
+        // Composition so HDR input can be forced to SDR on the
+        // safest retries instead of failing frame processing.
+        Composition composition = new Composition.Builder(
+                new EditedMediaItemSequence(edited.build()))
+            .setHdrMode(spec.hdrSdr
+                ? Composition.HDR_MODE_EXPERIMENTAL_FORCE_INTERPRET_HDR_AS_SDR
+                : Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+            .build();
+        t.start(composition, output.getAbsolutePath());
         if (listener != null) listener.onProgress(0);
         main.postDelayed(poller, 400);
+    }
+
+    /** Software decoders first: they accept sizes hardware rejects. */
+    private static MediaCodecSelector softwareDecoderSelector() {
+        return (mimeType, requiresSecureDecoder,
+                requiresTunnelingDecoder) -> {
+            java.util.List<MediaCodecInfo> infos =
+                MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType,
+                    requiresSecureDecoder, requiresTunnelingDecoder);
+            java.util.List<MediaCodecInfo> sorted =
+                new ArrayList<>(infos);
+            sorted.sort((x, y) -> Boolean.compare(
+                y.softwareOnly, x.softwareOnly));
+            return sorted;
+        };
+    }
+
+    /** Software encoders first, hardware kept as fallback. */
+    private static EncoderSelector softwareEncoderSelector() {
+        return mimeType -> {
+            java.util.List<android.media.MediaCodecInfo> infos =
+                new ArrayList<>(
+                    EncoderSelector.DEFAULT.selectEncoderInfos(mimeType));
+            infos.sort((x, y) -> Boolean.compare(
+                isSoftwareEncoder(y), isSoftwareEncoder(x)));
+            return com.google.common.collect.ImmutableList.copyOf(infos);
+        };
+    }
+
+    private static boolean isSoftwareEncoder(
+            android.media.MediaCodecInfo info) {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            return info.isSoftwareOnly();
+        }
+        String name = info.getName();
+        return name.startsWith("c2.android") || name.startsWith("OMX.google");
+    }
+
+    /** Flattened cause chain so the real failing stage is visible. */
+    static String flattenChain(Throwable t) {
+        StringBuilder sb = new StringBuilder();
+        Throwable cur = t;
+        int depth = 0;
+        while (cur != null && depth++ < 8) {
+            if (sb.length() > 0) sb.append(" <- ");
+            sb.append(cur.getClass().getSimpleName());
+            if (cur.getMessage() != null) {
+                sb.append(": ").append(cur.getMessage());
+            }
+            cur = cur.getCause();
+        }
+        String out = sb.toString();
+        return out.length() > 500 ? out.substring(0, 500) : out;
     }
 
     /** Real PCM gain so the volume setting genuinely changes audio. */

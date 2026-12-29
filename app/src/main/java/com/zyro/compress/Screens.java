@@ -41,6 +41,19 @@ final class Screens {
         return col;
     }
 
+    /**
+     * One line, whole label, never ellipsised: the text auto-sizes
+     * down to a tested floor on narrow screens instead of clipping
+     * into "0 finished..." the way the old Files header did.
+     */
+    static void fitSingleLine(TextView t, float minSp, float maxSp) {
+        t.setSingleLine(true);
+        t.setEllipsize(null);
+        t.setAutoSizeTextTypeUniformWithConfiguration(
+            Math.round(minSp), Math.round(maxSp), 1,
+            android.util.TypedValue.COMPLEX_UNIT_SP);
+    }
+
     static View toolTile(MainActivity a, String icon, String title,
                          String subtitle, Runnable click) {
         LinearLayout card = Ui.card(a, a.palette);
@@ -693,15 +706,38 @@ final class Screens {
         page.addView(a.header(""));
         LinearLayout col = padded(a, Ui.column(a));
 
-        LinearLayout chips = Ui.row(a);
-        for (String f : new String[]{"All", "Today", "This Week", "Compressed", "Tools", "PASS"}) {
-            chips.addView(Ui.chip(a, a.palette, f, f.equals(filter),
-                v -> a.refreshScreen(wrapMain(a, "Files",
-                    historyFiltered(a, f)))));
+        // v1.3.4 Files header, redesigned after the user screenshot
+        // showed ellipsised summary text, PASS orphaned on a third
+        // chip row and an oversized empty card. Now: one full-width
+        // slim summary strip (text measured to fit whole, never
+        // ellipsised), then an equal 3x2 filter grid with no orphan
+        // chip. Clear all lives in the strip, not in the grid.
+        long totalSaved = 0;
+        for (Store.HistoryEntry e : entries) {
+            totalSaved += Math.max(0, e.inputBytes - e.outputBytes);
         }
+        LinearLayout summary = Ui.card(a, a.palette);
+        summary.setPadding(Ui.dp(a, 14), Ui.dp(a, 10),
+            Ui.dp(a, 14), Ui.dp(a, 10));
+        summary.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            Ui.dp(a, Logic.FILES_SUMMARY_STRIP_HEIGHT_DP)));
+        LinearLayout summaryTop = Ui.row(a);
+        summaryTop.addView(Ui.iconTile2(a, a.palette, "history",
+            Logic.FILES_SUMMARY_ICON_DP));
+        summaryTop.addView(Ui.hSpacer(a, 11));
+        TextView count = Ui.text(a,
+            entries.size() + (entries.size() == 1
+                ? " finished job" : " finished jobs"),
+            14.5f, a.palette.text, true);
+        fitSingleLine(count, 10, 14.5f);
+        count.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        summaryTop.addView(count);
         if (!entries.isEmpty()) {
-            chips.addView(Ui.chip(a, a.palette, "Clear all", false, v ->
-                confirmDialog(a, "Clear history?",
+            summaryTop.addView(Ui.hSpacer(a, 8));
+            TextView clear = Ui.tonalButton(a, a.palette, "Clear all",
+                v -> confirmDialog(a, "Clear history?",
                     "This removes the list only. Your finished files "
                         + "stay in the gallery.",
                     "Clear history", () -> {
@@ -709,73 +745,53 @@ final class Screens {
                         a.toast("History cleared. Files stay in gallery.");
                         a.refreshScreen(wrapMain(a, "Files",
                             historyFiltered(a, "All")));
-                    })));
+                    }));
+            clear.setTextColor(Ui.PINK);
+            clear.setPadding(Ui.dp(a, 11), 0, Ui.dp(a, 11), 0);
+            fitSingleLine(clear, 11, 12.5f);
+            clear.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 38)));
+            summaryTop.addView(clear);
         }
-        // One header block: filters on the left, the finished-jobs
-        // summary in a slim frame beside them, in the space the
-        // second chip row leaves empty. Top and bottom of the frame
-        // align with the two chip rows, so the header reads as one
-        // premium piece instead of chips plus a big card below.
-        long totalSaved = 0;
-        for (Store.HistoryEntry e : entries) {
-            totalSaved += Math.max(0, e.inputBytes - e.outputBytes);
-        }
-        LinearLayout summary = Ui.card(a, a.palette);
-        summary.setPadding(Ui.dp(a, 12), Ui.dp(a, 10),
-            Ui.dp(a, 12), Ui.dp(a, 10));
-        LinearLayout summaryHead = Ui.row(a);
-        summaryHead.addView(Ui.iconTile2(a, a.palette, "history", 30));
-        summaryHead.addView(Ui.hSpacer(a, 9));
-        TextView count = Ui.text(a,
-            entries.size() + (entries.size() == 1
-                ? " finished job" : " finished jobs"),
-            13.5f, a.palette.text, true);
-        count.setSingleLine(true);
-        count.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        summaryHead.addView(count);
-        summary.addView(summaryHead);
-        summary.addView(Ui.spacer(a, 7));
-        LinearLayout summaryFoot = Ui.row(a);
+        summary.addView(summaryTop);
+        summary.addView(Ui.spacer(a, 5));
+        LinearLayout summaryBottom = Ui.row(a);
+        summaryBottom.addView(Ui.hSpacer(a,
+            Logic.FILES_SUMMARY_ICON_DP + 11));
         TextView saved = Ui.text(a,
-            entries.isEmpty() ? "Saved space shows here"
-                : Logic.formatBytesUnit(totalSaved, a.prefs.units())
-                    + " saved",
-            11, a.palette.muted, false);
+            Logic.formatBytesUnit(totalSaved, a.prefs.units())
+                + " saved \u00b7 Newest first",
+            11.5f, a.palette.muted, false);
+        fitSingleLine(saved, 10.5f, 11.5f);
         saved.setLayoutParams(new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        saved.setSingleLine(true);
-        saved.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        summaryFoot.addView(saved);
-        TextView order = Ui.text(a, "Newest first", 10.5f,
-            a.palette.muted, true);
-        order.setSingleLine(true);
-        order.setBackground(Ui.glass(a, a.palette, 999));
-        order.setPadding(Ui.dp(a, 9), Ui.dp(a, 4),
-            Ui.dp(a, 9), Ui.dp(a, 4));
-        summaryFoot.addView(order);
-        summary.addView(summaryFoot);
+        summaryBottom.addView(saved);
+        summary.addView(summaryBottom);
+        col.addView(summary);
+        col.addView(Ui.spacer(a, 12));
 
-        int widthDp = (int) (a.getResources().getDisplayMetrics().widthPixels
-            / a.getResources().getDisplayMetrics().density);
-        if (Logic.filesHeaderSideBySide(widthDp)) {
-            LinearLayout headerBlock = Ui.row(a);
-            headerBlock.setGravity(Gravity.TOP);
-            View flow = flowOf(a, chips);
-            flow.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.45f));
-            headerBlock.addView(flow);
-            LinearLayout.LayoutParams sumLp =
-                new LinearLayout.LayoutParams(
-                    0, Ui.dp(a, Logic.filesSummaryHeightDp()), 1f);
-            sumLp.setMargins(Ui.dp(a, 10), 0, 0, 0);
-            summary.setLayoutParams(sumLp);
-            summary.setGravity(Gravity.CENTER_VERTICAL);
-            headerBlock.addView(summary);
-            col.addView(headerBlock);
-        } else {
-            col.addView(flowOf(a, chips));
-            summary.setLayoutParams(Ui.matchWrap());
-            col.addView(summary);
+        String[] filters = {"All", "Today", "This Week",
+            "Compressed", "Tools", "PASS"};
+        for (int r = 0; r < Logic.filesFilterRows(); r++) {
+            if (r > 0) col.addView(Ui.spacer(a, Logic.FILES_GRID_GAP_DP));
+            LinearLayout gridRow = Ui.row(a);
+            gridRow.setLayoutParams(Ui.matchWrap());
+            for (int c = 0; c < Logic.FILES_FILTER_COLUMNS; c++) {
+                String f = filters[r * Logic.FILES_FILTER_COLUMNS + c];
+                if (c > 0) gridRow.addView(Ui.hSpacer(a,
+                    Logic.FILES_GRID_GAP_DP));
+                TextView chip = Ui.chip(a, a.palette, f,
+                    f.equals(filter),
+                    v -> a.refreshScreen(wrapMain(a, "Files",
+                        historyFiltered(a, f))));
+                chip.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
+                fitSingleLine(chip, Logic.FILES_CHIP_MIN_SP,
+                    Logic.FILES_CHIP_MAX_SP);
+                chip.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, Ui.dp(a, Logic.FILES_GRID_CHIP_HEIGHT_DP), 1f));
+                gridRow.addView(chip);
+            }
+            col.addView(gridRow);
         }
         col.addView(Ui.spacer(a, Logic.FILES_EMPTY_TOP_DP));
 
@@ -806,34 +822,37 @@ final class Screens {
         }
 
         if (shown.isEmpty()) {
+            // Compact horizontal empty card directly under the
+            // header: icon and words side by side, one action.
+            // No oversized centred card, no half screen of nothing.
             LinearLayout empty = Ui.card(a, a.palette);
-            empty.setGravity(Gravity.CENTER_HORIZONTAL);
-            empty.setPadding(Ui.dp(a, 18), Ui.dp(a, 18),
-                Ui.dp(a, 18), Ui.dp(a, 18));
-            LinearLayout iconRow = Ui.row(a);
-            iconRow.setGravity(Gravity.CENTER);
-            iconRow.addView(Ui.iconTile2(a, a.palette, "history",
-                Logic.FILES_EMPTY_ICON_DP));
-            empty.addView(iconRow);
-            empty.addView(Ui.spacer(a, 10));
-            TextView t = Ui.text(a, "Nothing here yet", 15.5f,
+            empty.setPadding(Ui.dp(a, 16), Ui.dp(a, 14),
+                Ui.dp(a, 16), Ui.dp(a, 14));
+            LinearLayout emptyRow = Ui.row(a);
+            emptyRow.addView(Ui.iconTile2(a, a.palette, "history", 44));
+            emptyRow.addView(Ui.hSpacer(a, 13));
+            LinearLayout emptyText = Ui.column(a);
+            emptyText.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView t = Ui.text(a, "Nothing here yet", 15,
                 a.palette.text, true);
-            t.setGravity(Gravity.CENTER);
-            empty.addView(t);
-            empty.addView(Ui.spacer(a, 4));
+            fitSingleLine(t, 13, 15);
+            emptyText.addView(t);
+            emptyText.addView(Ui.spacer(a, 3));
             TextView sub = Ui.text(a, entries.isEmpty()
                 ? "Finished videos will appear here with before "
                     + "and after size."
                 : "No jobs match this filter yet.",
                 12, a.palette.muted, false);
-            sub.setGravity(Gravity.CENTER);
-            empty.addView(sub);
-            empty.addView(Ui.spacer(a, 14));
-            LinearLayout actionRow = Ui.row(a);
-            actionRow.setGravity(Gravity.CENTER);
-            actionRow.addView(Ui.tonalButton(a, a.palette,
-                "Compress a video", v -> a.showMain("Home")));
-            empty.addView(actionRow);
+            emptyText.addView(sub);
+            emptyRow.addView(emptyText);
+            empty.addView(emptyRow);
+            empty.addView(Ui.spacer(a, 12));
+            TextView action = Ui.tonalButton(a, a.palette,
+                "Compress a video", v -> a.showMain("Home"));
+            action.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 42)));
+            empty.addView(action);
             col.addView(empty);
         } else {
             String lastGroup = "";

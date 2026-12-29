@@ -68,18 +68,20 @@ public final class Fix121Test {
         }
         List<Logic.FallbackStep> alreadySafe = Logic.fallbackSteps(
             false, 360, 0, 100, 640, 360, false);
-        check(alreadySafe.size() == 1,
-            "already safest settings tried once only");
+        check(alreadySafe.size() >= 3
+                && alreadySafe.get(alreadySafe.size() - 1).softwareCodec,
+            "even safe settings retry with software codec");
         List<Logic.FallbackStep> audio = Logic.fallbackSteps(
             true, 0, 0, 150, 1080, 2400, true);
-        check(audio.size() == 2 && audio.get(1).volumePercent == 100,
-            "audio job falls back to untouched audio");
+        check(audio.size() == 3 && audio.get(1).volumePercent == 100
+                && audio.get(2).softwareCodec,
+            "audio job falls back to untouched then software");
 
         // Error mapping: plain English, next step, no raw Media3 text.
         String frame = Logic.exportErrorMessage(
             "ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED",
             "Video frame processing error");
-        check(frame.contains("H.264") && frame.contains("720p"),
+        check(frame.contains("H.264") && frame.contains("360p"),
             "frame processing error gives next step");
         check(!frame.contains("ERROR_CODE"),
             "no raw error code shown");

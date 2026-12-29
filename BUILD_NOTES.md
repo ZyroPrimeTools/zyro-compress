@@ -715,3 +715,73 @@ then push README.md + update.json (parent prepares feed with exact
 size 3042666, versionCode 10), then verify live README, download URL
 and raw update.json. Source without README/update.json is pushed
 before the release so installed v1.3.2 never sees a 404 update.
+
+## v1.3.4 (versionCode 11): Files redesign + compress actually works
+
+User screenshot Files: summary text ellipsised ("0 finished...",
+"Saved..."), PASS orphaned on a third chip row, oversized empty
+card. Then critical: Quick Compress on 114247.mp4, 27.4 MiB,
+1080x2340, 1:36, player black, "encoder rejected those settings"
+in every mode.
+
+Research: Material 3 filter chips and empty state guidance;
+Media3 issue 2751 documents exactly 1080x2340 failing because the
+decoder rejects the source size and rate combination, before
+encoding, so output-size fallback and encoder fallback cannot
+help. Media3 surfaces only "Video frame processing error" on top
+of the cause chain, which hid the decoder rejection behind an
+encoder message. Some Qualcomm encoders also reject Media3's
+unbounded operating rate.
+
+Root causes in our code:
+- Fallback chain only changed codec and output size. Every retry
+  kept the same bitrate, audio, crop, speed and hardware decoder,
+  so a decoder-rejected source failed every attempt identically.
+- No bitrate floor for resolution, no operating rate cap.
+- Error mapping read only the top Media3 message.
+- PlayerView had no poster, so preview was a black box before
+  play and stayed black when the decoder could not read the file.
+- Files summary squeezed beside chips ellipsised its text; flow
+  chips left PASS orphaned; empty card oversized.
+
+Fixes:
+- Files: full-width slim summary strip (count, saved, Newest
+  first, Clear all when history exists), equal 3x2 filter grid,
+  auto-size text with tested floors, never ellipsised, compact
+  horizontal empty card. Layout policy in Logic, measured in
+  Files134Test at 320/360/412dp.
+- Fallback chain: chosen, H.264, H.264 720p software decoder and
+  encoder with HDR forced to SDR, same with mute and effects
+  cleared, then 480p and 360p safest. Audio jobs get software
+  decoder retry. Each step status shown, final failure states
+  tries count and real stage.
+- Engine: software decoder selector via DefaultDecoderFactory
+  with decoder fallback, software encoder selector, Composition
+  HDR mode, muxer delay timeout removed, video bitrate clamped
+  to resolution floor and pixel ceiling, audio clamped 64-192k,
+  operating rate capped at 30 non-realtime, flattened cause
+  chain classified decoder/encoder/audio/muxer.
+- Player: poster thumbnail until first rendered frame, seek to
+  first frame on prepare, error keeps poster with plain message,
+  no system error dialog.
+
+Tests: 385/385 current suite (Files134Test 21, Compress134Test 48
+new; Fix121Test expectations updated for the deeper chain).
+APK dist/Zyro-Compress-v1.3.4.apk 3046762 bytes, versionCode 11,
+SHA-256 4ab4f8cfe2491ff1cd03051844deb1cbae946b56b282823b7ca6c5884870b4c5,
+signing certificate identical to v1.3.3 (apksigner digest
+compared), zipalign OK, permissions unchanged, no em/en dash,
+no green, Roman Urdu scan clean.
+NOT TESTED on device: the user's exact 1080x2340 video end to
+end, software codec speed, player poster, Files look dark/light,
+update prompt from v1.3.3. Nothing is called perfect, device
+verdict is the user's. If the software decoder also rejects the
+source on his phone, the honest next step is a bundled software
+engine, which is a size and licensing decision for the user.
+
+Publish order: GitHub Release v1.3.4 with APK asset first
+(browser), then push README.md + update.json (parent prepares
+feed with exact size 3046762, versionCode 11), then verify live
+README, download URL and raw update.json. Source without
+README/update.json is pushed before the release so installed
+v1.3.3 never sees a 404 update.

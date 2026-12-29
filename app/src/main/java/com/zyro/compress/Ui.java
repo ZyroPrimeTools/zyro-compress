@@ -1262,6 +1262,8 @@ public final class Ui {
      */
     public static final class PlayerView extends FrameLayout {
         private final VideoView video;
+        private final ImageView poster;
+        private boolean previewFailed = false;
         private final SeekBar seek;
         private final TextView time;
         private final TextView playBtn;
@@ -1292,6 +1294,22 @@ public final class Ui {
             addView(video, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            // Poster frame over the player until the first real
+            // frame renders. A bare VideoView is pure black before
+            // play, and stays black when the phone decoder cannot
+            // read the video at its original size.
+            poster = new ImageView(c);
+            poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            poster.setBackground(gradient(c, 18));
+            addView(poster, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            new Thread(() -> {
+                android.graphics.Bitmap bmp = Store.thumbnail(c, uri);
+                if (bmp != null) {
+                    poster.post(() -> poster.setImageBitmap(bmp));
+                }
+            }).start();
 
             LinearLayout bar = column(c);
             bar.setBackground(solid(c, 0xB3000000, 0));
@@ -1329,7 +1347,26 @@ public final class Ui {
             playBtn.setOnClickListener(v -> toggle());
             video.setOnClickListener(v -> toggle());
             full.setOnClickListener(v -> fullscreen(c));
-            video.setOnPreparedListener(mp -> update());
+            video.setOnPreparedListener(mp -> {
+                mp.setOnInfoListener((player, what, extra) -> {
+                    if (what == android.media.MediaPlayer
+                            .MEDIA_INFO_VIDEO_RENDERING_START) {
+                        poster.setVisibility(GONE);
+                    }
+                    return false;
+                });
+                if (video.getCurrentPosition() == 0) video.seekTo(1);
+                update();
+            });
+            video.setOnErrorListener((mp, what, extra) -> {
+                // Keep the poster and say so, never a black box
+                // with a system error dialog over it.
+                previewFailed = true;
+                poster.setVisibility(VISIBLE);
+                time.setText("Preview not available on this phone");
+                playBtn.setText("Play");
+                return true;
+            });
             video.setOnCompletionListener(mp -> {
                 playBtn.setText("Play");
                 update();
@@ -1390,6 +1427,11 @@ public final class Ui {
             long now = android.os.SystemClock.elapsedRealtime();
             if (!Logic.shouldAcceptToggle(lastToggleMs, now)) return;
             lastToggleMs = now;
+            if (previewFailed) {
+                time.setText("Preview not available on this phone");
+                return;
+            }
+            poster.setVisibility(GONE);
             if (video.isPlaying()) video.pause(); else video.start();
             update();
         }
@@ -1426,6 +1468,7 @@ public final class Ui {
             big.setOnClickListener(v -> {
                 if (big.isPlaying()) big.pause(); else big.start();
             });
+            big.setOnErrorListener((mp, what, extra) -> true);
             big.setOnPreparedListener(mp -> {
                 big.seekTo(pos);
                 if (wasPlaying) big.start();

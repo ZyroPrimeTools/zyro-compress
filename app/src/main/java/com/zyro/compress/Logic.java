@@ -153,6 +153,87 @@ public final class Logic {
         return widthDp >= FILES_HEADER_MIN_SIDE_DP;
     }
 
+    // -------------------------------------- v1.3.4 Files redesign
+    // User screenshot: summary text ellipsised ("0 finished...",
+    // "Saved..."), PASS orphaned on a third chip row, oversized
+    // empty card over half a screen of nothing. The redesign is a
+    // full-width slim summary strip, an equal 3x2 filter grid (no
+    // orphan chip, every label measured to fit), and a compact
+    // horizontal empty card. Text is never ellipsised here: labels
+    // auto-size down within a tested floor instead of clipping.
+    public static final int FILES_PAGE_PAD_DP = 20;
+    public static final int FILES_FILTER_COLUMNS = 3;
+    public static final int FILES_FILTER_COUNT = 6;
+    public static final int FILES_GRID_CHIP_HEIGHT_DP = 42;
+    public static final int FILES_GRID_GAP_DP = 8;
+    public static final int FILES_SUMMARY_STRIP_HEIGHT_DP = 80;
+    public static final int FILES_SUMMARY_ICON_DP = 38;
+    public static final int FILES_EMPTY_CARD_MAX_DP = 136;
+    public static final float FILES_CHIP_MAX_SP = 12.5f;
+    public static final float FILES_CHIP_MIN_SP = 10.5f;
+
+    /** Rows in the equal filter grid. Six filters, three columns. */
+    public static int filesFilterRows() {
+        return (FILES_FILTER_COUNT + FILES_FILTER_COLUMNS - 1)
+            / FILES_FILTER_COLUMNS;
+    }
+
+    /** True when the last grid row is full, so no chip hangs alone. */
+    public static boolean filesFilterGridBalanced() {
+        return FILES_FILTER_COUNT % FILES_FILTER_COLUMNS == 0;
+    }
+
+    /** Width of one equal grid chip at a given screen width. */
+    public static int filesGridChipWidthDp(int screenWidthDp) {
+        int content = screenWidthDp - FILES_PAGE_PAD_DP * 2;
+        return (content - FILES_GRID_GAP_DP
+            * (FILES_FILTER_COLUMNS - 1)) / FILES_FILTER_COLUMNS;
+    }
+
+    /**
+     * Conservative text width estimate in dp: bold sans averages
+     * about 0.62 of the point size per character. Used only to
+     * prove labels fit before shipping, never to truncate them.
+     */
+    public static double filesTextWidthDp(String label, float sizeSp) {
+        return label.length() * sizeSp * 0.62;
+    }
+
+    /** Longest filter label fits its equal chip at this width. */
+    public static boolean filesChipLabelFits(int screenWidthDp) {
+        int inner = filesGridChipWidthDp(screenWidthDp) - 12;
+        return filesTextWidthDp("Compressed", FILES_CHIP_MIN_SP) <= inner;
+    }
+
+    /**
+     * Text column left in the summary strip after icon, gaps and
+     * card padding. Full width is what stops the ellipsising the
+     * old side frame caused.
+     */
+    public static int filesSummaryTextWidthDp(int screenWidthDp,
+                                              boolean clearButton) {
+        int content = screenWidthDp - FILES_PAGE_PAD_DP * 2 - 28;
+        int used = FILES_SUMMARY_ICON_DP + 11
+            + (clearButton ? 92 : 0);
+        return content - used;
+    }
+
+    /** Count and saved lines fit whole at this width, no ellipsis. */
+    public static boolean filesSummaryTextFits(int screenWidthDp) {
+        int w = filesSummaryTextWidthDp(screenWidthDp, true);
+        int savedW = filesSummaryTextWidthDp(screenWidthDp, false);
+        return filesTextWidthDp("128 finished jobs", 10.5f) <= w
+            && filesTextWidthDp("1.2 GB saved \u00b7 Newest first",
+                10.5f) <= savedW;
+    }
+
+    /** Whole header height: strip, gap, two chip rows. */
+    public static int filesHeaderHeightDp() {
+        return FILES_SUMMARY_STRIP_HEIGHT_DP + 12
+            + filesFilterRows() * FILES_GRID_CHIP_HEIGHT_DP
+            + (filesFilterRows() - 1) * FILES_GRID_GAP_DP;
+    }
+
     // -------------------------------------------------- encode geometry
 
     /** The side resolution labels mean: 1080x2400 is a 1080p video. */
@@ -203,23 +284,45 @@ public final class Logic {
         public final int frameRate;    // 0 = original frame rate
         public final int volumePercent;
         public final String label;
+        // v1.3.4: the old chain only changed codec and output size.
+        // Every retry kept the same bitrate, audio, crop and the
+        // same hardware decoder, so a video the phone decoder
+        // rejects at 1080x2340 failed every attempt identically.
+        public final int audioBitrate;
+        public final boolean mute;
+        public final boolean softwareCodec;
+        public final boolean hdrSdr;
+        public final boolean clearEffects;
         FallbackStep(boolean h265, int cap, int fps, int volume,
                      String label) {
+            this(h265, cap, fps, volume, label, 128_000, false,
+                false, false, false);
+        }
+        FallbackStep(boolean h265, int cap, int fps, int volume,
+                     String label, int audioBitrate, boolean mute,
+                     boolean softwareCodec, boolean hdrSdr,
+                     boolean clearEffects) {
             this.h265 = h265; this.capShortSide = cap;
             this.frameRate = fps; this.volumePercent = volume;
-            this.label = label;
+            this.label = label; this.audioBitrate = audioBitrate;
+            this.mute = mute; this.softwareCodec = softwareCodec;
+            this.hdrSdr = hdrSdr; this.clearEffects = clearEffects;
         }
         String key() {
             return h265 + "/" + capShortSide + "/" + frameRate
-                + "/" + volumePercent;
+                + "/" + volumePercent + "/" + audioBitrate + "/" + mute
+                + "/" + softwareCodec + "/" + hdrSdr + "/" + clearEffects;
         }
     }
 
     /**
      * Attempts from the user's chosen settings down to the safest
-     * encoder setting this phone is likely to accept: H.264, smaller
-     * even size, original frame rate, untouched audio. Duplicates are
-     * removed, so a job never retries the exact setting that failed.
+     * setting this phone is likely to accept. Output size alone
+     * cannot fix a decoder that rejects the source size and rate
+     * (1080x2340 is the known case), so later steps also switch to
+     * the software decoder and encoder, cap frame rate, normalise
+     * audio, then mute, clear crop and speed effects, and force
+     * HDR input to SDR. Duplicates are removed.
      */
     public static java.util.List<FallbackStep> fallbackSteps(
             boolean h265, int capShortSide, int frameRate,
@@ -231,17 +334,30 @@ public final class Logic {
             frameRate, volumePercent, "Chosen settings"));
         if (removeVideo) {
             addStep(out, seen, new FallbackStep(false, 0, 0, 100,
-                "Safe audio settings"));
+                "Safe audio settings", 128_000, false, false,
+                false, true));
+            addStep(out, seen, new FallbackStep(false, 0, 0, 100,
+                "Software audio decoder", 96_000, false, true,
+                false, true));
             return out;
         }
         int effectiveCap = capShortSide > 0 ? capShortSide
             : shortSide(srcWidth, srcHeight);
         addStep(out, seen, new FallbackStep(false, capShortSide, 0, 100,
-            "H.264 compatible"));
-        for (int cap : new int[]{1080, 720, 480, 360}) {
-            if (cap < effectiveCap) {
-                addStep(out, seen, new FallbackStep(false, cap, 0, 100,
-                    "H.264 at " + cap + "p"));
+            "H.264 compatible", 128_000, false, false, false, false));
+        int safeCap = Math.min(effectiveCap > 0 ? effectiveCap : 720, 720);
+        addStep(out, seen, new FallbackStep(false, safeCap, 30, 100,
+            "H.264 " + safeCap + "p safe decoder", 128_000, false,
+            true, true, false));
+        addStep(out, seen, new FallbackStep(false, safeCap, 30, 100,
+            "H.264 " + safeCap + "p no audio", 128_000, true,
+            true, true, true));
+        for (int cap : new int[]{480, 360}) {
+            if (cap < safeCap) {
+                addStep(out, seen, new FallbackStep(false, cap,
+                    cap == 360 ? 24 : 30, 100,
+                    "H.264 " + cap + "p safest", 128_000, true,
+                    true, true, true));
             }
         }
         return out;
@@ -251,6 +367,57 @@ public final class Logic {
                                 java.util.Set<String> seen,
                                 FallbackStep step) {
         if (seen.add(step.key())) out.add(step);
+    }
+
+    /**
+     * Encoder-safe video bitrate for an output size. Hardware
+     * encoders reject bitrates far below their floor for the
+     * resolution, and absurd ceilings for the pixel rate. The
+     * chosen bitrate is clamped into a sane band on retries.
+     */
+    public static int clampVideoBitrate(int bitrate, int width,
+                                        int height, int fps) {
+        int side = shortSide(width, height);
+        int floor = side >= 720 ? 400_000
+            : side >= 480 ? 250_000 : 150_000;
+        int rate = fps > 0 ? Math.min(fps, 60) : 30;
+        long pixels = Math.max(1L, (long) width * height);
+        long ceiling = Math.max(floor, pixels * rate / 4);
+        if (bitrate <= 0) return (int) Math.min(ceiling,
+            Math.max(floor, pixels * rate / 12));
+        return (int) Math.max(floor, Math.min(ceiling, bitrate));
+    }
+
+    /** AAC bitrate band every phone encoder accepts. */
+    public static int clampAudioBitrate(int bitrate) {
+        if (bitrate <= 0) return 128_000;
+        return Math.max(64_000, Math.min(192_000, bitrate));
+    }
+
+    /**
+     * Which stage really failed, from the flattened cause chain.
+     * Media3 surfaces only "Video frame processing error" on top,
+     * which hid decoder rejections behind an encoder message.
+     */
+    public static String classifyExportFailure(String codeName,
+                                               String chain) {
+        String code = codeName == null ? "" : codeName;
+        String low = chain == null ? ""
+            : chain.toLowerCase(Locale.US);
+        if (code.contains("DECOD") || low.contains("decoder")
+                || low.contains("no decoder")
+                || low.contains("sizeandrate")) return "decoder";
+        if (code.contains("AUDIO") || low.contains("audio")) {
+            return "audio";
+        }
+        if (code.contains("MUXING") || low.contains("muxer")) {
+            return "muxer";
+        }
+        if (code.contains("ENCOD") || low.contains("encoder")) {
+            return "encoder";
+        }
+        if (code.contains("FRAME_PROCESSING")) return "frame";
+        return "unknown";
     }
 
     /**
@@ -269,9 +436,11 @@ public final class Logic {
             return "That video file could not be found. "
                 + "It may have been moved or deleted. Pick it again.";
         }
-        if (code.contains("DECOD") || low.contains("decoder")) {
-            return "This phone could not read that video format. "
-                + "Try a different video, or convert it first.";
+        if (code.contains("DECOD") || low.contains("decoder")
+                || low.contains("sizeandrate")) {
+            return "This phone decoder could not read this video "
+                + "at its original size, even with the software "
+                + "decoder. The video itself is not damaged.";
         }
         if (code.contains("AUDIO_PROCESSING")) {
             return "The audio in this video could not be processed. "
@@ -284,9 +453,9 @@ public final class Logic {
         if (code.contains("ENCOD") || code.contains("FRAME_PROCESSING")
                 || low.contains("encoder") || low.contains("codec")
                 || low.contains("frame processing")) {
-            return "This phone encoder rejected those settings, even "
-                + "after safer retries. Try H.264 Compatible with "
-                + "720p resolution.";
+            return "This phone codec rejected this video, even "
+                + "after safer retries down to H.264 360p with the "
+                + "software decoder and no audio.";
         }
         if (low.contains("cancel")) return "Cancelled";
         return "Compression failed on this video. Try H.264 Compatible "

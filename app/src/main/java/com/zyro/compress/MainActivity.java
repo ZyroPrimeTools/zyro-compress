@@ -609,6 +609,20 @@ public class MainActivity extends Activity {
                     attempt.h265 = step.h265;
                     attempt.frameRate = step.frameRate;
                     attempt.volumePercent = step.volumePercent;
+                    if (i > 0) {
+                        // Safer retries must actually change the
+                        // things that can fail: audio, effects,
+                        // decoder and HDR handling, not only size.
+                        attempt.audioBitrate = step.audioBitrate;
+                        attempt.mute = spec.mute || step.mute;
+                        attempt.softwareCodec = step.softwareCodec;
+                        attempt.hdrSdr = step.hdrSdr;
+                        if (step.clearEffects) {
+                            attempt.cropToFit = false;
+                            attempt.speed = 1f;
+                            attempt.volumePercent = 100;
+                        }
+                    }
                     if (!attempt.removeVideo) {
                         int[] size = Logic.encodeSize(info.width,
                             info.height, step.capShortSide);
@@ -619,7 +633,7 @@ public class MainActivity extends Activity {
                         attempt.targetHeight = scaled ? size[1] : 0;
                     }
                     if (i > 0) {
-                        jobStatus = "Encoder refused, retrying: "
+                        jobStatus = "That setting was refused, retrying: "
                             + step.label;
                         jobProgress = 0;
                         notifyJobUi();
@@ -647,8 +661,14 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (!encoded) {
-                    throw lastFailure != null ? lastFailure
-                        : new Exception("Compression failed.");
+                    String reason = lastFailure != null
+                        && lastFailure.getMessage() != null
+                        ? lastFailure.getMessage()
+                        : "Compression failed.";
+                    throw new Exception("Could not compress this "
+                        + "video after " + steps.size()
+                        + " tries, down to the safest settings. "
+                        + reason);
                 }
                 long actual = tmp.length();
                 boolean retried = false;
