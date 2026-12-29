@@ -1233,6 +1233,6 @@ interrupted job failed+Retry, no duplicate Batch retry, cap
 sweep gif_ samet. Reports: ULTIMATE_AUDIT_v1.6.md,
 COMPATIBILITY_v1.6.md. FFmpeg nahi ghusaya, size/licensing
 faisla owner ka. Tests 872/872. APK 3,166,388 bytes, SHA-256
-571f61e5b3182e893d6978f56eb1cde7e60dd2ddfd020e27d32b0e57240a72e1,
+2fd6e260c029866c20b11a94649ff3212961c1c84b83de6b712c802b5470bfa4,
 signing cert v1.5.3 wala hi. Device/emulator NOT TESTED, owner
 verdict pending. Publish parent karega, README/update.json roke.

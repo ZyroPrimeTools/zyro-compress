@@ -10,7 +10,8 @@ and this page explains exactly what the app does with data.
 ## What is processed on your phone
 
 Every video you compress, trim, resize, convert or turn into a GIF
-is processed on this phone with the Android hardware encoder.
+is processed on this phone, normally with the Android hardware
+encoder, with a software fallback on some phones.
 Thumbnails, sizes and the PASS measurement are also calculated here.
 
 ## What is never uploaded
@@ -31,14 +32,19 @@ signature are verified before install.
 
 - Video access is asked only for Smart Scan, to list the largest
   videos already on your device.
-- Notification permission is asked only when an update download
-  starts, to show its progress.
+- Notification permission is asked when an update download or a
+  compression job starts, to show progress and Cancel.
+- On Android 7-9 only, storage write permission is asked so
+  finished videos can be saved to the public Movies, DCIM or
+  Download folder. Newer Android needs no such permission.
 - Install permission is used only to install an update you approved.
 
 ## Where your data lives
 
 Settings, presets and compression history stay in the app storage on
-this phone. Finished videos are saved to the gallery folder you
+this phone. Queued and failed jobs also stay there, with the video
+name and its on-device address, so the queue survives the app
+closing. Nothing about them leaves the phone. Finished videos are saved to the gallery folder you
 choose in Settings. Your original files are never modified.
 
 ## Deleting your data

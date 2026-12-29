@@ -74,11 +74,19 @@ silent change. Media3 hardware path stays the engine.
   7-9 legacy save, Android 14 limited access, queue restore
   after real process death, and every encode are NOT TESTED on
   device. Owner device verdict pending.
-- Android 17: no SDK in this environment (only android-34
-  platform installed), so no Android 17 claim is made beyond
-  forward-compatible APIs and targetSdk 34 behaviour.
-- Media3 stays 1.4.1: upgrading needs new AARs and device
-  regression testing of the whole encode path.
+- Android 17 is API 37 and stable (official docs), but no
+  API 37 SDK, emulator or device exists here, so it is
+  NOT TESTED and not claimed. targetSdk stays 34.
+- Media3 stays 1.4.1. Latest stable is 1.11.2, but upgrading
+  in this release is high risk: new compileSdk needed, the
+  d8-only build lacks R8 out-of-lining that Media3 1.5+
+  expects, EditedMediaItemSequence constructors were removed
+  in 1.9, and the default muxer changed. Separate release.
+- Extra confirmed defects fixed after audit: API 28
+  getLongVersionCode/signingInfo, API 26 notification builder
+  and autosize text, API 28 ImageDecoder, Resize custom W x H
+  overwritten by the job runner, Extract Audio spec claiming
+  no audio, metadata-stripped claim on original copies.
 - Queue resumes when the app opens; Android does not let a
   killed app restart encodes on its own without a scheduled
   job, and that trade-off is stated, not hidden.

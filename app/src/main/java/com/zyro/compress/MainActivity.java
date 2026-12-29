@@ -1437,10 +1437,11 @@ public class MainActivity extends Activity {
                             step.clearEffects);
                     }
                     if (!attempt.removeVideo) {
-                        if (attempt.aspect != 0
-                                && spec.targetWidth > 0
+                        if (spec.targetWidth > 0
                                 && spec.targetHeight > 0) {
-                            // Keep the previewed aspect size; safer
+                            // Keep the chosen size exactly: aspect
+                            // preview and custom Resize W x H both
+                            // land here. Safer
                             // steps only scale it down, never back
                             // to the source aspect.
                             int baseShort = Logic.shortSide(
@@ -1684,7 +1685,7 @@ public class MainActivity extends Activity {
                     current.frameRate > 0 ? current.frameRate : info.fps,
                     current.videoBitrate / 1000,
                     current.audioBitrate / 1000,
-                    current.mute || audio);
+                    current.mute && !audio);
                 data.audio = audio;
                 data.saved = savedUri != null;
                 data.tempFile = keptTemp;

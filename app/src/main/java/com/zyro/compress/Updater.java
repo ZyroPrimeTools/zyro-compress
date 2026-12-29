@@ -153,6 +153,16 @@ public final class Updater {
         void onError(String message);
     }
 
+    /** Channel constructor is API 26; older Android uses plain. */
+    private static android.app.Notification.Builder
+            notificationBuilder(Context c) {
+        notificationManager(c);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            return new android.app.Notification.Builder(c, CHANNEL);
+        }
+        return new android.app.Notification.Builder(c);
+    }
+
     public static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
@@ -165,7 +175,7 @@ public final class Updater {
         try {
             PackageInfo pi = c.getPackageManager()
                     .getPackageInfo(c.getPackageName(), 0);
-            return (int) pi.getLongVersionCode();
+            return versionCodeOf(pi);
         } catch (Exception e) { return 0; }
     }
 
@@ -202,13 +212,15 @@ public final class Updater {
     public static String verifyApk(Context c, File apk, int expectedCode) {
         try {
             PackageManager pm = c.getPackageManager();
-            int flags = PackageManager.GET_SIGNING_CERTIFICATES;
+            int flags = android.os.Build.VERSION.SDK_INT >= 28
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
             PackageInfo archive = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
             if (archive == null) return "Downloaded file is not a valid app package.";
             if (!c.getPackageName().equals(archive.packageName)) {
                 return "Update package does not match this app.";
             }
-            if ((int) archive.getLongVersionCode() != expectedCode) {
+            if (versionCodeOf(archive) != expectedCode) {
                 return "Update version does not match the release.";
             }
             PackageInfo current = pm.getPackageInfo(c.getPackageName(), flags);
@@ -222,10 +234,23 @@ public final class Updater {
         }
     }
 
+    /** getLongVersionCode is API 28; older Android uses the field. */
+    private static int versionCodeOf(PackageInfo pi) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            return (int) pi.getLongVersionCode();
+        }
+        return pi.versionCode;
+    }
+
     private static String certHash(PackageInfo pi) {
         try {
-            Signature[] sigs = pi.signingInfo == null ? null
+            Signature[] sigs;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                sigs = pi.signingInfo == null ? null
                     : pi.signingInfo.getApkContentsSigners();
+            } else {
+                sigs = pi.signatures;
+            }
             if (sigs == null || sigs.length == 0) return null;
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             return hex(md.digest(sigs[0].toByteArray()));
@@ -509,7 +534,7 @@ public final class Updater {
                     ? "  \u2022  " + UpdateLogic.formatBytes(rel.apkSize) : "";
             String notes = UpdateLogic.shortNotes(rel.notes, 2);
             android.app.Notification.Builder b =
-                    new android.app.Notification.Builder(c, CHANNEL)
+                    notificationBuilder(c)
                             .setSmallIcon(android.R.drawable.stat_sys_download)
                             .setContentTitle("Zyro Compress update available")
                             .setContentText("Version " + versionName + size
@@ -1050,7 +1075,7 @@ public final class Updater {
                             + (speed > 0 ? "  \u2022  "
                                     + UpdateLogic.formatSpeed(speed) : "");
             android.app.Notification.Builder b =
-                    new android.app.Notification.Builder(c, CHANNEL)
+                    notificationBuilder(c)
                             .setSmallIcon(android.R.drawable.stat_sys_download)
                             .setContentTitle("Zyro update downloading")
                             .setContentText(text)
@@ -1064,10 +1089,12 @@ public final class Updater {
                                             -1))
                                     .build())
                             .setOnlyAlertOnce(true)
-                            // A stalled progress notification clears itself
-                            // instead of sitting on the phone forever.
-                            .setTimeoutAfter(30L * 60 * 1000)
                             .setAutoCancel(false);
+            // A stalled progress notification clears itself
+            // instead of sitting on the phone forever (API 26+).
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                b.setTimeoutAfter(30L * 60 * 1000);
+            }
             if (pct < 0) b.setProgress(0, 0, true);
             else b.setProgress(100, pct, false);
             nm.notify(NOTIFICATION_ID, b.build());
@@ -1081,7 +1108,7 @@ public final class Updater {
             NotificationManager nm = notificationManager(c);
             if (nm == null) return;
             android.app.Notification n =
-                    new android.app.Notification.Builder(c, CHANNEL)
+                    notificationBuilder(c)
                             .setSmallIcon(android.R.drawable.stat_sys_download_done)
                             .setContentTitle("Zyro update ready")
                             .setContentText("Version " + versionName
@@ -1105,7 +1132,7 @@ public final class Updater {
             NotificationManager nm = notificationManager(c);
             if (nm == null) return;
             android.app.Notification n =
-                    new android.app.Notification.Builder(c, CHANNEL)
+                    notificationBuilder(c)
                             .setSmallIcon(android.R.drawable.stat_notify_error)
                             .setContentTitle("Zyro update failed")
                             .setContentText(msg)

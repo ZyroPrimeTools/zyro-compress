@@ -50,9 +50,17 @@ final class Screens {
     static void fitSingleLine(TextView t, float minSp, float maxSp) {
         t.setSingleLine(true);
         t.setEllipsize(null);
-        t.setAutoSizeTextTypeUniformWithConfiguration(
-            Math.round(minSp), Math.round(maxSp), 1,
-            android.util.TypedValue.COMPLEX_UNIT_SP);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            t.setAutoSizeTextTypeUniformWithConfiguration(
+                Math.round(minSp), Math.round(maxSp), 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
+        } else {
+            // Auto-size text is API 26; older Android gets the
+            // tested floor size, still one line, never clipped
+            // by a larger size than the row can hold.
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,
+                minSp);
+        }
     }
 
     static View toolTile(MainActivity a, String icon, String title,
@@ -3116,8 +3124,9 @@ final class Screens {
         metaCol.addView(Ui.text(a, "Metadata stripped", 13.5f,
             a.palette.text, true));
         metaCol.addView(Ui.text(a,
-            "Every output is written fresh. Location and device "
-                + "info are never copied.",
+            "Compressed outputs are written fresh. Location and "
+                + "device info are never copied. An already-under "
+                + "original copy keeps its own metadata.",
             12, a.palette.muted, false));
         metaRow.addView(metaCol);
         metaRow.addView(Ui.passBadge(a, a.palette, true, "PRIVATE"));
@@ -4777,18 +4786,31 @@ final class Screens {
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             Ui.dp(a, 180)));
                     try {
-                        android.graphics.drawable.Drawable drawable =
-                            android.graphics.ImageDecoder
-                                .decodeDrawable(android.graphics
-                                    .ImageDecoder.createSource(
-                                        new java.io.File(
-                                            state.gifPreviewPath)));
-                        preview.setImageDrawable(drawable);
-                        if (drawable instanceof android.graphics
-                                .drawable.AnimatedImageDrawable) {
-                            ((android.graphics.drawable
-                                .AnimatedImageDrawable) drawable)
-                                .start();
+                        if (android.os.Build.VERSION.SDK_INT >= 28) {
+                            android.graphics.drawable.Drawable drawable =
+                                android.graphics.ImageDecoder
+                                    .decodeDrawable(android.graphics
+                                        .ImageDecoder.createSource(
+                                            new java.io.File(
+                                                state.gifPreviewPath)));
+                            preview.setImageDrawable(drawable);
+                            if (drawable instanceof android.graphics
+                                    .drawable.AnimatedImageDrawable) {
+                                ((android.graphics.drawable
+                                    .AnimatedImageDrawable) drawable)
+                                    .start();
+                            }
+                        } else {
+                            // ImageDecoder is API 28; older Android
+                            // shows the first GIF frame, honestly
+                            // still, from the same file.
+                            android.graphics.Bitmap frame =
+                                android.graphics.BitmapFactory
+                                    .decodeFile(state.gifPreviewPath);
+                            if (frame == null) {
+                                throw new Exception("no frame");
+                            }
+                            preview.setImageBitmap(frame);
                         }
                     } catch (Exception ex) {
                         preview.setBackground(
@@ -5620,7 +5642,7 @@ final class Screens {
         batchSummary.addView(sumRow);
         batchSummary.addView(Ui.spacer(a, 8));
         TextView batchNote = Ui.text(a,
-            "Metadata is stripped from every output. Originals stay.",
+            "Compressed outputs are written fresh, metadata not copied. Originals stay.",
             12, a.palette.muted, false);
         batchNote.setGravity(Gravity.CENTER);
         batchSummary.addView(batchNote);
@@ -6197,7 +6219,7 @@ final class Screens {
             Logic.sendReadyLine(data.platformName, data.limitBytes,
                 data.outputBytes, data.pass)
                 + (sendPct > 0 ? " " + sendPct + "% smaller." : "")
-                + " Metadata stripped. Original untouched.",
+                + " Original untouched.",
             12.5f, a.palette.muted, false));
         if (data.specLine != null && !data.specLine.isEmpty()) {
             sendCard.addView(Ui.spacer(a, 6));

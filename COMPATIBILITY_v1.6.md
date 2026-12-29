@@ -23,10 +23,11 @@
 - Android 15-16 (API 35-36): NOT TESTED. Code uses no API above
   34 unguarded; foreground type should move to mediaProcessing
   when targetSdk reaches 35, noted in the manifest.
-- Android 17+ : NOT TESTED and not claimed. No Android 17 SDK
-  exists in this build environment (only android-34 platform),
-  so its API level is not invented here. Forward compatibility
-  rests on stable APIs and version guards only.
+- Android 17 (API 37, stable since June 2026, verified from
+  official Android docs): NOT TESTED. This build environment
+  has only the android-34 platform, so no API 37 test was run
+  and no Android 17 support claim is made. targetSdk stays 34;
+  raising it is a separate release with its own testing.
 
 ## Dependencies
 
