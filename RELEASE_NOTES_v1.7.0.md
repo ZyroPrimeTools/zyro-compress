@@ -1,5 +1,7 @@
 # Zyro Compress v1.7.0
 
+versionCode: 22
+
 ## Reliability and compatibility
 - Move the app target and compile SDK to Android API 36.
 - Use the Android media-processing foreground-service type for video work on Android 15+, with a bounded timeout handler.
