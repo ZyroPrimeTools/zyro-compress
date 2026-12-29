@@ -392,7 +392,7 @@ public class MainActivity extends Activity {
 
     interface SampleCallback {
         void onSample(java.io.File file, long sampleBytes,
-                      long sampleMs, String error);
+                      long sampleMs, String error, String fallbackNote);
     }
 
     interface JobCallback {
@@ -1795,7 +1795,7 @@ public class MainActivity extends Activity {
                           SampleCallback callback) {
         if (jobRunning || sampleRunning || !jobQueue.isEmpty()) {
             callback.onSample(null, 0, 0,
-                "A job is already running.");
+                "A job is already running.", null);
             return;
         }
         sampleRunning = true;
@@ -1807,14 +1807,99 @@ public class MainActivity extends Activity {
         executor.execute(() -> {
             java.io.File tmp = new java.io.File(getCacheDir(),
                 "sample_" + System.currentTimeMillis() + ".mp4");
+            String fallbackNote = "";
             try {
-                engine.run(sample, tmp, null);
+                // Samples use the same real codec fallback ladder as
+                // full jobs. A sample must not fail on the first codec
+                // rejection while the full encode would safely retry.
+                java.util.List<Logic.FallbackStep> steps =
+                    Logic.fallbackSteps(sample.h265, sample.capShortSide,
+                        sample.frameRate, sample.volumePercent,
+                        info.width, info.height, sample.removeVideo);
+                Exception lastFailure = null;
+                boolean encoded = false;
+                for (int i = 0; i < steps.size() && !encoded; i++) {
+                    Logic.FallbackStep step = steps.get(i);
+                    Engine.JobSpec attempt = sample.copy();
+                    attempt.h265 = step.h265;
+                    attempt.frameRate = step.frameRate;
+                    attempt.volumePercent = step.volumePercent;
+                    if (i > 0) {
+                        attempt.audioBitrate = step.audioBitrate;
+                        attempt.mute = sample.mute || step.mute;
+                        attempt.softwareDecoder = step.softwareDecoder;
+                        attempt.hdrSdr = step.hdrSdr;
+                        if (step.clearEffects) {
+                            attempt.cropToFit = false;
+                            attempt.aspect = 0;
+                            attempt.volumePercent = 100;
+                            attempt.targetWidth = 0;
+                            attempt.targetHeight = 0;
+                        }
+                        attempt.speed = Logic.fallbackSpeed(sample.speed,
+                            step.clearEffects);
+                    }
+                    if (!attempt.removeVideo) {
+                        if (sample.targetWidth > 0
+                                && sample.targetHeight > 0) {
+                            int[] size = Logic.fallbackTargetSize(
+                                sample.targetWidth, sample.targetHeight, i);
+                            attempt.targetWidth = size[0];
+                            attempt.targetHeight = size[1];
+                            attempt.videoBitrate = Logic.fallbackBitrate(
+                                sample.videoBitrate, size[0], size[1],
+                                info.fps);
+                        } else {
+                            int[] size = Logic.encodeSize(info.width,
+                                info.height, step.capShortSide);
+                            boolean scaled = step.capShortSide > 0
+                                && Logic.shortSide(info.width, info.height)
+                                    > step.capShortSide;
+                            attempt.targetWidth = scaled ? size[0] : 0;
+                            attempt.targetHeight = scaled ? size[1] : 0;
+                        }
+                    }
+                    try {
+                        engine.run(attempt, tmp, null);
+                        if (tmp.length() > 0) {
+                            encoded = true;
+                            if (i > 0) {
+                                int chosenW = sample.targetWidth > 0
+                                    ? sample.targetWidth : info.width;
+                                int chosenH = sample.targetHeight > 0
+                                    ? sample.targetHeight : info.height;
+                                int actualW = attempt.targetWidth > 0
+                                    ? attempt.targetWidth : info.width;
+                                int actualH = attempt.targetHeight > 0
+                                    ? attempt.targetHeight : info.height;
+                                fallbackNote = Logic.fallbackChangeNote(
+                                    sample.h265, attempt.h265,
+                                    chosenW, chosenH, actualW, actualH,
+                                    sample.mute, attempt.mute,
+                                    sample.frameRate, attempt.frameRate);
+                            }
+                        } else {
+                            lastFailure = new Exception("Sample output was empty.");
+                        }
+                    } catch (Exception e) {
+                        if (cancelRequested) throw e;
+                        lastFailure = e;
+                    }
+                }
+                if (!encoded) {
+                    String detail = lastFailure == null
+                        || lastFailure.getMessage() == null
+                        ? "No supported codec configuration succeeded."
+                        : lastFailure.getMessage();
+                    throw new Exception("Sample could not be made after "
+                        + steps.size() + " safe attempts. " + detail);
+                }
                 long bytes = tmp.length();
-                if (bytes <= 0) throw new Exception("empty");
                 sampleRunning = false;
                 drainQueueIfIdle();
+                String note = fallbackNote;
                 main.post(() -> callback.onSample(tmp, bytes,
-                    window[2], null));
+                    window[2], null, note));
             } catch (Exception e) {
                 sampleRunning = false;
                 drainQueueIfIdle();
@@ -1823,7 +1908,7 @@ public class MainActivity extends Activity {
                 String msg = e.getMessage() == null
                     ? "Sample could not be made on this phone."
                     : e.getMessage();
-                main.post(() -> callback.onSample(null, 0, 0, msg));
+                main.post(() -> callback.onSample(null, 0, 0, msg, null));
             }
         });
     }
