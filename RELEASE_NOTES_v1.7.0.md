@@ -9,6 +9,7 @@ versionCode: 22
 - Use the Android media-processing foreground-service type for video work on Android 15+, with a bounded timeout handler.
 - Preserve waiting queue entries when Android ends a media-processing session; keep the interrupted active job available for retry.
 - Separate software-decoder fallback from video-encoder selection. A decoder fallback no longer forces a software video encoder; Media3 retains its hardware encoder selection and fallback chain.
+- Add a final low-resolution default/hardware-first decoder retry after strict software-decoder attempts, and disclose which decoder path was used.
 - Run sample previews through the same safe codec fallback ladder as full compression, and report when safer settings were needed.
 
 ## Interface
