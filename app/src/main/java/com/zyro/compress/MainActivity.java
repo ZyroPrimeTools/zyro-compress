@@ -2273,6 +2273,7 @@ public class MainActivity extends Activity {
     View tabBar(String selected) {
         LinearLayout bar = Ui.row(this);
         bar.setBackground(Ui.glass(this, palette, 24));
+        bar.setElevation(Ui.dp(this, palette.dark ? 10 : 6));
         int pad = Ui.dp(this, 6);
         bar.setPadding(pad, pad, pad, pad);
         LinearLayout.LayoutParams lp = Ui.matchWrap();
@@ -2292,9 +2293,9 @@ public class MainActivity extends Activity {
                     new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable
                             .Orientation.TL_BR,
-                        new int[]{0x592F7BFF, 0x597C5CFF, 0x59E84FA3});
+                        palette.dark ? new int[]{0x592F7BFF, 0x597C5CFF, 0x59E84FA3} : new int[]{0x8C2F7BFF, 0x8C7C5CFF, 0x8CE84FA3});
                 selBg.setCornerRadius(Ui.dp(this, 18));
-                selBg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x40FFFFFF);
+                selBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.dark ? 0x40FFFFFF : 0x667C5CFF);
                 item.setBackground(selBg);
             }
             item.setPadding(Ui.dp(this, 18), Ui.dp(this, 8),

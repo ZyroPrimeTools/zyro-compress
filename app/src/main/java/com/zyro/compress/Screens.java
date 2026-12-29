@@ -756,7 +756,7 @@ final class Screens {
             circle.setLayoutParams(Ui.lp(Ui.dp(a, iconHit),
                 Ui.dp(a, iconHit)));
             View circleBg = new View(a);
-            circleBg.setBackground(Ui.solid(a, 0x33FFFFFF, 999));
+            circleBg.setBackground(Ui.solid(a, 0x59FFFFFF, 999));
             FrameLayout.LayoutParams bgLp = new FrameLayout.LayoutParams(
                 Ui.dp(a, iconCircle), Ui.dp(a, iconCircle));
             bgLp.gravity = Gravity.CENTER;

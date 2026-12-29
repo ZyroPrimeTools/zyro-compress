@@ -77,8 +77,8 @@ public final class Ui {
         0xFF0B0B22, 0xFF070714, 0xFFF4F4FF, 0xFFA9A9CC,
         0x14FFFFFF, 0x2BFFFFFF, 0x1AFFFFFF);
     public static final Palette LIGHT = new Palette(false,
-        0xFFF4F5FC, 0xFFE9EBF8, 0xFF14142E, 0xFF5B5B7A,
-        0xB3FFFFFF, 0x1A14142E, 0x1414142E);
+        0xFFECEEF9, 0xFFDCE0F2, 0xFF12122A, 0xFF4A4A6E,
+        0xFFFFFFFF, 0x3814142E, 0x1F14142E);
 
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -106,7 +106,7 @@ public final class Ui {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             p.dark ? new int[]{0x1CFFFFFF, 0x0DFFFFFF}
-                   : new int[]{0xD9FFFFFF, 0x99FFFFFF});
+                   : new int[]{0xFFFFFFFF, 0xFFF1F2FA});
         d.setCornerRadius(dp(c, radiusDp));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         return d;
@@ -196,7 +196,7 @@ public final class Ui {
         int pad = dp(c, 16);
         l.setPadding(pad, pad, pad, pad);
         l.setLayoutParams(matchWrap());
-        l.setElevation(dp(c, 6));
+        l.setElevation(dp(c, p.dark ? 6 : 3));
         pressable(l);
         return l;
     }
@@ -1039,10 +1039,10 @@ public final class Ui {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             p.dark ? new int[]{0x2E2F7BFF, 0x2EE84FA3}
-                   : new int[]{0x1F2F7BFF, 0x1FE84FA3});
+                   : new int[]{0x382F7BFF, 0x38E84FA3});
         d.setCornerRadius(dp(c, sizeDp * 0.32f));
         d.setStroke(Math.max(1, dp(c, 1)),
-            p.dark ? 0x33FFFFFF : 0x1F14142E);
+            p.dark ? 0x33FFFFFF : 0x407C5CFF);
         f.setBackground(d);
         f.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
         IconView iv = icon(c, name, Math.round(sizeDp * 0.58f));
@@ -1079,7 +1079,7 @@ public final class Ui {
             canvas.save();
             canvas.clipPath(clip);
             paint.setShader(new LinearGradient(flip ? w : 0, 0, flip ? 0 : w, h,
-                new int[]{0xFF1D4ED8, BLUE, VIOLET, PINK},
+                new int[]{0xFF173FA8, 0xFF2563EB, 0xFF6D3DF5, 0xFFD6338F},
                 new float[]{0f, 0.35f, 0.72f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(rect, paint);
             // sweeping play ribbon
