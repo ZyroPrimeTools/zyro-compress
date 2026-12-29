@@ -475,26 +475,35 @@ public class MainActivity extends Activity {
             getWindow().setStatusBarContrastEnforced(false);
             getWindow().setNavigationBarContrastEnforced(false);
         }
-        if (Build.VERSION.SDK_INT >= 30) {
-            android.view.WindowInsetsController controller =
-                getWindow().getInsetsController();
-            if (controller != null) {
-                int mask = android.view.WindowInsetsController
-                    .APPEARANCE_LIGHT_STATUS_BARS
-                    | android.view.WindowInsetsController
-                        .APPEARANCE_LIGHT_NAVIGATION_BARS;
-                controller.setSystemBarsAppearance(dark ? 0 : mask, mask);
-            }
+        // DecorView may not be attached during Activity.onCreate(). On
+        // Android 11+, Window.getInsetsController() can therefore be null
+        // internally and throw before the first frame. Apply compatible
+        // appearance flags immediately, then use the modern controller
+        // only after the decor has been attached.
+        View decor = getWindow().getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        if (dark) {
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         } else {
-            int flags = getWindow().getDecorView().getSystemUiVisibility();
-            if (dark) {
-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            } else {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
-            getWindow().getDecorView().setSystemUiVisibility(flags);
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        decor.setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= 30) {
+            final int appearanceMask =
+                android.view.WindowInsetsController
+                    .APPEARANCE_LIGHT_STATUS_BARS
+                | android.view.WindowInsetsController
+                    .APPEARANCE_LIGHT_NAVIGATION_BARS;
+            decor.post(() -> {
+                android.view.WindowInsetsController controller =
+                    getWindow().getInsetsController();
+                if (controller != null) {
+                    controller.setSystemBarsAppearance(
+                        dark ? 0 : appearanceMask, appearanceMask);
+                }
+            });
         }
         // Backdrop and content change in the same frame. A lagging
         // backdrop blend behind instantly rebuilt cards read as a
