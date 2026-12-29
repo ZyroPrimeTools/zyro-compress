@@ -409,7 +409,9 @@ public class MainActivity extends Activity {
         // above it, so the background is never torn down and redrawn
         // on a tap. That teardown was the black blink.
         root = new Ui.Backdrop(this, palette);
+        configureEdgeToEdgeInsets();
         setContentView(root);
+        root.requestApplyInsets();
         // Background update check job (15 min, network required) plus a
         // fresh launch check after the splash. Tools stay offline;
         // internet is used only for updates from GitHub.
@@ -424,6 +426,27 @@ public class MainActivity extends Activity {
         // Single splash: the branded system splash shows while the
         // app loads, then Home at once. No custom delay screen.
         showMain("Home");
+    }
+
+    /**
+     * API 35+ enforces edge-to-edge for modern target SDKs. Keep the
+     * backdrop behind transparent system bars, but inset the actual
+     * app content (including the floating tab bar) around status,
+     * navigation and display-cutout areas. This prevents controls
+     * being hidden behind gesture navigation or camera cutouts.
+     */
+    private void configureEdgeToEdgeInsets() {
+        if (Build.VERSION.SDK_INT < 30 || root == null) return;
+        getWindow().setDecorFitsSystemWindows(false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            android.graphics.Insets safe = insets.getInsets(
+                android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return android.view.WindowInsets.CONSUMED;
+        });
     }
 
     void applyTheme() {
