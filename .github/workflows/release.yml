@@ -1,11 +1,13 @@
 name: Zyro Compress signed release
 
 on:
-  push:
-    branches-ignore:
-      - "**"
-    tags:
-      - "v1.7.0"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing, reviewed release tag to build (must be v1.7.0)"
+        required: true
+        default: "v1.7.0"
+        type: string
 
 permissions:
   contents: write
@@ -89,7 +91,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "${{ inputs.release_tag }}" \
             dist/Zyro-Compress-v1.7.0.apk \
             dist/SHA256SUMS.txt \
             --title "Zyro Compress v1.7.0" \
