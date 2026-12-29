@@ -4,14 +4,14 @@ plugins {
 
 android {
     namespace "com.zyro.compress"
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.zyro.compress"
         minSdk 24
-        targetSdk 34
-        versionCode 21
-        versionName "1.6.2"
+        targetSdk 36
+        versionCode 22
+        versionName "1.7.0"
     }
 
     buildTypes {
