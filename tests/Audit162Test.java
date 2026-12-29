@@ -48,6 +48,13 @@ public final class Audit162Test {
         check(!finalFallback.softwareDecoder
                 && finalFallback.label.contains("default decoder"),
             "last retry restores default hardware-first decoder selection");
+        java.util.List<Logic.FallbackStep> audioFallback =
+            Logic.fallbackSteps(false, 0, 0, 100, 1920, 1080, true);
+        Logic.FallbackStep finalAudio =
+            audioFallback.get(audioFallback.size() - 1);
+        check(!finalAudio.softwareDecoder
+                && finalAudio.label.contains("Default audio decoder"),
+            "audio extraction returns to default decoder for final retry");
         String engineNote = Logic.fallbackEngineNote(true, true, true, false);
         String defaultDecoderNote =
             Logic.fallbackEngineNote(false, true, true, true);
