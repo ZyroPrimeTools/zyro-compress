@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.util.Log;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
@@ -25,15 +26,20 @@ import java.util.concurrent.TimeUnit;
 public final class ThemeUiInstrumentedTest {
     @Test(timeout = 90_000)
     public void capturesLightAndDarkScreensForVisualReview() throws Exception {
-        Context context = ApplicationProvider.getApplicationContext();
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         SharedPreferences prefs = context.getSharedPreferences(
             "zyro_compress", Context.MODE_PRIVATE);
         String originalTheme = prefs.getString("theme", "Auto");
-        File externalFiles = context.getExternalFilesDir(null);
-        assertNotNull("External files directory unavailable", externalFiles);
-        File outputDir = new File(externalFiles, "theme-qa");
-        assertTrue("Theme screenshot directory unavailable",
-            outputDir.isDirectory() || outputDir.mkdirs());
+        // This API creates/resolves /Android/data/<package>/files/theme-qa,
+        // the exact directory collected by verify.yml.
+        File outputDir = context.getExternalFilesDir("theme-qa");
+        assertNotNull("Theme screenshot directory unavailable", outputDir);
+        boolean created = outputDir.isDirectory() || outputDir.mkdirs();
+        Log.i("ZyroThemeQA", "Screenshot output directory: "
+            + outputDir.getAbsolutePath() + " exists=" + outputDir.isDirectory()
+            + " mkdirs=" + created);
+        assertTrue("Could not create screenshot directory: "
+            + outputDir.getAbsolutePath(), outputDir.isDirectory());
 
         try {
             for (String theme : new String[]{"Light", "Dark"}) {
@@ -63,6 +69,7 @@ public final class ThemeUiInstrumentedTest {
                         try (FileOutputStream stream = new FileOutputStream(file)) {
                             assertTrue("Screenshot write failed: " + file,
                                 image.compress(Bitmap.CompressFormat.PNG, 100, stream));
+                            stream.flush();
                         } finally {
                             image.recycle();
                         }
@@ -71,6 +78,12 @@ public final class ThemeUiInstrumentedTest {
                     }
                 }
             }
+            File[] screenshots = outputDir.listFiles((dir, name) -> name.endsWith(".png"));
+            assertNotNull("Could not list screenshot output directory", screenshots);
+            Log.i("ZyroThemeQA", "Screenshot count=" + screenshots.length
+                + " directory=" + outputDir.getAbsolutePath());
+            assertTrue("Expected exactly six theme screenshots, found "
+                + screenshots.length, screenshots.length == 6);
         } finally {
             prefs.edit().putString("theme", originalTheme).commit();
         }
