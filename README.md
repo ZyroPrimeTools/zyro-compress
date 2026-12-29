@@ -83,6 +83,8 @@ settings and history stay.
 - APK size: about 3.0 MB
 - Build: `gradle :app:assembleDebug` · Tests: `./run-tests.sh` (pure-Java regression suite)
 
+The standalone `build-apk.sh` path is pinned to Android API 36 / Build Tools 36.0.0 and refuses to sign unless the original certificate SHA-256 is supplied. See [RELEASE_SIGNING.md](RELEASE_SIGNING.md).
+
 ## 🔎 Search keywords
 
 video compressor, compress video, reduce video size, shrink video,
