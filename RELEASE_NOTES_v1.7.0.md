@@ -4,6 +4,7 @@ versionCode: 22
 
 ## Reliability and compatibility
 - Upgrade all Media3 Transformer, Effect and Common modules together to stable 1.11.2.
+- Enable Media3 CodecDB Lite chipset-specific encoder and B-frame recommendations when device benchmark data is available; retain safe defaults when no recommendation exists.
 - Move the app target and compile SDK to Android API 36.
 - Use the Android media-processing foreground-service type for video work on Android 15+, with a bounded timeout handler.
 - Preserve waiting queue entries when Android ends a media-processing session; keep the interrupted active job available for retry.
