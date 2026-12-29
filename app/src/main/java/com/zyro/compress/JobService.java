@@ -14,10 +14,9 @@ import android.os.IBinder;
 /**
  * Foreground service for compression jobs, so a long encode keeps
  * running with a visible notification and a real Cancel action
- * when the user leaves the app. Android 14 rules at targetSdk
- * 34: declared dataSync type plus its permission (the
- * mediaProcessing type only exists from API 35, so claiming it
- * here would not even compile or install).
+ * when the user leaves the app. API 35+ uses mediaProcessing for
+ * transcoding, with a bounded timeout handler that preserves the
+ * waiting queue. Older Android versions use dataSync fallback.
  * The job itself runs in MainActivity's queue; this service only
  * holds the process foreground and shows progress.
  */
