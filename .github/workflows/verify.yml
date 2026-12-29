@@ -88,3 +88,36 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+  android-min-sdk-smoke:
+    name: Android 7.0 minimum-SDK launch smoke test
+    needs: android-debug-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: zyro-compress-v1.7.0-debug-audit
+          path: artifact
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - name: Android 7.0 emulator launch smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 24
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install artifact/app-debug.apk
+            adb shell am start -n com.zyro.compress/.MainActivity
+            sleep 12
+            adb shell pidof com.zyro.compress
+            adb logcat -d -t 2500 > emulator-logcat.txt
+            if grep -A4 "FATAL EXCEPTION" emulator-logcat.txt \
+                | grep -q "Process: com.zyro.compress"; then
+              tail -n 160 emulator-logcat.txt
+              exit 1
+            fi
