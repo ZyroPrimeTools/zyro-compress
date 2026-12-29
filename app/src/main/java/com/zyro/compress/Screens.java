@@ -3737,7 +3737,8 @@ final class Screens {
                 if (state.sampleRunning || a.jobRunning) return;
                 state.sampleRunning = true;
                 state.sampleNote = "Encoding a real 4 second sample "
-                    + "with these exact settings...";
+                    + "with these settings; safe codec fallback is "
+                    + "used only if needed...";
                 rebuild.run();
                 Engine.JobSpec sampleSpec = new Engine.JobSpec();
                 sampleSpec.input = info.uri;
@@ -3770,7 +3771,7 @@ final class Screens {
                     || sampleAudioBps == 0;
                 sampleSpec.volumePercent = state.opts.volumePercent;
                 a.runSamplePreview(sampleSpec, info,
-                    (file, sampleBytes, sampleMs, error) -> {
+                    (file, sampleBytes, sampleMs, error, fallbackNote) -> {
                         state.sampleRunning = false;
                         if (error != null || file == null) {
                             state.sampleNote = "Sample failed: " + error;
@@ -3786,7 +3787,11 @@ final class Screens {
                                 + Logic.formatBytes(full)
                                 + ". Quality density: "
                                 + Logic.qualityDensityLabel(bpp,
-                                    state.opts.h265) + ".";
+                                    state.opts.h265) + "."
+                                + (fallbackNote == null
+                                    || fallbackNote.isEmpty() ? ""
+                                    : " Safer codec settings were used: "
+                                        + fallbackNote);
                         }
                         rebuild.run();
                     });
