@@ -28,7 +28,8 @@ import java.util.Locale;
  * In-app updater from GitHub Releases (ZyroPrimeTools/zyro-compress).
  *
  * Rules the owner asked for:
- * - checks in the background too (app start throttle + periodic job),
+ * - checks in the background too (fresh check on every app start,
+ *   manual check always fresh, plus the periodic job),
  * - a downloaded update is NEVER downloaded again: the file, its
  *   versionCode and its SHA-256 are kept in prefs, and a valid copy
  *   goes straight to the Install button,
@@ -463,7 +464,7 @@ public final class Updater {
     private static UpdateLogic.Release fetchRelease(Callback cb) {
         HttpURLConnection conn = null;
         try {
-            conn = open(UpdateLogic.UPDATE_JSON_URL);
+            conn = openFresh(UpdateLogic.UPDATE_JSON_URL);
             if (conn.getResponseCode() == 200) {
                 UpdateLogic.Release rel = UpdateLogic.parseUpdateJson(
                         readAll(conn.getInputStream()));
@@ -475,7 +476,7 @@ public final class Updater {
         }
         conn = null;
         try {
-            conn = open(UpdateLogic.LATEST_API);
+            conn = openFresh(UpdateLogic.LATEST_API);
             int code = conn.getResponseCode();
             if (code == 403 || code == 429) {
                 setState(State.FAILED, -1, null, "GitHub is busy right now.");
@@ -499,6 +500,22 @@ public final class Updater {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /**
+     * Metadata fetch that can never be served stale: cache busting
+     * query, no-cache request headers and client cache disabled.
+     * A just published update must prompt on the next app open, not
+     * after a CDN or client cache expires.
+     */
+    private static HttpURLConnection openFresh(String url) throws Exception {
+        HttpURLConnection conn = open(
+                UpdateLogic.freshUrl(url, System.currentTimeMillis()));
+        conn.setUseCaches(false);
+        conn.setRequestProperty("Cache-Control",
+                UpdateLogic.FRESH_CACHE_CONTROL);
+        conn.setRequestProperty("Pragma", "no-cache");
+        return conn;
     }
 
     private static HttpURLConnection open(String url) throws Exception {
@@ -790,7 +807,8 @@ public final class Updater {
     }
 
     /**
-     * App-start check, throttled so it never spams GitHub. All file
+     * App-start check, fresh on every launch (the old 15 minute
+     * throttle hid just published updates). All file
      * validation (hashing the downloaded APK) runs OFF the UI thread.
      * Also cleans stale leftovers and cancels a stale update
      * notification when no newer downloaded update is waiting.
@@ -805,22 +823,21 @@ public final class Updater {
             if (!ready && state == State.IDLE && !RUNNING.get()) {
                 cancelNotification(c); // stale "ready/progress" left over
             }
-            if (!autoCheck(c)) {
+            if (!UpdateLogic.launchCheckDue(autoCheck(c), RUNNING.get())) {
                 if (ready) {
                     cb.onReadyToInstall(updateFile(c, downloaded),
                             prefs(c).getString(KEY_DL_NAME, ""));
                 }
                 return;
             }
-            long last = prefs(c).getLong(KEY_LAST_CHECK, 0);
-            if (!UpdateLogic.shouldAutoCheck(last, System.currentTimeMillis(),
-                    AUTO_INTERVAL_MS)) {
-                // Still surface an already-downloaded update instantly.
-                if (ready) {
-                    cb.onReadyToInstall(updateFile(c, downloaded),
-                            prefs(c).getString(KEY_DL_NAME, ""));
-                }
-                return;
+            // A newer update already known from the background job
+            // prompts immediately, then the fresh check below still
+            // runs so nothing newer is missed. The prompt guard in
+            // the UI keeps this to one dialog per version.
+            UpdateLogic.Release pending = pendingRelease(c);
+            if (!ready && pending.usable()
+                    && pending.versionCode > currentVersionCode(c)) {
+                cb.onUpdateAvailable(pending);
             }
             checkAndPrepare(c, false, cb);
         }).start();

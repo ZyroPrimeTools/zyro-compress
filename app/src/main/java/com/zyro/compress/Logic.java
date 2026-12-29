@@ -132,6 +132,27 @@ public final class Logic {
         return lastMs <= 0 || nowMs - lastMs >= TOGGLE_DEBOUNCE_MS;
     }
 
+    // -------------------------------------- v1.3.2 Files header policy
+    // The summary sits in a slim frame beside the filter chips, in
+    // the space the second chip row leaves empty, top and bottom
+    // aligned with the two chip rows. One header block, no big card
+    // under the filters and no wasted space. Narrow screens stack
+    // the same slim frame under the chips instead of squeezing text.
+    public static final int FILES_CHIP_HEIGHT_DP = 38;
+    public static final int FILES_CHIP_GAP_DP = 8;
+    public static final int FILES_HEADER_MIN_SIDE_DP = 340;
+    public static final int FILES_EMPTY_TOP_DP = 12;
+    public static final int FILES_EMPTY_ICON_DP = 48;
+
+    /** Height of the two filter rows: the summary frame matches it. */
+    public static int filesSummaryHeightDp() {
+        return FILES_CHIP_HEIGHT_DP * 2 + FILES_CHIP_GAP_DP;
+    }
+
+    public static boolean filesHeaderSideBySide(int widthDp) {
+        return widthDp >= FILES_HEADER_MIN_SIDE_DP;
+    }
+
     // -------------------------------------------------- encode geometry
 
     /** The side resolution labels mean: 1080x2400 is a 1080p video. */

@@ -599,3 +599,53 @@ feed with exact size 3038570, versionCode 8), then verify live
 README, download URL and raw update.json. Source without
 README/update.json is pushed before the release so installed
 v1.3.0 never sees a 404 update.
+
+## v1.3.2 (versionCode 9): slim Files header + update prompt reliability
+
+User screenshot Files screen: filter chips, big "0 finished jobs"
+card below, half screen empty, and the v1.3.1 update prompt never
+arrived although the raw feed was live. Two fixes only.
+
+Research: Material 3 list pattern (filter chips directly under the
+header, summary as supporting facts, empty state compact with one
+action); Android HttpResponseCache guidance (force network response
+with Cache-Control no-cache) plus CDN stale feed behaviour.
+
+- Files header is one block: filters left, finished-jobs summary in
+  a slim frame beside them in the space the second chip row leaves
+  empty, frame height exactly the two chip rows (Logic policy,
+  84dp), top and bottom aligned. Saved space and Newest first pill
+  inside the frame. Narrow screens under 340dp stack the same slim
+  frame under the chips. Empty state is a compact card right under
+  the header with icon, one line and a Compress a video button;
+  filter-empty wording differs from history-empty.
+- Update prompt root causes: launch check throttled 15 minutes
+  (last check also saved on failure), and the raw feed fetch had
+  no cache bypass, so CDN/client layers could serve it stale.
+  Fix: launch check fresh on every app open when auto check is on,
+  manual check always fresh, metadata fetch uses cache busting
+  query (UpdateLogic.freshUrl), Cache-Control no-cache, Pragma
+  no-cache and setUseCaches(false) for both raw feed and API
+  fallback. A pending newer release from the background job
+  prompts immediately on launch, then the fresh check still runs.
+  Prompt guard now actually returns when already prompted this
+  session; explicit Settings taps force reopen. Background
+  periodic job unchanged.
+
+Tests: 274/274 (257 previous + 17 FilesUpdateTest: header height
+alignment, side-by-side boundary, empty compactness, fresh URL,
+launch check policy).
+APK dist/Zyro-Compress-v1.3.2.apk 3038570 bytes, versionCode 9,
+SHA-256 9620e3cc6144dc56d40a612a4c934d7700bd37c13e0ec9afd79301a30ee4a591,
+signing certificate identical to v1.3.1 (apksigner verified),
+zipalign OK, permissions unchanged, no em/en dash, no green.
+NOT TESTED on device: Files header look dark/light, empty state,
+update prompt from v1.3.1 on the user's phone. Nothing is called
+perfect, device verdict is the user's.
+
+Publish order: GitHub Release v1.3.2 with APK asset first
+(browser), then push README.md + update.json (parent prepares
+feed with exact size 3038570, versionCode 9), then verify live
+README, download URL and raw update.json. Source without
+README/update.json is pushed before the release so installed
+v1.3.1 never sees a 404 update.

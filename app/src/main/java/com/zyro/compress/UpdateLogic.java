@@ -261,4 +261,26 @@ public final class UpdateLogic {
                                           long intervalMs) {
         return lastCheckMs <= 0 || nowMs - lastCheckMs >= intervalMs;
     }
+
+    // -------------------------------------- v1.3.2 update freshness
+    // The launch check used to be throttled for 15 minutes and the
+    // raw feed could be served stale by the CDN, so a just published
+    // update never prompted. Launch and manual checks are now always
+    // fresh: no throttle, no-cache request headers, and a cache
+    // busting query so no layer can hand back an old feed. Only the
+    // periodic background job keeps its interval.
+    public static final String FRESH_CACHE_CONTROL = "no-cache";
+
+    /** Append a one-time query so CDN and client caches miss. */
+    public static String freshUrl(String url, long nowMs) {
+        if (url == null) return "";
+        String sep = url.contains("?") ? "&" : "?";
+        return url + sep + "zyro_ts=" + nowMs;
+    }
+
+    /** Launch check runs on every app open when auto check is on. */
+    public static boolean launchCheckDue(boolean autoCheckOn,
+                                         boolean alreadyRunning) {
+        return autoCheckOn && !alreadyRunning;
+    }
 }

@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
         root = new Ui.Backdrop(this, palette);
         setContentView(root);
         // Background update check job (15 min, network required) plus a
-        // throttled launch check after the splash. Tools stay offline;
+        // fresh launch check after the splash. Tools stay offline;
         // internet is used only for updates from GitHub.
         Updater.scheduleBackgroundCheck(this);
         // Notification permission is asked in context, when an update
@@ -1263,7 +1263,7 @@ public class MainActivity extends Activity {
                 UpdateLogic.Release rel = Updater.pendingRelease(this);
                 if (rel.usable()
                         && rel.versionCode > Updater.currentVersionCode(this)) {
-                    main.postDelayed(() -> promptUpdate(rel), 350);
+                    main.postDelayed(() -> promptUpdate(rel, true), 350);
                 } else {
                     checkUpdatesManual();
                 }
@@ -1286,7 +1286,7 @@ public class MainActivity extends Activity {
             installPendingUpdate();
         } else if (st == Updater.State.AVAILABLE) {
             UpdateLogic.Release rel = Updater.pendingRelease(this);
-            if (rel.usable()) promptUpdate(rel);
+            if (rel.usable()) promptUpdate(rel, true);
             else checkUpdatesManual();
         } else if (st == Updater.State.DOWNLOADING
                 || st == Updater.State.CHECKING) {
@@ -1330,11 +1330,15 @@ public class MainActivity extends Activity {
 
     /** Clear prompt before any download: version, size, what is new. */
     void promptUpdate(UpdateLogic.Release rel) {
+        promptUpdate(rel, false);
+    }
+
+    void promptUpdate(UpdateLogic.Release rel, boolean force) {
         if (isFinishing() || rel == null) return;
-        if (updatePromptShownFor == rel.versionCode
-                && Updater.state() == Updater.State.AVAILABLE) {
-            // Already prompted this session; Settings button reopens it
-            // only through an explicit tap, handled by resetting below.
+        if (!force && updatePromptShownFor == rel.versionCode) {
+            // Already prompted this session for this version; an
+            // explicit tap in Settings reopens it with force.
+            return;
         }
         updatePromptShownFor = rel.versionCode;
         android.app.Dialog dialog = new android.app.Dialog(this);
