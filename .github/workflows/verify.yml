@@ -76,7 +76,8 @@ jobs:
             sleep 12
             adb shell pidof com.zyro.compress
             adb logcat -d -t 2500 > build/emulator-logcat.txt
-            if grep -q "FATAL EXCEPTION" build/emulator-logcat.txt; then
+            if grep -A4 "FATAL EXCEPTION" build/emulator-logcat.txt \
+                | grep -q "Process: com.zyro.compress"; then
               tail -n 160 build/emulator-logcat.txt
               exit 1
             fi
