@@ -1890,7 +1890,9 @@ public class MainActivity extends Activity {
                                     + Logic.fallbackEngineNote(
                                         attempt.softwareDecoder,
                                         attempt.hdrSdr,
-                                        step.clearEffects);
+                                        step.clearEffects,
+                                        i == steps.size() - 1
+                                            && !attempt.softwareDecoder);
                             }
                         } else {
                             lastFailure = new Exception("Sample output was empty.");
