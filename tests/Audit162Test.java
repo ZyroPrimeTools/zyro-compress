@@ -34,6 +34,13 @@ public final class Audit162Test {
         }
         check(softwareDecodeRetry, "fallback includes software decoder retry");
         check(mutedSoftwareDecodeRetry, "fallback includes muted software decoder retry");
+        String engineNote = Logic.fallbackEngineNote(true, true, true);
+        check(engineNote.contains("video encoder remains automatic"),
+            "software decoder does not imply software encoder");
+        check(engineNote.contains("HDR input interpreted as SDR"),
+            "HDR fallback reported");
+        check(engineNote.contains("visual effects removed"),
+            "cleared effects reported");
         check(Logic.CHANGELOG_LINES[0].startsWith("v1.6.2"), "changelog");
         System.out.println("Audit162Test: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
