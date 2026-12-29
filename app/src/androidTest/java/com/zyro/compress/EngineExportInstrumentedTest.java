@@ -20,12 +20,12 @@ import java.io.File;
 @RunWith(AndroidJUnit4.class)
 public final class EngineExportInstrumentedTest {
 
-    @Test
+    @Test(timeout = 180_000)
     public void transcodesWithDefaultDecoder() throws Exception {
         transcode(false);
     }
 
-    @Test
+    @Test(timeout = 180_000)
     public void transcodesWithStrictSoftwareDecoder() throws Exception {
         transcode(true);
     }
@@ -53,7 +53,12 @@ public final class EngineExportInstrumentedTest {
         File output = new File(context.getCacheDir(),
             "zyro-ci-output-" + (softwareDecoder ? "software" : "default") + ".mp4");
         Engine engine = new Engine(context);
-        engine.run(spec, output, null);
+        try {
+            engine.run(spec, output, null);
+        } catch (Exception e) {
+            engine.cancel();
+            throw e;
+        }
 
         assertTrue("Encoder did not create an output file", output.isFile());
         assertTrue("Encoded output is empty", output.length() > 0);
