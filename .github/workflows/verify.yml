@@ -37,6 +37,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Check build scripts
+        run: |
+          bash -n build-apk.sh run-tests.sh
+          python3 -m py_compile tools/fetch_deps.py
       - name: Run regression tests
         run: |
           chmod +x ./run-tests.sh
