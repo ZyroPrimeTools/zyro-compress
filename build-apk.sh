@@ -56,7 +56,7 @@ for aar in deps/*.aar; do
       *) EXTRA_PACKAGES="${EXTRA_PACKAGES:+$EXTRA_PACKAGES:}$pkg" ;;
     esac
   fi
-  if [ -d "$dir/res" ] && [ -n "$(find "$dir/res" -type f | head -1)" ]; then
+  if [ -d "$dir/res" ] && [ -n "$(find "$dir/res" -type f -print -quit)" ]; then
     "$BT/aapt2" compile --dir "$dir/res" -o "$OUT/apk/deps/$name-res.zip"
     RES_ZIPS="$RES_ZIPS $OUT/apk/deps/$name-res.zip"
   fi
