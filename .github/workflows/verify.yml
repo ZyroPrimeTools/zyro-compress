@@ -167,7 +167,7 @@ jobs:
           script: |
             set -eu
             adb devices -l
-            adb install artifact/app-debug.apk
+            find artifact -name '*.apk' -print && adb install $(find artifact -name 'app-debug.apk' | head -1)
             adb shell am start -n com.zyro.compress/.MainActivity
             sleep 12
             adb shell pidof com.zyro.compress
