@@ -79,8 +79,8 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee build/apk-badging.txt
-          VERSION_NAME="$(sed -n 's/.*android:versionName="\\([^"]*\\)".*/\\1/p' app/src/main/AndroidManifest.xml | head -1)"
-          VERSION_CODE="$(sed -n 's/.*android:versionCode="\\([^"]*\\)".*/\\1/p' app/src/main/AndroidManifest.xml | head -1)"
+          VERSION_NAME="$(grep -o 'android:versionName="[^"]*"' app/src/main/AndroidManifest.xml | head -1 | cut -d'"' -f2)"
+          VERSION_CODE="$(grep -o 'android:versionCode="[^"]*"' app/src/main/AndroidManifest.xml | head -1 | cut -d'"' -f2)"
           test -n "$VERSION_NAME" && test -n "$VERSION_CODE"
           grep -q "package: name='com.zyro.compress' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" build/apk-badging.txt
           grep -q "sdkVersion:'24'" build/apk-badging.txt
@@ -207,8 +207,8 @@ jobs:
           set -eu
           chmod +x ./build-apk.sh
           ./build-apk.sh
-          VERSION_NAME="$(sed -n 's/.*android:versionName="\\([^"]*\\)".*/\\1/p' app/src/main/AndroidManifest.xml | head -1)"
-          VERSION_CODE="$(sed -n 's/.*android:versionCode="\\([^"]*\\)".*/\\1/p' app/src/main/AndroidManifest.xml | head -1)"
+          VERSION_NAME="$(grep -o 'android:versionName="[^"]*"' app/src/main/AndroidManifest.xml | head -1 | cut -d'"' -f2)"
+          VERSION_CODE="$(grep -o 'android:versionCode="[^"]*"' app/src/main/AndroidManifest.xml | head -1 | cut -d'"' -f2)"
           APK="dist/Zyro-Compress-v${VERSION_NAME}.apk"
           test -n "$VERSION_NAME" && test -n "$VERSION_CODE"
           test -s "$APK"

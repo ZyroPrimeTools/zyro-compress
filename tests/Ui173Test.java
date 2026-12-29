@@ -22,7 +22,7 @@ public final class Ui173Test {
         check(Logic.PAGE_BOTTOM_PAD_DP == 28, "no falto bottom blank");
         String ui = read("app/src/main/java/com/zyro/compress/Ui.java");
         check(ui.contains("0xFFF4F6FC, 0xFFE9EDF8"), "neutral light background");
-        check(ui.contains("0x5C14142E"), "light border strong");
+        check(ui.contains("0x3D465B78"), "light border strong");
         check(ui.contains("0x20FFFFFF, 0x55FFFFFF"), "dark card contrast");
         check(ui.contains("centerPlay"), "player centre play");
         check(ui.contains("setSplitTrack(false)"), "seek no teal split");
