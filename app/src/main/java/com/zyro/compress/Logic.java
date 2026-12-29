@@ -1426,20 +1426,56 @@ public final class Logic {
     // ---- v1.4 top audit helpers ----
     public static final int TOUCH_MIN_DP = 48;
     public static final int CHIP_HEIGHT_DP = 48;
-    // v1.5.1: the touch box stays 48dp, the drawn chip is slim.
-    // Drawing the full 48dp made every chip row look oversized on
-    // the user's phone even though the touch target was correct.
-    public static final int CHIP_VISUAL_HEIGHT_DP = 36;
+    // v1.5.3: middle size. Full 48dp drawn read oversized (v1.5.0),
+    // 36dp slim read cramped and, with padding wiped by the ripple
+    // background, text spilled past the pill (user 7:27 screenshots).
+    // 40dp drawn in the 48dp touch box is the premium middle.
+    public static final int CHIP_VISUAL_HEIGHT_DP = 40;
+    public static final int CHIP_H_PADDING_DP = 16;
+    public static final float CHIP_TEXT_SP = 12.5f;
     public static final int CHIP_VISUAL_INSET_DP =
         (CHIP_HEIGHT_DP - CHIP_VISUAL_HEIGHT_DP) / 2;
-    public static final int CHIP_RADIUS_DP = 18;
-    public static final int TONAL_VISUAL_HEIGHT_DP = 40;
+    public static final int CHIP_RADIUS_DP = 20;
+    public static final int TONAL_VISUAL_HEIGHT_DP = 44;
+    public static final int TONAL_H_PADDING_DP = 16;
     public static final int TONAL_VISUAL_INSET_DP =
         (TOUCH_MIN_DP - TONAL_VISUAL_HEIGHT_DP) / 2;
     public static final int SECTION_LABEL_TOP_DP = 14;
     public static final int SECTION_LABEL_BOTTOM_DP = 8;
     public static final int PAGE_BOTTOM_PAD_DP = 112;
     public static final int FLOW_ROW_GAP_DP = 0;
+
+    /** Measured chip width: text plus both side paddings. The pill
+     *  is always this wide, so text can never spill past it. */
+    public static double chipWidthDp(String label) {
+        return filesTextWidthDp(label, CHIP_TEXT_SP)
+            + CHIP_H_PADDING_DP * 2;
+    }
+
+    /** True when every label fits the content width at this screen
+     *  width (page padding 20dp each side), wrapping rows allowed. */
+    public static boolean chipLabelsFit(int screenWidthDp,
+                                        String[] labels) {
+        int content = screenWidthDp - 40;
+        for (String label : labels) {
+            if (chipWidthDp(label) > content) return false;
+        }
+        return true;
+    }
+
+    /** Hero social icon hit size: all icons fit inside the card
+     *  (page 20 + card 20 padding each side), never cut at the edge.
+     *  The old minimum 48dp overflowed and clipped the last icon. */
+    public static int heroIconHitDp(int screenWidthDp, int count) {
+        int content = screenWidthDp - 80;
+        int hit = count <= 0 ? 44 : content / count;
+        return Math.max(30, Math.min(48, hit));
+    }
+
+    public static boolean heroIconsFit(int screenWidthDp, int count) {
+        return heroIconHitDp(screenWidthDp, count) * count
+            <= screenWidthDp - 80;
+    }
 
     /** Filename tokens not chosen yet, in builder order. */
     public static String[] availableNameTokens(String[] chosen) {
@@ -2622,6 +2658,8 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.5.3: chip text always inside the pill, no tick marks, "
+            + "premium middle chip size, hero icons never cut.",
         "v1.5.2: manual update check always fresh, latest is only "
             + "claimed with fresh proof, Smart Scan selection states.",
         "v1.5.1: slim premium chips, clear section spacing, "

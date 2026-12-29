@@ -10,7 +10,7 @@ javac -encoding UTF-8 -d build/test-classes \
   app/src/main/java/com/zyro/compress/GifEncoder.java \
   tests/LogicTest.java tests/UpdateLogicTest.java tests/ReworkTest.java \
   tests/FixTest.java tests/PolishTest.java tests/Fix121Test.java tests/V130Test.java tests/GhostTest.java tests/FilesUpdateTest.java tests/Update133Test.java tests/Files134Test.java tests/Compress134Test.java tests/Feed135Test.java tests/Polish136Test.java tests/TopAudit140Test.java tests/Fix150ATest.java tests/Fix150BTest.java tests/Fix150CTest.java \
-  tests/Ui151Test.java tests/Update152Test.java
+  tests/Ui151Test.java tests/Update152Test.java tests/Ui153Test.java
 java -cp build/test-classes com.zyro.compress.LogicTest
 java -cp build/test-classes com.zyro.compress.UpdateLogicTest
 java -cp build/test-classes com.zyro.compress.ReworkTest
@@ -31,3 +31,4 @@ java -cp build/test-classes com.zyro.compress.Fix150BTest
 java -cp build/test-classes com.zyro.compress.Fix150CTest
 java -cp build/test-classes com.zyro.compress.Ui151Test
 java -cp build/test-classes com.zyro.compress.Update152Test
+java -cp build/test-classes com.zyro.compress.Ui153Test

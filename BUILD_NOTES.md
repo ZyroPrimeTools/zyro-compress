@@ -1181,3 +1181,41 @@ once caches expire; from v1.5.2 the manual check is fresh.
 Nothing called perfect.
 Publish order: Release v1.5.2 with APK first, then README/update.json
 exact size 3108202 versionCode 17, verify live.
+
+## v1.5.3 (versionCode 18): chip text inside pill, no tick marks
+
+User screenshots 2026-12-29 07:27 PKT (Smart Scan, Home, Files):
+chip text spilling past the pill, tick marks on buttons, Home View
+pill text outside, Platform Pass last social icon cut. User: UI
+fix ke bajaye gatya hota ja raha hai, tick mark button se hatao.
+
+Root cause: Ui.chip set side padding, then slimRipple called
+setBackground, which applies the drawable padding (InsetDrawable
+0,6,0,6) over the view padding and wiped the horizontal padding.
+The pill shrank to exact text width, so text spilled past its
+rounded ends. Same wipe in tonalButton, Home View pill, preset
+card gradient, platformChip, actionArea, speedChip, bitChip.
+
+Fix: padding applied after ripple in chip/tonal; new
+Ui.setBackgroundKeepPadding used by ripple/slimRipple and direct
+background swaps, so padding can never be wiped again. Tick mark
+removed from chips, PASS badge and preset card; selected shows by
+gradient alone (checkbox and toggle ticks stay, they are state
+controls not buttons). Middle size: chip visual 36 to 40dp,
+tonal 40 to 44dp, chip radius 20, side padding 16dp measured in
+Logic.chipWidthDp. Hero icons sized by Logic.heroIconHitDp so
+all social icons fit the card at 320/360/412dp, old minimum 48dp
+hit overflowed and clipped the last icon.
+
+Tests: 847/847 (798 previous + Ui153Test 49; Ui151Test size
+expectations moved to middle size, Fix150CTest changelog to
+v1.5.3). APK dist/Zyro-Compress-v1.5.3.apk 3108202 bytes,
+versionCode 18, SHA-256
+bc3aab3b658ce3df2d60c104fe132e6f5d994777e1f4dcf336eab147f6abdb9f,
+signing certificate identical to v1.5.2 (apksigner digest
+compared), zipalign OK, permissions unchanged, no em/en dash in
+changed files, no tick glyph left in Ui.java.
+NOT TESTED on device: Smart Scan, Files, Home screens on user
+phone dark/light, update banner. Nothing called perfect.
+Publish order: Release v1.5.3 with APK first, then
+README/update.json exact size 3108202 versionCode 18, verify live.

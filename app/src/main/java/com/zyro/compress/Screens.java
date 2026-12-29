@@ -740,9 +740,8 @@ final class Screens {
         Logic.Platform[] social = Logic.socialPlatforms();
         int screenDp = Math.round(a.getResources().getDisplayMetrics()
             .widthPixels / a.getResources().getDisplayMetrics().density);
-        int iconCircle = Math.max(36,
-            Math.min(44, (screenDp - 64 - 24) / Math.max(1, social.length)));
-        int iconHit = Math.max(Ui.TOUCH_MIN, iconCircle);
+        int iconHit = Logic.heroIconHitDp(screenDp, social.length);
+        int iconCircle = Math.max(30, iconHit - 4);
         for (int i = 0; i < social.length; i++) {
             Logic.Platform platform = social[i];
             FrameLayout circle = new FrameLayout(a);
@@ -2922,10 +2921,10 @@ final class Screens {
         LinearLayout chip = Ui.column(a);
         chip.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, 52), 1f));
-        chip.setPadding(Ui.dp(a, 11), Ui.dp(a, 7),
-            Ui.dp(a, 10), Ui.dp(a, 7));
         chip.setBackground(selected ? Ui.gradient(a, 15)
             : Ui.glass(a, a.palette, 15));
+        chip.setPadding(Ui.dp(a, 11), Ui.dp(a, 7),
+            Ui.dp(a, 10), Ui.dp(a, 7));
         LinearLayout top = Ui.row(a);
         if ("All presets".equals(name)) {
             top.addView(Ui.icon(a, "sliders", 17,
@@ -3093,9 +3092,9 @@ final class Screens {
             if (!advancedOn) {
                 // Disabled reads disabled: muted solid, no alpha.
                 bitChip.setTextColor(a.palette.muted);
-                bitChip.setBackground(Ui.slimSurface(a,
-                    Ui.glass(a, a.palette, 18),
-                    Logic.CHIP_VISUAL_INSET_DP));
+                Ui.setBackgroundKeepPadding(bitChip,
+                    Ui.slimSurface(a, Ui.glass(a, a.palette, 20),
+                        Logic.CHIP_VISUAL_INSET_DP));
                 bitChip.setContentDescription(
                     (kb == 0 ? "Auto" : (kb / 1000) + " Mbps")
                         + ", off in target mode");
@@ -3318,7 +3317,8 @@ final class Screens {
                 card.setPadding(Ui.dp(a, 16), Ui.dp(a, 13),
                     Ui.dp(a, 16), Ui.dp(a, 13));
                 if (state.qualityPreset == i) {
-                    card.setBackground(Ui.gradient(a, 22));
+                    Ui.setBackgroundKeepPadding(card,
+                        Ui.gradient(a, 22));
                 }
                 LinearLayout row = Ui.row(a);
                 LinearLayout textCol = Ui.column(a);
@@ -3330,7 +3330,6 @@ final class Screens {
                 textCol.addView(Ui.text(a, q.summary(), 12,
                     sel ? 0xEBFFFFFF : a.palette.muted, false));
                 row.addView(textCol);
-                if (sel) row.addView(Ui.icon(a, "check", 20, Color.WHITE));
                 card.addView(row);
                 final int index = i;
                 Ui.ripple(card, a.palette, 22);
@@ -3797,9 +3796,9 @@ final class Screens {
         col.addView(Ui.spacer(a, 22));
 
         LinearLayout actionArea = Ui.column(a);
+        actionArea.setBackground(Ui.sheetSurface(a, a.palette));
         actionArea.setPadding(Ui.dp(a, 20), Ui.dp(a, 10),
             Ui.dp(a, 20), Ui.dp(a, 14));
-        actionArea.setBackground(Ui.sheetSurface(a, a.palette));
         final Long finalTarget = targetBytes;
         final int finalVideoBitrate = videoBitrate;
         final int effAudio = effectiveAudioBps;
@@ -5627,7 +5626,7 @@ final class Screens {
                     + state.states[i],
                 11.5f, a.palette.muted, false));
             row.addView(infoCol);
-            if ("PASS \u2713".equals(state.states[i])) {
+            if ("PASS".equals(state.states[i])) {
                 row.addView(Ui.passBadge(a, a.palette, true));
             }
             card.addView(row);
@@ -5865,7 +5864,7 @@ final class Screens {
                     @Override public void onDone(
                             MainActivity.ResultData data) {
                         state.states[index] =
-                            Boolean.TRUE.equals(data.pass) ? "PASS \u2713"
+                            Boolean.TRUE.equals(data.pass) ? "PASS"
                             : Boolean.FALSE.equals(data.pass)
                                 ? "Over limit"
                                 : "Done \u00b7 "

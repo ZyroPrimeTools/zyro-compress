@@ -244,10 +244,11 @@ public final class Ui {
         d.setCornerRadius(dp(c, 14));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         b.setBackground(slimSurface(c, d, Logic.TONAL_VISUAL_INSET_DP));
-        b.setPadding(dp(c, 13), 0, dp(c, 13), 0);
         b.setSingleLine(true);
         b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, TOUCH_MIN)));
         slimRipple(b, p, 14, Logic.TONAL_VISUAL_INSET_DP);
+        b.setPadding(dp(c, Logic.TONAL_H_PADDING_DP), 0,
+            dp(c, Logic.TONAL_H_PADDING_DP), 0);
         pressable(b);
         b.setOnClickListener(v -> {
             if (c instanceof MainActivity) ((MainActivity) c).hapticTick(v);
@@ -382,7 +383,7 @@ public final class Ui {
 
     public static TextView chip(Context c, Palette p, String label,
                                 boolean selected, View.OnClickListener click) {
-        TextView b = text(c, selected ? "\u2713 " + label : label, 12.5f,
+        TextView b = text(c, label, Logic.CHIP_TEXT_SP,
             selected ? Color.WHITE : p.text, true);
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
@@ -398,7 +399,6 @@ public final class Ui {
         }
         b.setBackground(slimSurface(c, surface,
             Logic.CHIP_VISUAL_INSET_DP));
-        b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         LinearLayout.LayoutParams params =
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, Logic.CHIP_HEIGHT_DP));
         params.setMargins(0, 0, dp(c, 8), 0);
@@ -407,6 +407,12 @@ public final class Ui {
         b.setContentDescription(label + (selected ? ", selected" : ""));
         slimRipple(b, p, Logic.CHIP_RADIUS_DP,
             Logic.CHIP_VISUAL_INSET_DP);
+        // Padding AFTER the ripple background: setBackground applies
+        // the drawable padding and wiped the side padding, so the
+        // pill shrank to text width and text spilled past its
+        // rounded ends (user 7:27 screenshots). Never reorder.
+        b.setPadding(dp(c, Logic.CHIP_H_PADDING_DP), 0,
+            dp(c, Logic.CHIP_H_PADDING_DP), 0);
         pressable(b);
         b.setOnClickListener(v -> {
             if (c instanceof MainActivity) ((MainActivity) c).hapticTick(v);
@@ -417,7 +423,7 @@ public final class Ui {
     }
 
     public static TextView passBadge(Context c, Palette p, boolean pass) {
-        return passBadge(c, p, pass, pass ? "PASS \u2713" : "OVER LIMIT");
+        return passBadge(c, p, pass, pass ? "PASS" : "OVER LIMIT");
     }
 
     public static TextView passBadge(Context c, Palette p, boolean pass,
@@ -651,6 +657,17 @@ public final class Ui {
         }
     }
 
+    /** setBackground applies the drawable padding over the view
+     *  padding. Preserve the view padding so text never loses its
+     *  side space and spills past a pill or card edge. */
+    public static void setBackgroundKeepPadding(View v,
+            android.graphics.drawable.Drawable d) {
+        int l = v.getPaddingLeft(), t = v.getPaddingTop();
+        int r = v.getPaddingRight(), b = v.getPaddingBottom();
+        v.setBackground(d);
+        v.setPadding(l, t, r, b);
+    }
+
     public static void ripple(View v, Palette p, float radiusDp) {
         // Wrapping a ripple in another ripple doubles the hold glow.
         if (v.getBackground() instanceof RippleDrawable) return;
@@ -661,7 +678,7 @@ public final class Ui {
         RippleDrawable ripple = new RippleDrawable(
             ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14142E),
             v.getBackground(), mask);
-        v.setBackground(ripple);
+        setBackgroundKeepPadding(v, ripple);
     }
 
     /** Ripple clipped to the slim drawn surface, not touch box. */
@@ -677,7 +694,7 @@ public final class Ui {
                 dp(v.getContext(), insetDp))
             : maskShape;
         boolean dark = p == null || p.dark;
-        v.setBackground(new RippleDrawable(
+        setBackgroundKeepPadding(v, new RippleDrawable(
             ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14142E),
             v.getBackground(), mask));
     }
@@ -1816,8 +1833,8 @@ public final class Ui {
             speedChip.setGravity(Gravity.CENTER);
             speedChip.setMinHeight(dp(c, TOUCH_MIN));
             speedChip.setMinWidth(dp(c, 52));
-            speedChip.setPadding(dp(c, 8), 0, dp(c, 8), 0);
             speedChip.setBackground(solid(c, 0x33FFFFFF, 999));
+            speedChip.setPadding(dp(c, 10), 0, dp(c, 10), 0);
             speedChip.setContentDescription("Playback speed");
             pressable(speedChip);
             speedChip.setOnClickListener(v -> {

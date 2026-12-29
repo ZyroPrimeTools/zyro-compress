@@ -15,11 +15,11 @@ public final class Ui151Test {
     public static void main(String[] args) {
         // Touch stays Material 48dp, drawn chip is slim.
         check(Logic.CHIP_HEIGHT_DP == 48, "chip touch 48");
-        check(Logic.CHIP_VISUAL_HEIGHT_DP == 36, "chip visual slim 36");
-        check(Logic.CHIP_VISUAL_INSET_DP == 6, "chip inset centres visual");
+        check(Logic.CHIP_VISUAL_HEIGHT_DP == 40, "chip visual middle 40");
+        check(Logic.CHIP_VISUAL_INSET_DP == 4, "chip inset centres visual");
         check(Logic.CHIP_HEIGHT_DP - 2 * Logic.CHIP_VISUAL_INSET_DP
                 == Logic.CHIP_VISUAL_HEIGHT_DP, "chip visual math");
-        check(Logic.TONAL_VISUAL_HEIGHT_DP == 40, "tonal visual slim");
+        check(Logic.TONAL_VISUAL_HEIGHT_DP == 44, "tonal visual middle");
         check(Logic.TOUCH_MIN_DP - 2 * Logic.TONAL_VISUAL_INSET_DP
                 == Logic.TONAL_VISUAL_HEIGHT_DP, "tonal visual math");
         check(Logic.FLOW_ROW_GAP_DP == 0, "flow rows no extra gap");
