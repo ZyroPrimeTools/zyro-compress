@@ -70,6 +70,157 @@ public final class Logic {
         return Math.max(90, Math.min(340, normalMs));
     }
 
+    /**
+     * Screen swap policy after the v1.2.0 ghosting bug. A refresh is
+     * an instant in-place swap and a navigation animates only the new
+     * screen, so two content screens are never alive together and a
+     * cancelled animation can never leave a translucent old screen.
+     */
+    public static int screenMotionMs(boolean refresh, boolean reduceMotion) {
+        if (refresh || reduceMotion) return 0;
+        return 190;
+    }
+
+    // -------------------------------------------------- encode geometry
+
+    /** The side resolution labels mean: 1080x2400 is a 1080p video. */
+    public static int shortSide(int width, int height) {
+        if (width <= 0) return Math.max(0, height);
+        if (height <= 0) return width;
+        return Math.min(width, height);
+    }
+
+    public static String resolutionLabel(int width, int height) {
+        int side = shortSide(width, height);
+        if (side >= 2160) return "4K";
+        if (side >= 1440) return "1440p";
+        if (side >= 1080) return "1080p";
+        if (side >= 720) return "720p";
+        if (side >= 480) return "480p";
+        if (side > 0) return side + "p";
+        return "Video";
+    }
+
+    private static int evenDown(double value) {
+        int v = (int) Math.floor(value);
+        if (v % 2 != 0) v--;
+        return Math.max(2, v);
+    }
+
+    /**
+     * Exact encoder size for a resolution cap. The cap limits the
+     * short side, aspect is preserved, nothing is upscaled and both
+     * sides are even. The old height-only scaling turned a portrait
+     * 1080x2400 screen recording into a narrow 486x1080 frame, which
+     * some phone encoders reject with a frame processing error.
+     */
+    public static int[] encodeSize(int srcWidth, int srcHeight,
+                                   int capShortSide) {
+        int w = srcWidth > 0 ? srcWidth : 1280;
+        int h = srcHeight > 0 ? srcHeight : 720;
+        int side = shortSide(w, h);
+        double scale = capShortSide > 0 && side > capShortSide
+            ? (double) capShortSide / side : 1.0;
+        return new int[]{evenDown(w * scale), evenDown(h * scale)};
+    }
+
+    /** One encoder attempt in the automatic fallback chain. */
+    public static final class FallbackStep {
+        public final boolean h265;
+        public final int capShortSide; // 0 = original size
+        public final int frameRate;    // 0 = original frame rate
+        public final int volumePercent;
+        public final String label;
+        FallbackStep(boolean h265, int cap, int fps, int volume,
+                     String label) {
+            this.h265 = h265; this.capShortSide = cap;
+            this.frameRate = fps; this.volumePercent = volume;
+            this.label = label;
+        }
+        String key() {
+            return h265 + "/" + capShortSide + "/" + frameRate
+                + "/" + volumePercent;
+        }
+    }
+
+    /**
+     * Attempts from the user's chosen settings down to the safest
+     * encoder setting this phone is likely to accept: H.264, smaller
+     * even size, original frame rate, untouched audio. Duplicates are
+     * removed, so a job never retries the exact setting that failed.
+     */
+    public static java.util.List<FallbackStep> fallbackSteps(
+            boolean h265, int capShortSide, int frameRate,
+            int volumePercent, int srcWidth, int srcHeight,
+            boolean removeVideo) {
+        java.util.List<FallbackStep> out = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        addStep(out, seen, new FallbackStep(h265, capShortSide,
+            frameRate, volumePercent, "Chosen settings"));
+        if (removeVideo) {
+            addStep(out, seen, new FallbackStep(false, 0, 0, 100,
+                "Safe audio settings"));
+            return out;
+        }
+        int effectiveCap = capShortSide > 0 ? capShortSide
+            : shortSide(srcWidth, srcHeight);
+        addStep(out, seen, new FallbackStep(false, capShortSide, 0, 100,
+            "H.264 compatible"));
+        for (int cap : new int[]{1080, 720, 480, 360}) {
+            if (cap < effectiveCap) {
+                addStep(out, seen, new FallbackStep(false, cap, 0, 100,
+                    "H.264 at " + cap + "p"));
+            }
+        }
+        return out;
+    }
+
+    private static void addStep(java.util.List<FallbackStep> out,
+                                java.util.Set<String> seen,
+                                FallbackStep step) {
+        if (seen.add(step.key())) out.add(step);
+    }
+
+    /**
+     * Plain English for an export failure, with the next step. The
+     * raw Media3 message is never shown on its own.
+     */
+    public static String exportErrorMessage(String codeName, String raw) {
+        String code = codeName == null ? "" : codeName;
+        String low = raw == null ? "" : raw.toLowerCase(Locale.US);
+        if (code.contains("NO_PERMISSION") || low.contains("permission")) {
+            return "Zyro Compress no longer has access to that video. "
+                + "Pick it again and try once more.";
+        }
+        if (code.contains("FILE_NOT_FOUND")
+                || low.contains("no such file")) {
+            return "That video file could not be found. "
+                + "It may have been moved or deleted. Pick it again.";
+        }
+        if (code.contains("DECOD") || low.contains("decoder")) {
+            return "This phone could not read that video format. "
+                + "Try a different video, or convert it first.";
+        }
+        if (code.contains("AUDIO_PROCESSING")) {
+            return "The audio in this video could not be processed. "
+                + "Try Mute in the options, then compress again.";
+        }
+        if (code.contains("MUXING")) {
+            return "The finished file could not be written. "
+                + "Check free storage, then try again.";
+        }
+        if (code.contains("ENCOD") || code.contains("FRAME_PROCESSING")
+                || low.contains("encoder") || low.contains("codec")
+                || low.contains("frame processing")) {
+            return "This phone encoder rejected those settings, even "
+                + "after safer retries. Try H.264 Compatible with "
+                + "720p resolution.";
+        }
+        if (low.contains("cancel")) return "Cancelled";
+        return "Compression failed on this video. Try H.264 Compatible "
+            + "with a lower resolution, or pick the video again.";
+    }
+
     private static String trimNum(double v) {
         if (v == Math.round(v)) return String.valueOf(Math.round(v));
         return String.format(Locale.US, "%.1f", v);

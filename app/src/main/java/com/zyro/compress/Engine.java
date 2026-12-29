@@ -41,7 +41,11 @@ public final class Engine {
         public int videoBitrate = 0;      // 0 = encoder default
         public int audioBitrate = 128_000;
         public boolean h265 = true;
-        public int targetHeight = 0;      // 0 = keep original
+        public int targetHeight = 0;      // exact output height, 0 = original
+        public int targetWidth = 0;       // exact output width, 0 = original
+        public int capShortSide = 0;      // resolution cap for fallback plan
+        public int sourceWidth = 0;
+        public int sourceHeight = 0;
         public int frameRate = 0;         // 0 = keep original
         public boolean mute = false;
         public boolean removeVideo = false;
@@ -54,7 +58,10 @@ public final class Engine {
             JobSpec s = new JobSpec();
             s.input = input; s.videoBitrate = videoBitrate;
             s.audioBitrate = audioBitrate; s.h265 = h265;
-            s.targetHeight = targetHeight; s.frameRate = frameRate;
+            s.targetHeight = targetHeight; s.targetWidth = targetWidth;
+            s.capShortSide = capShortSide;
+            s.sourceWidth = sourceWidth; s.sourceHeight = sourceHeight;
+            s.frameRate = frameRate;
             s.mute = mute; s.removeVideo = removeVideo;
             s.trimStartMs = trimStartMs; s.trimEndMs = trimEndMs;
             s.speed = speed; s.volumePercent = volumePercent;
@@ -137,8 +144,12 @@ public final class Engine {
 
         List<AudioProcessor> audioProcessors = new ArrayList<>();
         List<Effect> videoEffects = new ArrayList<>();
-        if (spec.targetHeight > 0 && !spec.removeVideo) {
-            videoEffects.add(Presentation.createForHeight(spec.targetHeight));
+        if (spec.targetWidth > 0 && spec.targetHeight > 0
+                && !spec.removeVideo) {
+            // Exact even size, aspect preserved by Logic.encodeSize.
+            videoEffects.add(Presentation.createForWidthAndHeight(
+                spec.targetWidth, spec.targetHeight,
+                Presentation.LAYOUT_SCALE_TO_FIT));
         }
         if (spec.frameRate > 0 && !spec.removeVideo) {
             // EditedMediaItem.setFrameRate is ignored for video inputs,
@@ -220,7 +231,9 @@ public final class Engine {
                                     ExportResult result,
                                     ExportException exception) {
                     done.set(true);
-                    failure.set(new Exception(friendlyError(exception)));
+                    failure.set(new Exception(Logic.exportErrorMessage(
+                        exception.getErrorCodeName(),
+                        exception.getMessage())));
                     latch.countDown();
                 }
             })
@@ -229,20 +242,6 @@ public final class Engine {
         t.start(edited.build(), output.getAbsolutePath());
         if (listener != null) listener.onProgress(0);
         main.postDelayed(poller, 400);
-    }
-
-    private String friendlyError(Exception e) {
-        String msg = e.getMessage() == null ? "" : e.getMessage();
-        String low = msg.toLowerCase();
-        if (low.contains("cancel")) return "Cancelled";
-        if (low.contains("codec") || low.contains("encoder")) {
-            return "This phone could not encode that setting. "
-                + "Try H.264 or a lower resolution.";
-        }
-        if (low.contains("format") || low.contains("unsupported")) {
-            return "This video format is not supported by the phone encoder.";
-        }
-        return "Compression failed. " + msg.substring(0, Math.min(140, msg.length()));
     }
 
     /** Real PCM gain so the volume setting genuinely changes audio. */

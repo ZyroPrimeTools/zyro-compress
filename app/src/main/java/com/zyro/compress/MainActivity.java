@@ -24,7 +24,6 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -50,6 +49,10 @@ public class MainActivity extends Activity {
 
     Ui.Backdrop root;
     View currentContent;
+    int screenGeneration = 0;
+    View toastView;
+    int toastGeneration = 0;
+    String lastActivityShown = "";
     boolean refreshNext = false;
     boolean backNext = false;
     long lastHapticMs = 0;
@@ -190,10 +193,45 @@ public class MainActivity extends Activity {
         if (root != null) root.setPalette(palette, motionEnabled());
     }
 
+    /**
+     * In-app message pill pinned above the tab bar. The system toast
+     * floated over the middle of the screen on the user's phone.
+     * One pill at a time, removed by generation so a rapid second
+     * message can never leave the first one stuck on screen.
+     */
     void toast(String msg) {
-        Toast.makeText(this, msg,
-            msg != null && msg.length() > 42
-                ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+        if (msg == null || msg.isEmpty() || root == null) return;
+        final int generation = ++toastGeneration;
+        if (toastView != null) {
+            toastView.animate().cancel();
+            root.removeView(toastView);
+            toastView = null;
+        }
+        TextView pill = Ui.text(this, msg, 13, palette.text, true);
+        pill.setGravity(Gravity.CENTER);
+        pill.setBackground(Ui.glass(this, palette, 999));
+        pill.setPadding(Ui.dp(this, 18), Ui.dp(this, 11),
+            Ui.dp(this, 18), Ui.dp(this, 11));
+        pill.setElevation(Ui.dp(this, 16));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(Ui.dp(this, 24), 0, Ui.dp(this, 24), Ui.dp(this, 104));
+        root.addView(pill, lp);
+        toastView = pill;
+        if (motionEnabled()) {
+            pill.setAlpha(0f);
+            pill.setTranslationY(Ui.dp(this, 10));
+            pill.animate().alpha(1f).translationY(0f).setDuration(180)
+                .setInterpolator(new DecelerateInterpolator()).start();
+        }
+        main.postDelayed(() -> {
+            if (generation == toastGeneration && toastView == pill) {
+                root.removeView(pill);
+                toastView = null;
+            }
+        }, msg.length() > 42 ? 3400 : 2300);
     }
 
     /**
@@ -220,10 +258,16 @@ public class MainActivity extends Activity {
 
     /**
      * Swap screens above the persistent backdrop.
-     * Navigation: soft fade and rise, back slides the other way.
-     * Refresh (chip tap, filter, slider): the new state crossfades
-     * over the old one in place with scroll preserved, so there is
-     * never a black blink or a jump to the top.
+     *
+     * Ghosting fix: the old screen is removed synchronously before
+     * the new one is added, so exactly one content screen exists at
+     * any moment. v1.2.0 crossfaded the new screen over the old and
+     * removed the old in an animation end action; a rapid second
+     * tap cancelled that action and left translucent screens stacked
+     * forever. Now only the new screen animates, over the backdrop,
+     * and a generation guard resets it if a newer swap interrupts.
+     * Refresh (chip tap, filter, slider) swaps instantly in place
+     * with scroll preserved: no blink, no fade, no ghost.
      */
     void setScreen(View content) {
         jobUiListener = null;
@@ -231,12 +275,24 @@ public class MainActivity extends Activity {
         boolean back = backNext;
         refreshNext = false;
         backNext = false;
+        final int generation = ++screenGeneration;
         View old = currentContent;
         int scrollY = 0;
         if (refresh && old != null) {
             ScrollView oldScroll = findScroll(old);
             if (oldScroll != null) scrollY = oldScroll.getScrollY();
         }
+        if (old != null) old.animate().cancel();
+        if (toastView != null) toastView.animate().cancel();
+        toastView = null;
+        toastGeneration++;
+        root.removeAllViews();
+        content.animate().cancel();
+        content.setAlpha(1f);
+        content.setTranslationX(0f);
+        content.setTranslationY(0f);
+        content.setScaleX(1f);
+        content.setScaleY(1f);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT);
@@ -247,37 +303,29 @@ public class MainActivity extends Activity {
             ScrollView newScroll = findScroll(content);
             if (newScroll != null) {
                 int y = scrollY;
-                newScroll.post(() -> newScroll.scrollTo(0, y));
+                newScroll.post(() -> {
+                    if (generation == screenGeneration) {
+                        newScroll.scrollTo(0, y);
+                    }
+                });
             }
         }
-        if (old == null || !mainShown || !motionEnabled()) {
-            if (old != null) root.removeView(old);
-            return;
-        }
-        if (refresh) {
-            content.setAlpha(0f);
-            content.animate().alpha(1f)
-                .setDuration(Logic.motionDurationMs(false, 130))
-                .setInterpolator(new DecelerateInterpolator())
-                .withEndAction(() -> root.removeView(old))
-                .start();
-            return;
-        }
+        int duration = Logic.screenMotionMs(refresh, !motionEnabled());
+        if (old == null || !mainShown || duration == 0) return;
         content.setAlpha(0f);
-        content.setTranslationY(Ui.dp(this, back ? 0 : 14));
-        content.setTranslationX(Ui.dp(this, back ? -18 : 0));
-        content.setScaleX(0.992f);
-        content.setScaleY(0.992f);
+        content.setTranslationY(Ui.dp(this, back ? 0 : 12));
+        content.setTranslationX(Ui.dp(this, back ? -16 : 0));
         content.animate().alpha(1f).translationY(0f).translationX(0f)
-            .scaleX(1f).scaleY(1f)
-            .setDuration(Logic.motionDurationMs(false, 250))
+            .setDuration(duration)
             .setInterpolator(new DecelerateInterpolator())
-            .withEndAction(() -> root.removeView(old))
+            .withEndAction(() -> {
+                if (generation == screenGeneration) {
+                    content.setAlpha(1f);
+                    content.setTranslationX(0f);
+                    content.setTranslationY(0f);
+                }
+            })
             .start();
-        old.animate().alpha(0.35f)
-            .setDuration(Logic.motionDurationMs(false, 200))
-            .start();
-        staggerChildren(content);
     }
 
     private ScrollView findScroll(View v) {
@@ -292,36 +340,16 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    /** Cards settle in one after another, capped so it stays snappy. */
-    private void staggerChildren(View content) {
-        ScrollView scroll = findScroll(content);
-        if (scroll == null || scroll.getChildCount() == 0) return;
-        View child = scroll.getChildAt(0);
-        if (!(child instanceof ViewGroup)) return;
-        ViewGroup col = (ViewGroup) child;
-        int count = Math.min(col.getChildCount(), 14);
-        for (int i = 0; i < count; i++) {
-            View item = col.getChildAt(i);
-            if (item.getHeight() == 0 && item instanceof android.widget.Space) {
-                continue;
-            }
-            item.setAlpha(0f);
-            item.setTranslationY(Ui.dp(this, 12));
-            item.animate().alpha(1f).translationY(0f)
-                .setStartDelay(Math.min(i * 22L, 180L))
-                .setDuration(Logic.motionDurationMs(false, 260))
-                .setInterpolator(new DecelerateInterpolator())
-                .start();
-        }
-    }
-
     // ------------------------------------------------------------ picking
 
     void pickVideo(PickCallback callback) {
         pickCallback = callback;
+        jobError = null;
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("video/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(
             Intent.createChooser(intent, "Select a video"), REQ_PICK_ONE);
     }
@@ -332,19 +360,40 @@ public class MainActivity extends Activity {
         intent.setType("video/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(
             Intent.createChooser(intent, "Select videos"), REQ_PICK_MANY);
     }
 
     void pickVideoInfo(java.util.function.Consumer<Store.VideoInfo> action) {
         pickVideo(uri -> {
-            Store.VideoInfo info = Store.videoInfo(this, uri);
-            if (info == null || info.durationMs <= 0) {
-                toast("Could not read that video. Try another file.");
-            } else {
-                action.accept(info);
-            }
+            // Metadata for a very long video can take a moment; keep
+            // it off the main thread so the UI never freezes.
+            thumbExecutor.execute(() -> {
+                Store.VideoInfo info = Store.videoInfo(this, uri);
+                main.post(() -> {
+                    if (info == null || info.durationMs <= 0) {
+                        toast("Could not read that video. "
+                            + "Try another file.");
+                    } else {
+                        action.accept(info);
+                    }
+                });
+            });
         });
+    }
+
+    /** Keep read access for as long as the picker allows it. */
+    private void persistReadAccess(Uri uri) {
+        if (uri == null) return;
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+            // Samsung gallery grants a session grant instead; the job
+            // runs in this session, so that is enough.
+        }
     }
 
     @Override
@@ -353,14 +402,18 @@ public class MainActivity extends Activity {
         if (resultCode != RESULT_OK || data == null) return;
         if (requestCode == REQ_PICK_ONE && data.getData() != null
                 && pickCallback != null) {
+            persistReadAccess(data.getData());
             pickCallback.onPicked(data.getData());
         } else if (requestCode == REQ_PICK_MANY && pickManyCallback != null) {
             List<Uri> uris = new ArrayList<>();
             if (data.getClipData() != null) {
                 for (int i = 0; i < data.getClipData().getItemCount(); i++) {
-                    uris.add(data.getClipData().getItemAt(i).getUri());
+                    Uri uri = data.getClipData().getItemAt(i).getUri();
+                    persistReadAccess(uri);
+                    uris.add(uri);
                 }
             } else if (data.getData() != null) {
+                persistReadAccess(data.getData());
                 uris.add(data.getData());
             }
             if (!uris.isEmpty()) pickManyCallback.onPicked(uris);
@@ -426,11 +479,65 @@ public class MainActivity extends Activity {
             File tmp = new File(getCacheDir(),
                 "job_" + System.currentTimeMillis() + "." + ext);
             try {
+                // Automatic encoder fallback: if this phone rejects
+                // the chosen settings, retry with safer ones instead
+                // of failing the whole job. The user sees each step.
                 Engine.JobSpec current = spec;
-                engine.run(current, tmp, pct -> {
-                    jobProgress = pct;
-                    notifyJobUi();
-                });
+                String fallbackNote = "";
+                Exception lastFailure = null;
+                boolean encoded = false;
+                java.util.List<Logic.FallbackStep> steps =
+                    Logic.fallbackSteps(spec.h265, spec.capShortSide,
+                        spec.frameRate, spec.volumePercent,
+                        info.width, info.height, spec.removeVideo);
+                for (int i = 0; i < steps.size(); i++) {
+                    if (cancelRequested) break;
+                    Logic.FallbackStep step = steps.get(i);
+                    Engine.JobSpec attempt = spec.copy();
+                    attempt.h265 = step.h265;
+                    attempt.frameRate = step.frameRate;
+                    attempt.volumePercent = step.volumePercent;
+                    if (!attempt.removeVideo) {
+                        int[] size = Logic.encodeSize(info.width,
+                            info.height, step.capShortSide);
+                        boolean scaled = step.capShortSide > 0
+                            && Logic.shortSide(info.width, info.height)
+                                > step.capShortSide;
+                        attempt.targetWidth = scaled ? size[0] : 0;
+                        attempt.targetHeight = scaled ? size[1] : 0;
+                    }
+                    if (i > 0) {
+                        jobStatus = "Encoder refused, retrying: "
+                            + step.label;
+                        jobProgress = 0;
+                        notifyJobUi();
+                    }
+                    try {
+                        engine.run(attempt, tmp, pct -> {
+                            jobProgress = pct;
+                            notifyJobUi();
+                        });
+                        if (tmp.length() > 0) {
+                            current = attempt;
+                            encoded = true;
+                            if (i > 0) {
+                                fallbackNote = "Finished with safer "
+                                    + "encoder settings (" + step.label
+                                    + "). ";
+                            }
+                            break;
+                        }
+                        lastFailure = new Exception(
+                            "Output file was empty.");
+                    } catch (Exception e) {
+                        if (cancelRequested) throw e;
+                        lastFailure = e;
+                    }
+                }
+                if (!encoded) {
+                    throw lastFailure != null ? lastFailure
+                        : new Exception("Compression failed.");
+                }
                 long actual = tmp.length();
                 boolean retried = false;
                 if (limitBytes != null && actual > limitBytes
@@ -442,12 +549,41 @@ public class MainActivity extends Activity {
                     retry.videoBitrate = Logic.retryVideoBitrate(
                         current.videoBitrate, current.audioBitrate,
                         actual, limitBytes);
-                    engine.run(retry, tmp, pct -> {
-                        jobProgress = pct;
-                        notifyJobUi();
-                    });
-                    actual = tmp.length();
-                    retried = true;
+                    File retryTmp = new File(getCacheDir(),
+                        "job_retry_" + System.currentTimeMillis()
+                            + "." + ext);
+                    try {
+                        engine.run(retry, retryTmp, pct -> {
+                            jobProgress = pct;
+                            notifyJobUi();
+                        });
+                        if (retryTmp.length() > 0) {
+                            // Keep the smaller measured result.
+                            if (retryTmp.length() < actual) {
+                                try (java.io.InputStream in =
+                                         new java.io.FileInputStream(
+                                             retryTmp);
+                                     java.io.OutputStream out =
+                                         new java.io.FileOutputStream(
+                                             tmp)) {
+                                    byte[] buf = new byte[64 * 1024];
+                                    int n;
+                                    while ((n = in.read(buf)) > 0) {
+                                        out.write(buf, 0, n);
+                                    }
+                                }
+                                actual = tmp.length();
+                            }
+                            retried = true;
+                        }
+                    } catch (Exception ignored) {
+                        // The first finished file is kept. A failed
+                        // size retry must never lose a good result.
+                        if (cancelRequested) throw ignored;
+                    } finally {
+                        //noinspection ResultOfMethodCallIgnored
+                        retryTmp.delete();
+                    }
                 }
                 if (actual <= 0) throw new Exception("Output file was empty.");
                 boolean autoSave = prefs.autoSave();
@@ -476,6 +612,7 @@ public class MainActivity extends Activity {
                 Boolean pass = limitBytes == null ? null
                     : Logic.isPass(actual, limitBytes);
                 StringBuilder note = new StringBuilder();
+                note.append(fallbackNote);
                 if (retried) note.append("Auto retried once. ");
                 if (Boolean.TRUE.equals(pass)) {
                     note.append("Measured file is inside the limit.");
@@ -809,7 +946,12 @@ public class MainActivity extends Activity {
         }
         if ("Activity".equals(tab)) {
             jobUiListener = () -> {
-                if ("Activity".equals(currentTab)) showMain("Activity");
+                if (!"Activity".equals(currentTab)) return;
+                String shown = jobRunning + "/" + jobProgress + "/"
+                    + jobStatus + "/" + jobError;
+                if (shown.equals(lastActivityShown)) return;
+                lastActivityShown = shown;
+                showMain("Activity");
             };
         }
     }

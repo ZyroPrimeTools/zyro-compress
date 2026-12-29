@@ -45,13 +45,9 @@ public final class Store {
         }
 
         public String resolutionLabel() {
-            if (height >= 2160) return "4K";
-            if (height >= 1440) return "1440p";
-            if (height >= 1080) return "1080p";
-            if (height >= 720) return "720p";
-            if (height >= 480) return "480p";
-            if (height > 0) return height + "p";
-            return "Video";
+            // Short side decides: a 1080x2400 portrait recording is
+            // 1080p, not 4K.
+            return Logic.resolutionLabel(width, height);
         }
     }
 

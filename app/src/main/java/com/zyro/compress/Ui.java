@@ -461,6 +461,7 @@ public final class Ui {
             if (reduce) return false;
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    view.animate().cancel();
                     view.animate().scaleX(0.975f).scaleY(0.975f)
                         .setDuration(110)
                         .setInterpolator(new DecelerateInterpolator())
@@ -468,6 +469,7 @@ public final class Ui {
                     break;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    view.animate().cancel();
                     view.animate().scaleX(1f).scaleY(1f)
                         .setDuration(180)
                         .setInterpolator(new DecelerateInterpolator())
@@ -770,18 +772,19 @@ public final class Ui {
                 new int[]{0x00FFFFFF, 0x59FFFFFF, 0x26FFFFFF}, null,
                 Shader.TileMode.CLAMP));
             canvas.drawPath(ribbon, paint);
-            // big play triangle ghost
+            // play triangle ghost, kept small and soft so the card
+            // never looks like a big empty triangle
             Path play = new Path();
-            play.moveTo(w * 0.70f, h * 0.16f);
-            play.lineTo(w * 0.94f, h * 0.50f);
-            play.lineTo(w * 0.70f, h * 0.84f);
+            play.moveTo(w * 0.79f, h * 0.27f);
+            play.lineTo(w * 0.93f, h * 0.50f);
+            play.lineTo(w * 0.79f, h * 0.73f);
             play.close();
             paint.setShader(null);
-            paint.setColor(0x2EFFFFFF);
+            paint.setColor(0x1FFFFFFF);
             canvas.drawPath(play, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, w * 0.004f));
-            paint.setColor(0x40FFFFFF);
+            paint.setColor(0x2EFFFFFF);
             canvas.drawPath(play, paint);
             paint.setStyle(Paint.Style.FILL);
             // top light

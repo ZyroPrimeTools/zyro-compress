@@ -518,8 +518,8 @@ final class Screens {
         Logic.Platform[] social = Logic.socialPlatforms();
         int screenDp = Math.round(a.getResources().getDisplayMetrics()
             .widthPixels / a.getResources().getDisplayMetrics().density);
-        int iconCircle = Math.max(32,
-            Math.min(38, (screenDp - 80 - 24) / Math.max(1, social.length)));
+        int iconCircle = Math.max(36,
+            Math.min(44, (screenDp - 64 - 24) / Math.max(1, social.length)));
         for (int i = 0; i < social.length; i++) {
             Logic.Platform platform = social[i];
             FrameLayout circle = new FrameLayout(a);
@@ -528,9 +528,9 @@ final class Screens {
             circle.setContentDescription(
                 "Compress for " + platform.label());
             Ui.PlatformIconView icon = Ui.platformIcon(a,
-                Logic.platformIconKey(platform.name), 21, true);
+                Logic.platformIconKey(platform.name), 24, true);
             FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(
-                Ui.dp(a, 21), Ui.dp(a, 21));
+                Ui.dp(a, 24), Ui.dp(a, 24));
             ilp.gravity = Gravity.CENTER;
             circle.addView(icon, ilp);
             Ui.foregroundRipple(circle, 999);
@@ -2168,7 +2168,9 @@ final class Screens {
         col.addView(Ui.spacer(a, 8));
         LinearLayout resolutions = Ui.row(a);
         for (int h : new int[]{0, 2160, 1440, 1080, 720, 480, 360}) {
-            if (h != 0 && info.height > 0 && h >= info.height) continue;
+            if (h != 0 && h >= Logic.shortSide(info.width, info.height)) {
+                continue;
+            }
             resolutions.addView(Ui.chip(a, a.palette,
                 h == 0 ? "Original" : h + "p", opts.height == h,
                 v -> { opts.height = h; onChange.run(); }));
@@ -2219,13 +2221,14 @@ final class Screens {
      */
     static void applyQuality(SetupState state, String quality,
                              Store.VideoInfo info) {
+        int side = Logic.shortSide(info.width, info.height);
         if ("Smallest".equals(quality)) {
-            if (info.height > 720) state.opts.height = 720;
+            if (side > 720) state.opts.height = 720;
             if (!state.opts.mute && state.opts.audioKbps > 128) {
                 state.opts.audioKbps = 128;
             }
         } else if ("Balanced".equals(quality)) {
-            if (info.height > 1080
+            if (side > 1080
                     && (state.opts.height == 0 || state.opts.height > 1080)) {
                 state.opts.height = 1080;
             }
@@ -2537,8 +2540,9 @@ final class Screens {
             ? Logic.qualityHeightCap(state.quality) : 0;
         int chosenHeight = state.opts.height;
         if (cap > 0 && chosenHeight == 0) chosenHeight = cap;
+        int srcSide = Logic.shortSide(info.width, info.height);
         int effHeight = Logic.effectiveHeight(chosenHeight,
-            info.height > 0 ? info.height : 1080);
+            srcSide > 0 ? srcSide : 1080);
         Logic.TargetPlan plan = targetBytes != null
             ? Logic.targetPlan(targetBytes, info.durationMs,
                 audioBps, state.opts.mute)
@@ -2641,6 +2645,8 @@ final class Screens {
         final Long finalTarget = targetBytes;
         final int effAudio = effectiveAudioBps;
         final int effH = effHeight;
+        final int[] encodeSize = Logic.encodeSize(
+            info.width, info.height, effHeight);
         Runnable renderAction = () -> {
             actionArea.removeAllViews();
             if (a.jobError != null && !a.jobRunning) {
@@ -2676,7 +2682,7 @@ final class Screens {
                         "mp4", videoBitrate / 1000,
                         effAudio / 1000,
                         effAudio == 0,
-                        state.opts.h265, effH, state.opts.fps);
+                        state.opts.h265, encodeSize[1], state.opts.fps);
                     if (alreadyUnder && finalTarget != null) {
                         a.jobRunning = true;
                         a.jobTitle = info.name;
@@ -2728,8 +2734,13 @@ final class Screens {
                         spec.audioBitrate = effAudio > 0
                             ? effAudio : 128_000;
                         spec.h265 = state.opts.h265;
-                        spec.targetHeight = effH < info.height
-                            ? effH : 0;
+                        spec.capShortSide = effH < srcSide ? effH : 0;
+                        spec.sourceWidth = info.width;
+                        spec.sourceHeight = info.height;
+                        spec.targetWidth = spec.capShortSide > 0
+                            ? encodeSize[0] : 0;
+                        spec.targetHeight = spec.capShortSide > 0
+                            ? encodeSize[1] : 0;
                         spec.frameRate = !feasible ? 24 : state.opts.fps;
                         spec.mute = state.opts.mute
                             || effAudio == 0;
@@ -2792,7 +2803,9 @@ final class Screens {
         ToolState state = new ToolState();
         state.trimEndSec = Math.max(1f, info.durationMs / 1000f);
         for (int h : new int[]{1080, 720, 480, 360}) {
-            if (h < info.height) { state.resizeHeight = h; break; }
+            if (h < Logic.shortSide(info.width, info.height)) {
+                state.resizeHeight = h; break;
+            }
         }
         state.convertH265 = !a.prefs.h265();
         renderTool(a, info, toolName, state);
@@ -2849,7 +2862,9 @@ final class Screens {
                 LinearLayout row = Ui.row(a);
                 boolean anyResize = false;
                 for (int h : new int[]{2160, 1440, 1080, 720, 480, 360}) {
-                    if (info.height > 0 && h >= info.height) continue;
+                    if (h >= Logic.shortSide(info.width, info.height)) {
+                        continue;
+                    }
                     anyResize = true;
                     row.addView(Ui.chip(a, a.palette, h + "p",
                         state.resizeHeight == h,
@@ -2996,8 +3011,8 @@ final class Screens {
                 }
                 actionArea.addView(Ui.primaryButton(a, label, v -> {
                     if ("Resize".equals(toolName)
-                            && info.height > 0
-                            && state.resizeHeight >= info.height) {
+                            && state.resizeHeight >= Logic.shortSide(
+                                info.width, info.height)) {
                         a.toast("Already at the smallest size.");
                         return;
                     }
@@ -3025,7 +3040,9 @@ final class Screens {
                         state.audioKbps, false, a.prefs.h265(),
                         info.height, 0);
                     int baseBitrate = Logic.suggestedBitrate(
-                        info.height > 0 ? info.height : 1080, 30,
+                        Logic.shortSide(info.width, info.height) > 0
+                            ? Logic.shortSide(info.width, info.height)
+                            : 1080, 30,
                         a.prefs.h265(), "Balanced");
                     Engine.JobSpec spec = new Engine.JobSpec();
                     spec.input = info.uri;
@@ -3033,6 +3050,8 @@ final class Screens {
                     spec.h265 = a.prefs.h265();
                     spec.volumePercent = a.prefs.volumePercent();
                     spec.mute = a.prefs.mute() && !audio;
+                    spec.sourceWidth = info.width;
+                    spec.sourceHeight = info.height;
                     switch (toolName) {
                         case "Trim":
                             spec.videoBitrate = baseBitrate;
@@ -3045,7 +3064,12 @@ final class Screens {
                             spec.videoBitrate = Logic.suggestedBitrate(
                                 state.resizeHeight, 30, a.prefs.h265(),
                                 "Balanced");
-                            spec.targetHeight = state.resizeHeight;
+                            spec.capShortSide = state.resizeHeight;
+                            int[] resizeSize = Logic.encodeSize(
+                                info.width, info.height,
+                                state.resizeHeight);
+                            spec.targetWidth = resizeSize[0];
+                            spec.targetHeight = resizeSize[1];
                             break;
                         case "Speed":
                             spec.videoBitrate = baseBitrate;
@@ -3058,7 +3082,10 @@ final class Screens {
                         case "Convert":
                             spec.h265 = state.convertH265;
                             spec.videoBitrate = Logic.suggestedBitrate(
-                                info.height > 0 ? info.height : 1080, 30,
+                                Logic.shortSide(info.width, info.height) > 0
+                                    ? Logic.shortSide(
+                                        info.width, info.height)
+                                    : 1080, 30,
                                 state.convertH265, "High");
                             break;
                         default: break;
@@ -3413,9 +3440,10 @@ final class Screens {
         state.states[index] = "Working";
         int audioBps = a.prefs.audioKbps() * 1000;
         Long limit = state.usePlatform ? state.platform.limitBytes() : null;
+        int batchSide = Logic.shortSide(info.width, info.height);
         int effH = Logic.effectiveHeight(
             Logic.qualityHeightCap(state.quality),
-            info.height > 0 ? info.height : 1080);
+            batchSide > 0 ? batchSide : 1080);
         Logic.TargetPlan batchPlan = limit != null
             ? Logic.targetPlan(limit, info.durationMs, audioBps,
                 a.prefs.mute())
@@ -3435,7 +3463,12 @@ final class Screens {
         spec.videoBitrate = bitrate;
         spec.audioBitrate = batchAudioBps > 0 ? batchAudioBps : 128_000;
         spec.h265 = a.prefs.h265();
-        spec.targetHeight = effH < info.height ? effH : 0;
+        spec.capShortSide = effH < batchSide ? effH : 0;
+        spec.sourceWidth = info.width;
+        spec.sourceHeight = info.height;
+        int[] batchSize = Logic.encodeSize(info.width, info.height, effH);
+        spec.targetWidth = spec.capShortSide > 0 ? batchSize[0] : 0;
+        spec.targetHeight = spec.capShortSide > 0 ? batchSize[1] : 0;
         spec.volumePercent = a.prefs.volumePercent();
         spec.mute = a.prefs.mute() || batchAudioBps == 0;
         spec.frameRate = a.prefs.fps();

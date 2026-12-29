@@ -417,3 +417,61 @@ feed with exact size 3026282, versionCode 5), then verify live
 README, download URL and raw update.json. Source without
 README/update.json is pushed before the release so installed
 v1.1.1 never sees a 404 update.
+
+## v1.2.1 (versionCode 6): ghosting + compress fail urgent fix
+
+User sent two screen recordings of v1.2.0. Frames confirmed severe
+animation ghosting (translucent old screens stacked over new ones,
+duplicate cards/text/tab bars on rapid tab changes) and Quick
+Compress failing with "Video frame processing error" on a portrait
+screen recording (40.3 MB, 0:56, labelled 4K).
+
+- Ghosting root cause: setScreen crossfaded the new screen over the
+  old and removed the old in the animation end action. A rapid
+  second swap cancelled that action, leaving the old screen alive
+  and translucent forever; stagger also left cards at alpha 0.
+  Fix: old screen removed synchronously before the new one is
+  added (root.removeAllViews, exactly one content screen), refresh
+  swaps instantly in place with scroll preserved, navigation
+  animates only the new screen over the backdrop for 190ms with a
+  generation guard, stagger removed, Reduce motion instant.
+- Compress fail root cause: resolution caps limited height only,
+  so a portrait 1080x2400 recording at Balanced 1080p became a
+  narrow 486x1080 frame some encoders reject, and it was labelled
+  4K. Fix: caps limit the short side (1080x2400 is 1080p, kept
+  untouched at a 1080 cap), exact even encoder size via
+  Presentation.createForWidthAndHeight in setup, tools and batch.
+- Automatic encoder fallback in executeJob: chosen settings, then
+  H.264 with original frame rate and untouched audio, then 1080 /
+  720 / 480 / 360p caps, deduplicated, status shown per retry,
+  result note names the step that worked. Over-limit size retry
+  writes to a separate file and keeps the first finished file if
+  the retry fails.
+- Export errors mapped by Media3 error code to plain English with
+  a next step; raw messages and codes never shown.
+- Picker: persistable read access requested where offered,
+  metadata read off the main thread (long videos), stale job error
+  cleared on pick. Activity progress rebuilds only on change.
+- System toast replaced with an in-app pill above the tab bar,
+  one at a time, generation-removed. Hero social icons bigger
+  (24dp in up to 44dp circles), background triangle smaller and
+  softer. Press scale cancels any running scale animator first.
+
+Tests: 199/199 (165 previous + 34 Fix121Test: screen motion
+policy, portrait encode size and labels, even dimensions, no
+upscale, fallback chain order/dedupe/audio, error mapping).
+APK dist/Zyro-Compress-v1.2.1.apk 3026282 bytes, versionCode 6,
+SHA-256 b2131d23fb5755ae3705b1bc20899124ebc744f069a03eeff2ea92ec637977ec,
+signing certificate identical to v1.2.0 (apksigner verified),
+zipalign OK, permissions unchanged, no em/en dash, no green.
+NOT TESTED on device: rapid tab switching feel, the user's exact
+recording compressing end to end, fallback steps on his encoder,
+toast pill position, both themes, update prompt from v1.2.0.
+Nothing is called perfect, the device verdict is the user's.
+
+Publish order: GitHub Release v1.2.1 with APK asset first
+(browser), then push README.md + update.json (parent prepares
+feed with exact size 3026282, versionCode 6), then verify live
+README, download URL and raw update.json. Source without
+README/update.json is pushed before the release so installed
+v1.2.0 never sees a 404 update.
