@@ -3,43 +3,53 @@ package com.zyro.compress;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Log;
 
 import androidx.test.core.app.ActivityScenario;
-import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-import java.io.File;
-import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Captures Home, Compress and Settings in both explicit app themes. */
+/**
+ * Captures Home, Compress and Settings in both explicit app themes.
+ *
+ * Screenshots are written through MediaStore into Download/theme-qa.
+ * Scoped storage blocks adb from pulling Android/data/<package>, but
+ * Download is adb-readable, so CI collects the PNGs from there:
+ *   adb pull /sdcard/Download/theme-qa/. build/theme-qa/
+ */
 @RunWith(AndroidJUnit4.class)
 public final class ThemeUiInstrumentedTest {
+    private static final String RELATIVE_PATH =
+        Environment.DIRECTORY_DOWNLOADS + "/theme-qa";
+
     @Test(timeout = 90_000)
     public void capturesLightAndDarkScreensForVisualReview() throws Exception {
+        assertTrue("MediaStore Downloads needs API 29+, device is "
+            + Build.VERSION.SDK_INT, Build.VERSION.SDK_INT >= 29);
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         SharedPreferences prefs = context.getSharedPreferences(
             "zyro_compress", Context.MODE_PRIVATE);
         String originalTheme = prefs.getString("theme", "Auto");
-        // This API creates/resolves /Android/data/<package>/files/theme-qa,
-        // the exact directory collected by verify.yml.
-        File outputDir = context.getExternalFilesDir("theme-qa");
-        assertNotNull("Theme screenshot directory unavailable", outputDir);
-        boolean created = outputDir.isDirectory() || outputDir.mkdirs();
-        Log.i("ZyroThemeQA", "Screenshot output directory: "
-            + outputDir.getAbsolutePath() + " exists=" + outputDir.isDirectory()
-            + " mkdirs=" + created);
-        assertTrue("Could not create screenshot directory: "
-            + outputDir.getAbsolutePath(), outputDir.isDirectory());
+        ContentResolver resolver = context.getContentResolver();
+        deletePreviousScreenshots(resolver);
+        Log.i("ZyroThemeQA", "Screenshot output: MediaStore " + RELATIVE_PATH);
 
         try {
             for (String theme : new String[]{"Light", "Dark"}) {
@@ -63,29 +73,75 @@ public final class ThemeUiInstrumentedTest {
                             .getUiAutomation().takeScreenshot();
                         assertNotNull("Screenshot missing: " + theme + " / " + tab,
                             image);
-                        File file = new File(outputDir,
-                            theme.toLowerCase(java.util.Locale.ROOT) + "-"
-                                + tab.toLowerCase(java.util.Locale.ROOT) + ".png");
-                        try (FileOutputStream stream = new FileOutputStream(file)) {
-                            assertTrue("Screenshot write failed: " + file,
-                                image.compress(Bitmap.CompressFormat.PNG, 100, stream));
-                            stream.flush();
+                        String name = theme.toLowerCase(java.util.Locale.ROOT) + "-"
+                            + tab.toLowerCase(java.util.Locale.ROOT) + ".png";
+                        try {
+                            writeScreenshot(resolver, name, image);
                         } finally {
                             image.recycle();
                         }
-                        assertTrue("Screenshot is empty: " + file,
-                            file.isFile() && file.length() > 10_000);
                     }
                 }
             }
-            File[] screenshots = outputDir.listFiles((dir, name) -> name.endsWith(".png"));
-            assertNotNull("Could not list screenshot output directory", screenshots);
-            Log.i("ZyroThemeQA", "Screenshot count=" + screenshots.length
-                + " directory=" + outputDir.getAbsolutePath());
+            int count = countScreenshots(resolver);
+            Log.i("ZyroThemeQA", "Screenshot count=" + count
+                + " path=" + RELATIVE_PATH);
             assertTrue("Expected exactly six theme screenshots, found "
-                + screenshots.length, screenshots.length == 6);
+                + count, count == 6);
         } finally {
             prefs.edit().putString("theme", originalTheme).commit();
+        }
+    }
+
+    private static void writeScreenshot(ContentResolver resolver, String name,
+                                        Bitmap image) throws Exception {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        values.put(MediaStore.Downloads.MIME_TYPE, "image/png");
+        values.put(MediaStore.Downloads.RELATIVE_PATH, RELATIVE_PATH);
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        assertNotNull("MediaStore insert failed: " + name, uri);
+        long bytes;
+        try (OutputStream stream = resolver.openOutputStream(uri)) {
+            assertNotNull("MediaStore stream failed: " + name, stream);
+            assertTrue("Screenshot write failed: " + name,
+                image.compress(Bitmap.CompressFormat.PNG, 100, stream));
+            stream.flush();
+        }
+        ContentValues done = new ContentValues();
+        done.put(MediaStore.Downloads.IS_PENDING, 0);
+        resolver.update(uri, done, null, null);
+        try (Cursor cursor = resolver.query(uri,
+                new String[]{MediaStore.Downloads.SIZE}, null, null, null)) {
+            assertTrue("Screenshot row missing: " + name,
+                cursor != null && cursor.moveToFirst());
+            bytes = cursor.getLong(0);
+        }
+        Log.i("ZyroThemeQA", "Wrote " + RELATIVE_PATH + "/" + name
+            + " bytes=" + bytes);
+        assertTrue("Screenshot is empty: " + name, bytes > 10_000);
+    }
+
+    private static void deletePreviousScreenshots(ContentResolver resolver) {
+        try {
+            int deleted = resolver.delete(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                MediaStore.Downloads.RELATIVE_PATH + "=?",
+                new String[]{RELATIVE_PATH + "/"});
+            Log.i("ZyroThemeQA", "Deleted previous screenshots=" + deleted);
+        } catch (Exception e) {
+            Log.w("ZyroThemeQA", "Previous screenshot cleanup skipped", e);
+        }
+    }
+
+    private static int countScreenshots(ContentResolver resolver) {
+        try (Cursor cursor = resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Downloads._ID},
+                MediaStore.Downloads.RELATIVE_PATH + "=?",
+                new String[]{RELATIVE_PATH + "/"}, null)) {
+            return cursor == null ? 0 : cursor.getCount();
         }
     }
 }
