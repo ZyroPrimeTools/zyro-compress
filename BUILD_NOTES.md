@@ -475,3 +475,59 @@ feed with exact size 3026282, versionCode 6), then verify live
 README, download URL and raw update.json. Source without
 README/update.json is pushed before the release so installed
 v1.2.0 never sees a 404 update.
+
+## v1.3.0 (versionCode 7): better than reference, foundation first
+
+Approved plan UPDATE_PLAN_v1.3.md including revision (better, not
+copy) and advanced developer review (foundation before features).
+User screenshots: transparent reset sheet with text overlap,
+Appearance preview tab labels clipped with empty space.
+
+Phase 0 foundation: design tokens in Ui (radius, spacing, touch),
+opaque sheetSurface with dimmed backdrop (Logic.SHEET_ALPHA 255,
+SHEET_DIM 0.62), shared PlayerView component (play/pause, seek,
+10s skip, time, fullscreen, releases on detach), nav guard and
+estimate/guard logic unit tested, existing one-screen navigation,
+job engine, fallback chain and error mapping kept and reused.
+Phase 1 setup: real preview player hero, smart detection card with
+one-tap Smart Best, Trim first entry, live estimate with percent
+smaller, Quality Guard warnings, aspect ratio Original/16:9/9:16/
+1:1/4:5 via Media3 Presentation LAYOUT_SCALE_TO_FIT_WITH_CROP with
+exact even dimensions, advanced bitrate Auto/1/2/4/8 Mbps,
+metadata stripped honesty row, sticky Compress action bar on an
+opaque surface outside the scroll, Platform Pass measured PASS kept.
+Phase 2 tools: same player hero in Trim, Resize, Convert, Extract
+Audio, To GIF, Speed; honest formats only (H.264/H.265 MP4, AAC M4A,
+real GIF). Compare keeps synced players and swap.
+Phase 3: Batch summary card (count, total, estimated output),
+result Send Ready report (measured size, percent smaller, PASS,
+metadata stripped) and before/after blend slider.
+Phase 4: Appearance preview labels centred and aligned, design
+system card fills the empty space, sheets opaque everywhere.
+
+Engine proof decisions: aspect crop proven by Media3 Presentation
+API in deps. Strip metadata has no keep-original API in
+Transformer; output is written fresh and metadata is never copied,
+so instead of a fake toggle the UI states Metadata stripped as a
+privacy fact. Convert/Extract formats limited to what the engine
+truly writes, no invented format grid.
+
+Tests: 230/230 (199 previous + 31 V130Test: sheet policy, nav
+guard, smaller percent, aspect sizes, Smart Best, Quality Guard,
+player time/seek).
+APK dist/Zyro-Compress-v1.3.0.apk 3034474 bytes, versionCode 7,
+SHA-256 853124d8b2215ab171e688bcfa3d80bb3a52afc8174a4d7233e7766f8d20538e,
+signing certificate identical to v1.2.1 (apksigner verified),
+zipalign OK, permissions unchanged, no em/en dash, Roman Urdu
+scan clean, premium honesty unchanged.
+NOT TESTED on device: player feel and fullscreen, Smart Best on
+the user's recording, aspect crop output, sticky bar, sheet look,
+both themes, update prompt from v1.2.1, rapid taps. Nothing is
+called perfect, the device verdict is the user's.
+
+Publish order: GitHub Release v1.3.0 with APK asset first
+(browser), then push README.md + update.json (parent prepares
+feed with exact size 3034474, versionCode 7), then verify live
+README, download URL and raw update.json. Source without
+README/update.json is pushed before the release so installed
+v1.2.1 never sees a 404 update.

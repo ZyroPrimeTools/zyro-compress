@@ -53,6 +53,7 @@ public final class Engine {
         public long trimEndMs = 0;
         public float speed = 1f;
         public int volumePercent = 100;
+        public boolean cropToFit = false; // aspect ratio crop
 
         public JobSpec copy() {
             JobSpec s = new JobSpec();
@@ -65,6 +66,7 @@ public final class Engine {
             s.mute = mute; s.removeVideo = removeVideo;
             s.trimStartMs = trimStartMs; s.trimEndMs = trimEndMs;
             s.speed = speed; s.volumePercent = volumePercent;
+            s.cropToFit = cropToFit;
             return s;
         }
     }
@@ -149,7 +151,9 @@ public final class Engine {
             // Exact even size, aspect preserved by Logic.encodeSize.
             videoEffects.add(Presentation.createForWidthAndHeight(
                 spec.targetWidth, spec.targetHeight,
-                Presentation.LAYOUT_SCALE_TO_FIT));
+                spec.cropToFit
+                    ? Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                    : Presentation.LAYOUT_SCALE_TO_FIT));
         }
         if (spec.frameRate > 0 && !spec.removeVideo) {
             // EditedMediaItem.setFrameRate is ignored for video inputs,

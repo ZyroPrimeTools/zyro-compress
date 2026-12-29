@@ -23,6 +23,12 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.app.Dialog;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.SeekBar;
+import android.widget.VideoView;
 
 /**
  * Locked design system: deep navy, blue, violet, pink Liquid Glass.
@@ -35,6 +41,25 @@ public final class Ui {
     public static final int BLUE = 0xFF2F7BFF;
     public static final int VIOLET = 0xFF7C5CFF;
     public static final int PINK = 0xFFE84FA3;
+
+    // Design tokens, one source for every screen and sheet.
+    public static final int RADIUS_CARD = 22;
+    public static final int RADIUS_SHEET = 26;
+    public static final int RADIUS_CHIP = 999;
+    public static final int SPACE_PAGE = 20;
+    public static final int SPACE_SECTION = 16;
+    public static final int TOUCH_MIN = 44;
+
+    /** Opaque sheet surface. Background never shows through a sheet. */
+    public static GradientDrawable sheetSurface(Context c, Palette p) {
+        GradientDrawable d = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            p.dark ? new int[]{0xFF1B1B38, 0xFF121228}
+                   : new int[]{0xFFFFFFFF, 0xFFF0F1FA});
+        d.setCornerRadius(dp(c, RADIUS_SHEET));
+        d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
+        return d;
+    }
 
     public static final class Palette {
         public final boolean dark;
@@ -1154,4 +1179,181 @@ public final class Ui {
         return v;
     }
 
+    /**
+     * Shared preview player: poster thumb, play/pause, seek bar,
+     * 10s skip both ways, time, fullscreen. Used by setup and tools.
+     * Releases itself when detached so screens never leak a player.
+     */
+    public static final class PlayerView extends FrameLayout {
+        private final VideoView video;
+        private final SeekBar seek;
+        private final TextView time;
+        private final TextView playBtn;
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private boolean scrubbing;
+        private final Uri uri;
+
+        public PlayerView(Context c, Palette p, Uri uri, int heightDp) {
+            super(c);
+            this.uri = uri;
+            setBackground(solid(c, 0xFF05050F, 18));
+            setClipToOutline(true);
+            video = new VideoView(c);
+            video.setVideoURI(uri);
+            addView(video, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+
+            LinearLayout bar = column(c);
+            bar.setBackground(solid(c, 0xB3000000, 0));
+            bar.setPadding(dp(c, 12), dp(c, 2), dp(c, 12), dp(c, 8));
+            seek = new SeekBar(c);
+            seek.setMax(1000);
+            seek.setContentDescription("Seek");
+            bar.addView(seek);
+            LinearLayout controls = row(c);
+            controls.setGravity(Gravity.CENTER_VERTICAL);
+            TextView back = ctrl(c, "-10s", "Back 10 seconds");
+            playBtn = ctrl(c, "Play", "Play or pause");
+            TextView fwd = ctrl(c, "+10s", "Forward 10 seconds");
+            time = text(c, "0:00 / 0:00", 12, Color.WHITE, true);
+            time.setPadding(dp(c, 10), 0, dp(c, 10), 0);
+            TextView full = ctrl(c, "Full", "Fullscreen");
+            controls.addView(back);
+            controls.addView(playBtn);
+            controls.addView(fwd);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            time.setLayoutParams(tlp);
+            controls.addView(time);
+            controls.addView(full);
+            bar.addView(controls);
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+            addView(bar, blp);
+            setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(c, heightDp)));
+
+            back.setOnClickListener(v -> skip(-10_000));
+            fwd.setOnClickListener(v -> skip(10_000));
+            playBtn.setOnClickListener(v -> toggle());
+            video.setOnClickListener(v -> toggle());
+            full.setOnClickListener(v -> fullscreen(c));
+            video.setOnPreparedListener(mp -> update());
+            video.setOnCompletionListener(mp -> {
+                playBtn.setText("Play");
+                update();
+            });
+            seek.setOnSeekBarChangeListener(
+                new SeekBar.OnSeekBarChangeListener() {
+                    @Override public void onProgressChanged(
+                            SeekBar s, int progress, boolean fromUser) {
+                        if (fromUser && video.getDuration() > 0) {
+                            time.setText(Logic.playerTime(
+                                progress * video.getDuration() / 1000)
+                                + " / " + Logic.playerTime(
+                                    video.getDuration()));
+                        }
+                    }
+                    @Override public void onStartTrackingTouch(SeekBar s) {
+                        scrubbing = true;
+                    }
+                    @Override public void onStopTrackingTouch(SeekBar s) {
+                        scrubbing = false;
+                        if (video.getDuration() > 0) {
+                            video.seekTo(s.getProgress()
+                                * video.getDuration() / 1000);
+                        }
+                        update();
+                    }
+                });
+            handler.post(ticker);
+        }
+
+        private TextView ctrl(Context c, String label, String desc) {
+            TextView t = text(c, label, 13, Color.WHITE, true);
+            t.setGravity(Gravity.CENTER);
+            t.setMinHeight(dp(c, TOUCH_MIN));
+            t.setMinWidth(dp(c, 52));
+            t.setContentDescription(desc);
+            pressable(t);
+            return t;
+        }
+
+        private final Runnable ticker = new Runnable() {
+            @Override public void run() {
+                update();
+                handler.postDelayed(this, 500);
+            }
+        };
+
+        private void update() {
+            int dur = Math.max(0, video.getDuration());
+            int pos = Math.max(0, video.getCurrentPosition());
+            if (!scrubbing && dur > 0) seek.setProgress(pos * 1000 / dur);
+            time.setText(Logic.playerTime(pos) + " / "
+                + Logic.playerTime(dur));
+            playBtn.setText(video.isPlaying() ? "Pause" : "Play");
+        }
+
+        private void toggle() {
+            if (video.isPlaying()) video.pause(); else video.start();
+            update();
+        }
+
+        private void skip(int deltaMs) {
+            video.seekTo(Logic.seekClamp(video.getCurrentPosition(),
+                deltaMs, video.getDuration()));
+            update();
+        }
+
+        private void fullscreen(Context c) {
+            int pos = video.getCurrentPosition();
+            boolean wasPlaying = video.isPlaying();
+            video.pause();
+            Dialog dialog = new Dialog(c,
+                android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+            FrameLayout root = new FrameLayout(c);
+            root.setBackgroundColor(Color.BLACK);
+            VideoView big = new VideoView(c);
+            big.setVideoURI(uri);
+            root.addView(big, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            TextView close = ctrl(c, "Close", "Close fullscreen");
+            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+            clp.setMargins(0, dp(c, 18), dp(c, 18), 0);
+            root.addView(close, clp);
+            close.setOnClickListener(v -> dialog.dismiss());
+            big.setOnClickListener(v -> {
+                if (big.isPlaying()) big.pause(); else big.start();
+            });
+            big.setOnPreparedListener(mp -> {
+                big.seekTo(pos);
+                if (wasPlaying) big.start();
+            });
+            dialog.setOnDismissListener(d -> {
+                big.stopPlayback();
+                video.seekTo(pos);
+                update();
+            });
+            dialog.setContentView(root);
+            dialog.show();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            handler.removeCallbacks(ticker);
+            try { video.stopPlayback(); } catch (Exception ignored) {}
+            super.onDetachedFromWindow();
+        }
+    }
+
+    public static PlayerView player(Context c, Palette p, Uri uri,
+                                    int heightDp) {
+        return new PlayerView(c, p, uri, heightDp);
+    }
 }

@@ -127,6 +127,10 @@ final class Screens {
                             String positiveLabel, Runnable onPositive) {
         Dialog dialog = new Dialog(a);
         LinearLayout card = Ui.card(a, a.palette);
+        // Opaque sheet, always. Background chips must never show
+        // through and fight the text (user screenshot 2026-12-29).
+        card.setBackground(Ui.sheetSurface(a, a.palette));
+        card.setElevation(Ui.dp(a, 18));
         card.setPadding(Ui.dp(a, 20), Ui.dp(a, 20),
             Ui.dp(a, 20), Ui.dp(a, 18));
         card.addView(Ui.text(a, title, 17, a.palette.text, true));
@@ -150,6 +154,12 @@ final class Screens {
             dialog.getWindow().setLayout(
                 (int) (a.getResources().getDisplayMetrics().widthPixels * 0.92),
                 ViewGroup.LayoutParams.WRAP_CONTENT);
+            android.view.WindowManager.LayoutParams attrs =
+                dialog.getWindow().getAttributes();
+            attrs.dimAmount = Logic.SHEET_DIM;
+            dialog.getWindow().setAttributes(attrs);
+            dialog.getWindow().addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
         dialog.show();
         if (a.motionEnabled()) {
@@ -1613,12 +1623,34 @@ final class Screens {
             }
             item.addView(i == 0 ? Ui.icon(a, sampleIcons[i], 20)
                 : Ui.icon(a, sampleIcons[i], 20, a.palette.muted));
-            item.addView(Ui.text(a, sampleTabs[i], 9.5f,
-                i == 0 ? a.palette.text : a.palette.muted, true));
+            TextView sampleLabel = Ui.text(a, sampleTabs[i], 9.5f,
+                i == 0 ? a.palette.text : a.palette.muted, true);
+            sampleLabel.setGravity(Gravity.CENTER);
+            sampleLabel.setSingleLine(true);
+            sampleLabel.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+            item.addView(sampleLabel);
             sampleBar.addView(item);
         }
         preview.addView(sampleBar);
         col.addView(preview);
+        col.addView(Ui.spacer(a, 16));
+        LinearLayout designCard = Ui.card(a, a.palette);
+        designCard.addView(Ui.sectionLabel(a, a.palette, "Design system"));
+        designCard.addView(Ui.spacer(a, 10));
+        designCard.addView(settingRow(a, "Liquid Glass",
+            "Blue, violet and pink. No green, ever.",
+            Ui.passBadge(a, a.palette, true, "LOCKED")));
+        designCard.addView(settingRow(a, "Sheets",
+            "Opaque with a dimmed backdrop, always readable.",
+            Ui.passBadge(a, a.palette, true, "OPAQUE")));
+        designCard.addView(settingRow(a, "Motion",
+            a.prefs.reduceMotion()
+                ? "Reduce motion is on. Calm switches."
+                : "Subtle and instant. One screen at a time.",
+            Ui.passBadge(a, a.palette, true, "CALM")));
+        col.addView(designCard);
         page.addView(a.scroll(col));
         return page;
     }
@@ -1997,6 +2029,8 @@ final class Screens {
         int height, fps, audioKbps;
         boolean mute;
         int volumePercent;
+        int aspect = 0;          // 0 original, 169, 916, 11, 45
+        int bitrateKbps = 0;     // 0 = auto from target/quality
         EncodeOptions(MainActivity a) {
             h265 = a.prefs.h265();
             height = a.prefs.height();
@@ -2093,6 +2127,34 @@ final class Screens {
         if (a.prefs.showBitrate() && info.bitrate > 0) {
             meta += " · " + (info.bitrate / 1000) + " kbps";
         }
+        metaCol.addView(Ui.text(a, meta, 11.5f, a.palette.muted, false));
+        metaRow.addView(metaCol);
+        metaRow.addView(Ui.logo(a, 34));
+        card.addView(metaRow);
+        return card;
+    }
+
+    /** Setup/tool hero: real preview player plus file meta. */
+    static View playerCard(MainActivity a, Store.VideoInfo info) {
+        LinearLayout card = Ui.card(a, a.palette);
+        card.setPadding(Ui.dp(a, 10), Ui.dp(a, 10),
+            Ui.dp(a, 10), Ui.dp(a, 12));
+        boolean portrait = info.height > info.width;
+        card.addView(Ui.player(a, a.palette, info.uri,
+            portrait ? 300 : 210));
+        card.addView(Ui.spacer(a, 11));
+        LinearLayout metaRow = Ui.row(a);
+        LinearLayout metaCol = Ui.column(a);
+        metaCol.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView name = Ui.text(a, info.name, 13.5f, a.palette.text, true);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        metaCol.addView(name);
+        String meta = Logic.formatBytesUnit(info.sizeBytes, a.prefs.units())
+            + " \u00b7 " + info.width + "x" + info.height
+            + " \u00b7 " + info.resolutionLabel()
+            + " \u00b7 " + Logic.formatDuration(info.durationMs);
         metaCol.addView(Ui.text(a, meta, 11.5f, a.palette.muted, false));
         metaRow.addView(metaCol);
         metaRow.addView(Ui.logo(a, 34));
@@ -2212,6 +2274,50 @@ final class Screens {
             },
             value -> volumeLabel.setText(
                 "Volume · " + Math.round(value) + "%")));
+        col.addView(Ui.spacer(a, 10));
+        col.addView(Ui.sectionLabel(a, a.palette, "Aspect ratio"));
+        col.addView(Ui.spacer(a, 8));
+        LinearLayout aspectRow = Ui.row(a);
+        for (int asp : new int[]{0, 169, 916, 11, 45}) {
+            aspectRow.addView(Ui.chip(a, a.palette,
+                Logic.aspectLabel(asp), opts.aspect == asp,
+                v -> { opts.aspect = asp; onChange.run(); }));
+        }
+        col.addView(flowOf(a, aspectRow));
+        if (opts.aspect != 0) {
+            int[] cropped = Logic.aspectSize(info.width, info.height,
+                opts.height, opts.aspect);
+            col.addView(Ui.text(a,
+                "Cropped to " + cropped[0] + "x" + cropped[1]
+                    + ". Nothing is stretched or upscaled.",
+                12, a.palette.muted, false));
+        }
+        col.addView(Ui.spacer(a, 10));
+        col.addView(Ui.sectionLabel(a, a.palette, "Advanced bitrate"));
+        col.addView(Ui.spacer(a, 8));
+        LinearLayout bitRow = Ui.row(a);
+        for (int kb : new int[]{0, 1000, 2000, 4000, 8000}) {
+            bitRow.addView(Ui.chip(a, a.palette,
+                kb == 0 ? "Auto" : (kb / 1000) + " Mbps",
+                opts.bitrateKbps == kb,
+                v -> { opts.bitrateKbps = kb; onChange.run(); }));
+        }
+        col.addView(flowOf(a, bitRow));
+        col.addView(Ui.spacer(a, 10));
+        LinearLayout metaRow = Ui.row(a);
+        metaRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout metaCol = Ui.column(a);
+        metaCol.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        metaCol.addView(Ui.text(a, "Metadata stripped", 13.5f,
+            a.palette.text, true));
+        metaCol.addView(Ui.text(a,
+            "Every output is written fresh. Location and device "
+                + "info are never copied.",
+            12, a.palette.muted, false));
+        metaRow.addView(metaCol);
+        metaRow.addView(Ui.passBadge(a, a.palette, true, "PRIVATE"));
+        col.addView(metaRow);
         return col;
     }
 
@@ -2278,10 +2384,50 @@ final class Screens {
             : "Quick".equals(mode) ? "Quick Compress" : "Custom Size";
         page.addView(a.backHeader(title, () -> a.showMain("Home")));
         LinearLayout col = padded(a, Ui.column(a));
-        col.addView(bigVideoCard(a, info));
-        col.addView(Ui.spacer(a, 18));
+        col.addView(playerCard(a, info));
+        col.addView(Ui.spacer(a, 14));
 
         Runnable rebuild = () -> { a.markRefresh(); renderSetup(a, info, mode, state); };
+
+        // Smart detection + one-tap Smart Best, our own lane.
+        Logic.SmartBest best = Logic.smartBest(info.width, info.height,
+            0, info.sizeBytes, info.durationMs);
+        LinearLayout smartCard = Ui.card(a, a.palette);
+        LinearLayout smartHead = Ui.row(a);
+        smartHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView smartTitle = Ui.text(a,
+            info.resolutionLabel() + " video detected", 14.5f,
+            a.palette.text, true);
+        smartTitle.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        smartHead.addView(smartTitle);
+        smartHead.addView(Ui.passBadge(a, a.palette, true, "SMART BEST"));
+        smartCard.addView(smartHead);
+        smartCard.addView(Ui.spacer(a, 6));
+        smartCard.addView(Ui.text(a, best.reason, 12.5f,
+            a.palette.muted, false));
+        smartCard.addView(Ui.spacer(a, 12));
+        LinearLayout smartRow = Ui.row(a);
+        smartRow.addView(Ui.tonalButton(a, a.palette, "Apply Smart Best",
+            v -> {
+                a.haptic(v);
+                state.quality = best.quality;
+                state.opts.h265 = best.h265;
+                state.opts.height = best.capShortSide;
+                state.opts.fps = best.fps;
+                state.opts.audioKbps = best.audioKbps;
+                state.opts.mute = false;
+                state.opts.aspect = 0;
+                state.opts.bitrateKbps = 0;
+                rebuild.run();
+            }));
+        smartRow.addView(Ui.hSpacer(a, 10));
+        smartRow.addView(Ui.tonalButton(a, a.palette, "Trim first",
+            v -> tool(a, info, "Trim")));
+        equalizeChildren(a, smartRow);
+        smartCard.addView(smartRow);
+        col.addView(smartCard);
+        col.addView(Ui.spacer(a, 16));
 
         if (a.prefs.showPresetTabs() && !"Custom".equals(mode)) {
             LinearLayout tabs = Ui.row(a);
@@ -2565,6 +2711,9 @@ final class Screens {
                 state.opts.fps > 0 ? state.opts.fps : 30,
                 state.opts.h265, state.quality);
         }
+        if (state.opts.bitrateKbps > 0 && plan == null) {
+            videoBitrate = state.opts.bitrateKbps * 1000;
+        }
         long estimate = plan != null ? plan.estimateBytes
             : Logic.estimateBytes(videoBitrate, audioBps, info.durationMs);
         boolean alreadyUnder = targetBytes != null
@@ -2634,6 +2783,21 @@ final class Screens {
             note = "Estimate from chosen quality. "
                 + "Final size is measured after.";
         }
+        int smaller = Logic.smallerPercent(info.sizeBytes, estimate);
+        if (info.sizeBytes > 0) {
+            estimateCard.addView(Ui.text(a,
+                smaller > 0 ? smaller + "% smaller than the original."
+                    : "Not smaller than the original at these settings.",
+                12.5f, smaller > 0 ? a.palette.text : Ui.PINK, true));
+            estimateCard.addView(Ui.spacer(a, 6));
+        }
+        Logic.Guard guard = Logic.qualityGuard(info.sizeBytes, estimate,
+            srcSide, effHeight, videoBitrate);
+        if (guard.warning != null && !alreadyUnder) {
+            estimateCard.addView(Ui.text(a, guard.warning, 12.5f,
+                Ui.PINK, true));
+            estimateCard.addView(Ui.spacer(a, 6));
+        }
         estimateCard.addView(Ui.text(a, note, 12, a.palette.muted, false));
         col.addView(estimateCard);
         col.addView(Ui.spacer(a, 18));
@@ -2641,12 +2805,15 @@ final class Screens {
         col.addView(Ui.spacer(a, 22));
 
         LinearLayout actionArea = Ui.column(a);
-        col.addView(actionArea);
+        actionArea.setPadding(Ui.dp(a, 20), Ui.dp(a, 10),
+            Ui.dp(a, 20), Ui.dp(a, 14));
+        actionArea.setBackground(Ui.sheetSurface(a, a.palette));
         final Long finalTarget = targetBytes;
+        final int finalVideoBitrate = videoBitrate;
         final int effAudio = effectiveAudioBps;
         final int effH = effHeight;
-        final int[] encodeSize = Logic.encodeSize(
-            info.width, info.height, effHeight);
+        final int[] encodeSize = Logic.aspectSize(
+            info.width, info.height, effHeight, state.opts.aspect);
         Runnable renderAction = () -> {
             actionArea.removeAllViews();
             if (a.jobError != null && !a.jobRunning) {
@@ -2679,7 +2846,7 @@ final class Screens {
                             : state.exactMode ? "Exact"
                             : state.platform.name;
                     String outName = a.buildOutputName(info, presetName,
-                        "mp4", videoBitrate / 1000,
+                        "mp4", finalVideoBitrate / 1000,
                         effAudio / 1000,
                         effAudio == 0,
                         state.opts.h265, encodeSize[1], state.opts.fps);
@@ -2730,17 +2897,22 @@ final class Screens {
                     } else {
                         Engine.JobSpec spec = new Engine.JobSpec();
                         spec.input = info.uri;
-                        spec.videoBitrate = videoBitrate;
+                        spec.videoBitrate = finalVideoBitrate;
                         spec.audioBitrate = effAudio > 0
                             ? effAudio : 128_000;
                         spec.h265 = state.opts.h265;
                         spec.capShortSide = effH < srcSide ? effH : 0;
+                        spec.cropToFit = state.opts.aspect != 0;
+                        if (spec.cropToFit) {
+                            spec.capShortSide = Math.max(spec.capShortSide,
+                                Math.min(encodeSize[0], encodeSize[1]));
+                        }
                         spec.sourceWidth = info.width;
                         spec.sourceHeight = info.height;
-                        spec.targetWidth = spec.capShortSide > 0
-                            ? encodeSize[0] : 0;
-                        spec.targetHeight = spec.capShortSide > 0
-                            ? encodeSize[1] : 0;
+                        spec.targetWidth = (spec.capShortSide > 0
+                            || spec.cropToFit) ? encodeSize[0] : 0;
+                        spec.targetHeight = (spec.capShortSide > 0
+                            || spec.cropToFit) ? encodeSize[1] : 0;
                         spec.frameRate = !feasible ? 24 : state.opts.fps;
                         spec.mute = state.opts.mute
                             || effAudio == 0;
@@ -2779,7 +2951,11 @@ final class Screens {
         };
         renderAction.run();
 
-        page.addView(a.scroll(col));
+        android.widget.ScrollView setupScroll = a.scroll(col);
+        setupScroll.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        page.addView(setupScroll);
+        page.addView(actionArea);
         a.setBackRoute("Setup", () -> a.showMain("Home"));
         a.setScreen(page);
     }
@@ -2816,7 +2992,7 @@ final class Screens {
         LinearLayout page = Ui.column(a);
         page.addView(a.backHeader(toolName, () -> a.showMain("Home")));
         LinearLayout col = padded(a, Ui.column(a));
-        col.addView(videoCard(a, info));
+        col.addView(playerCard(a, info));
         col.addView(Ui.spacer(a, 20));
         Runnable rebuild = () -> { a.markRefresh(); renderTool(a, info, toolName, state); };
         float durSec = Math.max(1f, info.durationMs / 1000f);
@@ -3331,6 +3507,32 @@ final class Screens {
         LinearLayout col = padded(a, Ui.column(a));
         Runnable rebuild = () -> { a.markRefresh(); renderBatch(a, infos, state); };
 
+        long totalBytes = 0;
+        for (Store.VideoInfo info : infos) totalBytes += info.sizeBytes;
+        long estEach = state.usePlatform
+            ? Math.min(totalBytes,
+                state.platform.limitBytes() * infos.size())
+            : totalBytes * 55 / 100;
+        LinearLayout batchSummary = Ui.card(a, a.palette);
+        LinearLayout sumRow = Ui.row(a);
+        sumRow.setGravity(Gravity.CENTER);
+        sumRow.addView(sizeColumn(a, String.valueOf(infos.size()),
+            "selected", false));
+        sumRow.addView(Ui.hSpacer(a, 22));
+        sumRow.addView(sizeColumn(a, Logic.formatBytes(totalBytes),
+            "total size", false));
+        sumRow.addView(Ui.hSpacer(a, 22));
+        sumRow.addView(sizeColumn(a, "~" + Logic.formatBytes(estEach),
+            "est. output", true));
+        batchSummary.addView(sumRow);
+        batchSummary.addView(Ui.spacer(a, 8));
+        TextView batchNote = Ui.text(a,
+            "Metadata is stripped from every output. Originals stay.",
+            12, a.palette.muted, false);
+        batchNote.setGravity(Gravity.CENTER);
+        batchSummary.addView(batchNote);
+        col.addView(batchSummary);
+        col.addView(Ui.spacer(a, 16));
         col.addView(Ui.sectionLabel(a, a.palette, "Same setting for all"));
         col.addView(Ui.spacer(a, 8));
         LinearLayout pRow = Ui.row(a);
@@ -3568,6 +3770,76 @@ final class Screens {
             card.addView(Ui.text(a, data.note, 12.5f, a.palette.muted, false));
         }
         col.addView(card);
+        col.addView(Ui.spacer(a, 14));
+
+        // Send Ready report: measured truth, not an estimate.
+        LinearLayout sendCard = Ui.card(a, a.palette);
+        LinearLayout sendHead = Ui.row(a);
+        TextView sendTitle = Ui.text(a, "Send Ready report", 14.5f,
+            a.palette.text, true);
+        sendTitle.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sendHead.addView(sendTitle);
+        sendHead.addView(data.pass == null
+            ? Ui.passBadge(a, a.palette, true, "MEASURED")
+            : Ui.passBadge(a, a.palette, data.pass));
+        sendCard.addView(sendHead);
+        sendCard.addView(Ui.spacer(a, 8));
+        int sendPct = Logic.smallerPercent(data.inputBytes,
+            data.outputBytes);
+        sendCard.addView(Ui.text(a,
+            "Real output " + Logic.formatBytes(data.outputBytes)
+                + (sendPct > 0 ? ", " + sendPct + "% smaller" : "")
+                + ". Metadata stripped. Original untouched.",
+            12.5f, a.palette.muted, false));
+        col.addView(sendCard);
+
+        if (data.inputUri != null && data.outputUri != null
+                && !data.audio && !data.gif) {
+            col.addView(Ui.spacer(a, 14));
+            LinearLayout cmpCard = Ui.card(a, a.palette);
+            cmpCard.addView(Ui.text(a, "Before / after slider", 14.5f,
+                a.palette.text, true));
+            cmpCard.addView(Ui.spacer(a, 10));
+            FrameLayout cmpWrap = new FrameLayout(a);
+            cmpWrap.setClipToOutline(true);
+            cmpWrap.setBackground(Ui.solid(a, 0xFF05050F, 16));
+            ImageView before = a.thumbView(data.inputUri, 340, 170);
+            before.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 170)));
+            cmpWrap.addView(before);
+            ImageView after = a.thumbView(data.outputUri, 340, 170);
+            after.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 170)));
+            after.setAlpha(0.5f);
+            cmpWrap.addView(after);
+            cmpCard.addView(cmpWrap);
+            TextView cmpLabel = Ui.text(a,
+                "Drag to blend original and compressed frames.",
+                12, a.palette.muted, false);
+            cmpCard.addView(Ui.spacer(a, 8));
+            cmpCard.addView(cmpLabel);
+            SeekBar blend = new SeekBar(a);
+            blend.setMax(100);
+            blend.setProgress(50);
+            blend.setContentDescription("Before after blend");
+            blend.setOnSeekBarChangeListener(
+                new SeekBar.OnSeekBarChangeListener() {
+                    @Override public void onProgressChanged(
+                            SeekBar s, int progress, boolean fromUser) {
+                        after.setAlpha(progress / 100f);
+                        cmpLabel.setText(progress < 40
+                            ? "Mostly original frame."
+                            : progress > 60
+                                ? "Mostly compressed frame."
+                                : "Half original, half compressed.");
+                    }
+                    @Override public void onStartTrackingTouch(SeekBar s) {}
+                    @Override public void onStopTrackingTouch(SeekBar s) {}
+                });
+            cmpCard.addView(blend);
+            col.addView(cmpCard);
+        }
         col.addView(Ui.spacer(a, 20));
 
         if (!data.saved) {

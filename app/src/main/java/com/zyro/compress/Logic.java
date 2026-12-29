@@ -701,4 +701,129 @@ public final class Logic {
         return plan;
     }
 
+    // -------------------------------------------------- v1.3 foundation
+
+    /** Sheets are always opaque. Alpha 255, never glass-through. */
+    public static final int SHEET_ALPHA = 255;
+    public static final float SHEET_DIM = 0.62f;
+
+    /** Rapid navigation guard: a stale generation never wins. */
+    public static boolean navAccept(int currentGen, int incomingGen) {
+        return incomingGen >= currentGen;
+    }
+
+    /** Percent smaller, negative when the estimate grew. */
+    public static int smallerPercent(long inputBytes, long outputBytes) {
+        if (inputBytes <= 0) return 0;
+        return (int) Math.round((inputBytes - outputBytes) * 100.0 / inputBytes);
+    }
+
+    /**
+     * Exact even output size for an aspect choice, cropped from the
+     * source, never upscaled. aspect: 0 original, 169, 916, 11, 45.
+     * Returns {width, height}; original aspect keeps encodeSize result.
+     */
+    public static int[] aspectSize(int srcW, int srcH, int capShortSide,
+                                   int aspect) {
+        int[] base = encodeSize(srcW, srcH, capShortSide);
+        if (aspect == 0 || srcW <= 0 || srcH <= 0) return base;
+        double ratio;
+        switch (aspect) {
+            case 169: ratio = 16.0 / 9.0; break;
+            case 916: ratio = 9.0 / 16.0; break;
+            case 11: ratio = 1.0; break;
+            case 45: ratio = 4.0 / 5.0; break;
+            default: return base;
+        }
+        int w = base[0], h = base[1];
+        if (w / (double) h > ratio) w = (int) Math.round(h * ratio);
+        else h = (int) Math.round(w / ratio);
+        w = Math.max(2, evenDown(w));
+        h = Math.max(2, evenDown(h));
+        return new int[]{w, h};
+    }
+
+    public static String aspectLabel(int aspect) {
+        switch (aspect) {
+            case 169: return "16:9";
+            case 916: return "9:16";
+            case 11: return "1:1";
+            case 45: return "4:5";
+            default: return "Original";
+        }
+    }
+
+    /** One-tap Smart Best pick, read from the video itself. */
+    public static final class SmartBest {
+        public boolean h265 = true;
+        public int capShortSide;
+        public int fps;
+        public int audioKbps;
+        public String quality;
+        public String reason;
+    }
+
+    public static SmartBest smartBest(int width, int height, int fps,
+                                      long sizeBytes, long durationMs) {
+        SmartBest b = new SmartBest();
+        int side = shortSide(width, height);
+        if (side > 1080) { b.capShortSide = 1080; b.quality = "Balanced"; }
+        else if (side > 720) { b.capShortSide = 0; b.quality = "Balanced"; }
+        else { b.capShortSide = 0; b.quality = "High"; }
+        b.fps = fps > 30 ? 30 : 0;
+        b.audioKbps = 128;
+        b.h265 = true;
+        b.reason = (side > 1080
+                ? resolutionLabel(width, height) + " detected. 1080p keeps "
+                    + "the picture sharp and cuts the size hard."
+                : resolutionLabel(width, height) + " detected. Keeping the "
+                    + "original size, squeezing with H.265.")
+            + (fps > 30 ? " Frame rate capped at 30fps." : "");
+        return b;
+    }
+
+    /** Quality Guard verdicts, checked before any job starts. */
+    public static final class Guard {
+        public boolean biggerThanInput;
+        public boolean upscale;
+        public boolean veryLowBitrate;
+        public String warning; // null when clean
+    }
+
+    public static Guard qualityGuard(long inputBytes, long estimateBytes,
+                                     int srcShortSide, int outShortSide,
+                                     int videoBitrate) {
+        Guard g = new Guard();
+        g.biggerThanInput = inputBytes > 0 && estimateBytes >= inputBytes;
+        g.upscale = srcShortSide > 0 && outShortSide > srcShortSide;
+        g.veryLowBitrate = videoBitrate > 0 && videoBitrate < 250_000;
+        if (g.upscale) {
+            g.warning = "Quality Guard: output would be larger than the "
+                + "original picture. Upscaling is blocked.";
+        } else if (g.biggerThanInput) {
+            g.warning = "Quality Guard: this estimate is not smaller than "
+                + "the original. Pick a smaller quality or a target size.";
+        } else if (g.veryLowBitrate) {
+            g.warning = "Quality Guard: bitrate is very low for this "
+                + "length, quality will drop a lot.";
+        }
+        return g;
+    }
+
+    /** Player time label, m:ss or h:mm:ss. */
+    public static String playerTime(long ms) {
+        if (ms < 0) ms = 0;
+        long s = ms / 1000;
+        long h = s / 3600, m = (s % 3600) / 60, sec = s % 60;
+        if (h > 0) return h + ":" + String.format("%02d:%02d", m, sec);
+        return m + ":" + String.format("%02d", sec);
+    }
+
+    /** Seek clamp for skip buttons. */
+    public static int seekClamp(int positionMs, int deltaMs, int durationMs) {
+        int next = positionMs + deltaMs;
+        if (next < 0) next = 0;
+        if (durationMs > 0 && next > durationMs) next = durationMs;
+        return next;
+    }
 }
