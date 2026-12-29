@@ -98,8 +98,10 @@ jobs:
               tail -n 160 build/emulator-logcat.txt
               exit 1
             fi
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
+            if ! command -v ffmpeg >/dev/null 2>&1; then
+              sudo apt-get update -qq
+              sudo apt-get install -y ffmpeg
+            fi
             ffmpeg -hide_banner -loglevel error \
               -f lavfi -i testsrc2=size=320x240:rate=30 \
               -f lavfi -i sine=frequency=1000:sample_rate=44100 \
