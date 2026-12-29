@@ -602,13 +602,21 @@ public final class Logic {
     public static String fallbackEngineNote(boolean softwareDecoder,
                                             boolean hdrSdr,
                                             boolean clearEffects,
-                                            boolean defaultDecoderRetry) {
+                                            boolean defaultDecoderRetry,
+                                            int originalAudioBitrate,
+                                            int actualAudioBitrate) {
         StringBuilder note = new StringBuilder();
         if (softwareDecoder) {
             note.append("Software decoder used; video encoder remains automatic. ");
         }
         if (defaultDecoderRetry) {
             note.append("Final retry used Media3's default hardware-first decoder selection. ");
+        }
+        if (originalAudioBitrate > 0 && actualAudioBitrate > 0
+                && actualAudioBitrate < originalAudioBitrate) {
+            note.append("Audio bitrate reduced from ")
+                .append(originalAudioBitrate / 1000).append(" to ")
+                .append(actualAudioBitrate / 1000).append(" kbps. ");
         }
         if (hdrSdr) note.append("HDR input interpreted as SDR. ");
         if (clearEffects) {
