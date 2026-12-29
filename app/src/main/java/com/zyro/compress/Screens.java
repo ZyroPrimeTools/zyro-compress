@@ -1042,8 +1042,7 @@ final class Screens {
         fitSingleLine(count, 10, 14.5f);
         summaryText.addView(count);
         TextView saved = Ui.text(a,
-            Logic.formatBytesUnit(totalSaved, a.prefs.units())
-                + " saved \u00b7 " + historySort,
+            Logic.formatBytesUnit(totalSaved, a.prefs.units()) + " saved",
             11.5f, a.palette.muted, false);
         fitSingleLine(saved, 10.5f, 11.5f);
         summaryText.addView(saved);
@@ -1069,8 +1068,13 @@ final class Screens {
             summaryRow.addView(clear);
         }
         summary.addView(summaryRow);
-        col.addView(summary);
-        col.addView(Ui.spacer(a, 12));
+        // An empty history has a dedicated empty state below. Hiding
+        // the zero-stat strip removes duplicated "0 finished jobs /
+        // 0 B saved" chrome and brings the useful filters into view.
+        if (Logic.showFilesSummary(entries.size())) {
+            col.addView(summary);
+            col.addView(Ui.spacer(a, 12));
+        }
 
         String[] filters = {"All", "Today", "This Week",
             "Compressed", "Tools", "PASS"};
