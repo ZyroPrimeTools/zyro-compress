@@ -280,10 +280,10 @@ public final class Engine {
                             .MEDIA_CODEC_PRIORITY_NON_REALTIME)
                     .build());
         }
-        if (spec.softwareCodec) {
-            delegateBuilder.setVideoEncoderSelector(
-                softwareEncoderSelector());
-        }
+        // A software-decoder retry must not also force a software
+        // encoder. Many phones expose a software decoder but no usable
+        // software video encoder. Keep Media3's hardware-first encoder
+        // selection and its enabled fallback chain independent.
         final DefaultEncoderFactory delegate = delegateBuilder.build();
         // Wrap so the chosen audio bitrate is genuinely applied.
         Codec.EncoderFactory encoderFactory = new Codec.EncoderFactory() {
@@ -382,34 +382,6 @@ public final class Engine {
             }
             return software;
         };
-    }
-
-    /**
-     * Strict software-only encoder selector. Returning an empty list
-     * lets Media3 fail this attempt explicitly when the device has no
-     * software encoder for the requested MIME type. Hardware is not
-     * reintroduced as a hidden fallback.
-     */
-    private static EncoderSelector softwareEncoderSelector() {
-        return mimeType -> {
-            java.util.List<android.media.MediaCodecInfo> available =
-                EncoderSelector.DEFAULT.selectEncoderInfos(mimeType);
-            java.util.List<android.media.MediaCodecInfo> software =
-                new ArrayList<>();
-            for (android.media.MediaCodecInfo info : available) {
-                if (isSoftwareEncoder(info)) software.add(info);
-            }
-            return com.google.common.collect.ImmutableList.copyOf(software);
-        };
-    }
-
-    private static boolean isSoftwareEncoder(
-            android.media.MediaCodecInfo info) {
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            return info.isSoftwareOnly();
-        }
-        String name = info.getName();
-        return name.startsWith("c2.android") || name.startsWith("OMX.google");
     }
 
     /** Clamp bitrate into this phone encoder's real supported
