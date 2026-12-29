@@ -1,6 +1,7 @@
 package com.zyro.compress;
 
 import android.content.Context;
+import android.media.metrics.LogSessionId;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -288,16 +289,19 @@ public final class Engine {
         // Wrap so the chosen audio bitrate is genuinely applied.
         Codec.EncoderFactory encoderFactory = new Codec.EncoderFactory() {
             @Override
-            public Codec createForAudioEncoding(Format format)
+            public Codec createForAudioEncoding(Format format,
+                                                LogSessionId logSessionId)
                     throws ExportException {
                 return delegate.createForAudioEncoding(
                     format.buildUpon()
-                        .setAverageBitrate(safeAudioBitrate).build());
+                        .setAverageBitrate(safeAudioBitrate).build(),
+                    logSessionId);
             }
             @Override
-            public Codec createForVideoEncoding(Format format)
+            public Codec createForVideoEncoding(Format format,
+                                                LogSessionId logSessionId)
                     throws ExportException {
-                return delegate.createForVideoEncoding(format);
+                return delegate.createForVideoEncoding(format, logSessionId);
             }
         };
 
@@ -346,7 +350,7 @@ public final class Engine {
                         ? softwareDecoderSelector()
                         : MediaCodecSelector.DEFAULT)
                     .build(),
-                Clock.DEFAULT))
+                Clock.DEFAULT, null))
             .setMaxDelayBetweenMuxerSamplesMs(
                 androidx.media3.common.C.TIME_UNSET)
             .build();
@@ -354,7 +358,7 @@ public final class Engine {
         // Composition so HDR input can be forced to SDR on the
         // safest retries instead of failing frame processing.
         Composition composition = new Composition.Builder(
-                new EditedMediaItemSequence(edited.build()))
+                new EditedMediaItemSequence.Builder(edited.build()).build())
             .setHdrMode(spec.hdrSdr
                 ? Composition.HDR_MODE_EXPERIMENTAL_FORCE_INTERPRET_HDR_AS_SDR
                 : Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
