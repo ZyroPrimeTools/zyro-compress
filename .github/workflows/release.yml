@@ -1,6 +1,7 @@
 name: Zyro Compress signed release
 
 on:
+  create:
   workflow_dispatch:
     inputs:
       release_tag:
@@ -15,17 +16,18 @@ permissions:
 jobs:
   signed-release:
     name: Build, sign and publish verified APK
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'create' && github.event.ref_type == 'tag' && github.event.ref == 'v1.7.0') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout selected release tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_tag }}
+          ref: ${{ inputs.release_tag || github.ref }}
           fetch-depth: 0
 
       - name: Confirm tag is reviewed and on main
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           set -euo pipefail
           test "$RELEASE_TAG" = "v1.7.0"
