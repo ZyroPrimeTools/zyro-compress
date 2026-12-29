@@ -5,6 +5,7 @@ on:
     branches:
       - work/v1.7.0-quality-ui-engine
   pull_request:
+    types: [opened, reopened]
     branches:
       - main
   workflow_dispatch:
