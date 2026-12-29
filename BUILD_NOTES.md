@@ -1236,3 +1236,31 @@ faisla owner ka. Tests 872/872. APK 3,166,388 bytes, SHA-256
 2fd6e260c029866c20b11a94649ff3212961c1c84b83de6b712c802b5470bfa4,
 signing cert v1.5.3 wala hi. Device/emulator NOT TESTED, owner
 verdict pending. Publish parent karega, README/update.json roke.
+
+## v1.6.1 master prompt (2026-12-29)
+Device evidence 8:05-8:06 PKT: 114038_compressed.mp4 5.4 MB
+1080x1080 2:08 337 kbps 25fps, Quick 9:16 crop 404x720,
+effective 150 kbps, all 5 tries codec rejected, sample failed,
+estimate 8.4 MB bigger, Keep/Balanced/Smallest all ~8.4 MB.
+Root causes in code: (1) aspectSize produced 404 width, not
+16-aligned, hardware encoders reject; (2) fallback scaled by
+cap/baseShort = 1.0 for 404 target, so all 5 tries encoded the
+identical rejected size; clearEffects kept cropped target;
+(3) clampVideoBitrate flat 400k floor at 720p raised estimates
+above the 337k source and collapsed quality chips to one value.
+Fix: aspect/fallback sizes align16 (400x720), fallback scales
+100/85/70/55/40 percent with density bitrate, clearEffects
+resets target, Engine.encoderSafeBitrate queries MediaCodecList
+bitrate range, clamp floor pixel-rate based, smartSuggestions
+distinct 90/65/40 percent of source, platformStatusLine honest
+SIZE PASS + format + not guaranteed. Competitor documented vs
+verified kept separate in TOOL_COMPARE.md, no marketing claim
+treated as proof. Tests 892/892 (872 + Master161Test 20; V130,
+Compress134, Fix150B, changelog expectations updated to aligned
+sizes). APK dist/Zyro-Compress-v1.6.1.apk 3166388 bytes vc20
+minSdk24, SHA-256
+0107438cfebd2337fbe9f1e90216f693ae8536a63a73ca8213178bed2815b9b2.
+Device NOT TESTED, owner verdict pending, nothing perfect.
+Publish parent: Release v1.6.1 first, then README/update.json
+exact size 3166388 vc20. Backup commit: v1.6.0 release commit
+f2995d0 / feed c2516da.

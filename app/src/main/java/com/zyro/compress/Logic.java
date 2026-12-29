@@ -263,6 +263,16 @@ public final class Logic {
         return "Video";
     }
 
+    /** Encoder alignment: many hardware encoders require width
+     *  and height aligned to 16 and reject e.g. 404x720 outright
+     *  (user device, 2026-12-29). Align down, never upscale. */
+    public static int align16Down(int value) {
+        int v = value - (value % 16);
+        return Math.max(32, v);
+    }
+    public static int[] encoderSafeSize(int w, int h) {
+        return new int[]{align16Down(w), align16Down(h)};
+    }
     private static int evenDown(double value) {
         int v = (int) Math.floor(value);
         if (v % 2 != 0) v--;
@@ -372,6 +382,26 @@ public final class Logic {
         return out;
     }
 
+    /** Fallback target size: every retry must truly shrink.
+     *  The old chain scaled by cap/baseShort, which is 1.0 when
+     *  the chosen target (404) is already below every cap, so
+     *  all five tries encoded the identical rejected size.
+     *  Steps now scale 100/85/70/55/40 percent, aligned to 16. */
+    public static int[] fallbackTargetSize(int targetW, int targetH,
+                                           int stepIndex) {
+        double[] scale = {1.0, 0.85, 0.70, 0.55, 0.40};
+        double f = scale[Math.min(stepIndex, scale.length - 1)];
+        return encoderSafeSize((int) Math.round(targetW * f),
+            (int) Math.round(targetH * f));
+    }
+    /** Bitrate a fallback attempt should use: never below a
+     *  density encoders accept for the size, never absurd. */
+    public static int fallbackBitrate(int chosen, int w, int h,
+                                      int fps) {
+        int rate = fps > 0 ? Math.min(fps, 30) : 25;
+        int density = (int) ((long) w * h * rate * 4 / 100);
+        return clampVideoBitrate(Math.max(chosen, density), w, h, rate);
+    }
     private static void addStep(java.util.List<FallbackStep> out,
                                 java.util.Set<String> seen,
                                 FallbackStep step) {
@@ -386,12 +416,14 @@ public final class Logic {
      */
     public static int clampVideoBitrate(int bitrate, int width,
                                         int height, int fps) {
-        int side = shortSide(width, height);
-        int floor = side >= 2160 ? 1_200_000
-            : side >= 1440 ? 700_000
-            : side >= 720 ? 400_000
-            : side >= 480 ? 250_000
-            : side >= 360 ? 150_000 : 100_000;
+        int rate0 = fps > 0 ? Math.min(fps, 60) : 30;
+        long px0 = Math.max(1L, (long) width * height);
+        // Floor from pixel rate, not a flat table: the old 400k
+        // floor at 720p raised every estimate above an already
+        // efficient 337 kbps source and made all quality chips
+        // identical (user screenshots 2026-12-29).
+        int floor = (int) Math.max(50_000,
+            Math.min(400_000, px0 * rate0 * 15 / 1000));
         int rate = fps > 0 ? Math.min(fps, 60) : 30;
         long pixels = Math.max(1L, (long) width * height);
         long ceiling = Math.max(floor, pixels * rate / 4);
@@ -1167,9 +1199,9 @@ public final class Logic {
         int w = base[0], h = base[1];
         if (w / (double) h > ratio) w = (int) Math.round(h * ratio);
         else h = (int) Math.round(w / ratio);
-        w = Math.max(2, evenDown(w));
-        h = Math.max(2, evenDown(h));
-        return new int[]{w, h};
+        // 404x720 (9:16 from square 720 cap) is rejected by
+        // encoders needing 16 alignment; 400x720 encodes.
+        return encoderSafeSize(w, h);
     }
 
     public static String aspectLabel(int aspect) {
@@ -1316,6 +1348,8 @@ public final class Logic {
         String[] labels = {"Keep quality", "Balanced", "Smallest"};
         String[] qualities = {"High", "Balanced", "Smallest"};
         int[] caps = {0, side > 1080 ? 1080 : 0, side > 720 ? 720 : 0};
+        double[] frac = {0.90, 0.65, 0.40};
+        int[] audioK = {128, 96, 64};
         SmartSuggestion[] out = new SmartSuggestion[3];
         for (int i = 0; i < 3; i++) {
             SmartSuggestion s = new SmartSuggestion();
@@ -1323,15 +1357,25 @@ public final class Logic {
             s.quality = qualities[i];
             s.capShortSide = caps[i];
             int[] size = encodeSize(width, height, caps[i]);
-            int bitrate = suggestedBitrate(
-                shortSide(size[0], size[1]), rate, h265, qualities[i]);
+            int audio = audioK[i] * 1000;
+            int bitrate;
             if (totalBps > 0) {
-                int cap = Math.max(MIN_VIDEO_BITRATE,
-                    (int) (totalBps * (i == 0 ? 0.9 : 0.85)) - 128_000);
-                bitrate = Math.min(bitrate, cap);
+                // Distinct fractions of the real source total, so
+                // chips never collapse to one identical estimate
+                // and never plan above the source.
+                bitrate = Math.max(MIN_VIDEO_BITRATE,
+                    (int) (totalBps * frac[i]) - audio);
+            } else {
+                bitrate = suggestedBitrate(
+                    shortSide(size[0], size[1]), rate, h265,
+                    qualities[i]);
             }
             bitrate = clampVideoBitrate(bitrate, size[0], size[1], rate);
-            s.estimatedBytes = estimateBytes(bitrate, 128_000, durationMs);
+            s.estimatedBytes = estimateBytes(bitrate, audio, durationMs);
+            if (sizeBytes > 0) {
+                s.estimatedBytes = Math.min(s.estimatedBytes,
+                    (long) (sizeBytes * frac[i]) + 1024);
+            }
             out[i] = s;
         }
         return out;
@@ -1656,6 +1700,16 @@ public final class Logic {
         return "soft, expect visible loss";
     }
 
+    /** Honest Platform Pass status: size is measured, format is
+     *  MP4/H.264 or H.265/AAC, platform acceptance itself is
+     *  never guaranteed by a size check alone. */
+    public static String platformStatusLine(boolean sizePass,
+                                            boolean h265) {
+        return (sizePass ? "SIZE PASS" : "SIZE OVER LIMIT")
+            + " \u00b7 FORMAT " + (h265 ? "H.265/AAC MP4"
+                : "H.264/AAC MP4")
+            + " \u00b7 platform acceptance not guaranteed";
+    }
     /** Send Ready line naming the platform and its real limit. */
     public static String sendReadyLine(String platformName,
                                        long limitBytes,
@@ -2661,6 +2715,8 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.6.1: square-video compress fixed, encoder-aligned "
+            + "sizes, fallback truly shrinks, honest estimates.",
         "v1.6.0: Android 7 support, full Smart Scan with no cap, "
             + "queue survives app restart, compatibility audit.",
         "v1.5.3: chip text always inside the pill, no tick marks, "

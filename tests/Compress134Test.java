@@ -62,8 +62,12 @@ public final class Compress134Test {
                 == 400_000, "tiny bitrate raised to 1080 floor");
         check(Logic.clampVideoBitrate(80_000, 720, 1560, 30)
                 == 400_000, "tiny bitrate raised to 720 floor");
+        // v1.6.1: floor is pixel-rate based, not flat, so an
+        // already efficient source is not planned bigger.
         check(Logic.clampVideoBitrate(80_000, 360, 780, 24)
-                == 150_000, "tiny bitrate raised to 360 floor");
+                > 80_000
+                && Logic.clampVideoBitrate(80_000, 360, 780, 24)
+                < 150_000, "tiny bitrate raised to density floor");
         check(Logic.clampVideoBitrate(50_000_000, 720, 1560, 30)
                 < 50_000_000, "absurd bitrate capped");
         check(Logic.clampVideoBitrate(1_500_000, 1080, 2340, 30)

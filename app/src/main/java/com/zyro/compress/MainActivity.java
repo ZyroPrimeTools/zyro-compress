@@ -1430,6 +1430,11 @@ public class MainActivity extends Activity {
                             attempt.cropToFit = false;
                             attempt.aspect = 0;
                             attempt.volumePercent = 100;
+                            // Clearing crop must also clear the
+                            // cropped target size, else the retry
+                            // still encodes the rejected frame.
+                            attempt.targetWidth = 0;
+                            attempt.targetHeight = 0;
                         }
                         // Speed is the user's chosen result, never
                         // an effect a retry may silently reset.
@@ -1444,17 +1449,19 @@ public class MainActivity extends Activity {
                             // land here. Safer
                             // steps only scale it down, never back
                             // to the source aspect.
-                            int baseShort = Logic.shortSide(
-                                spec.targetWidth, spec.targetHeight);
-                            double scale = step.capShortSide > 0
-                                ? Math.min(1.0, step.capShortSide
-                                    / (double) Math.max(1, baseShort))
-                                : 1.0;
-                            int[] size = Logic.encodeSize(
+                            // Every retry truly shrinks and
+                            // aligns to 16: cap scaling was 1.0
+                            // for a 404-wide target, so all five
+                            // tries hit the same rejected size.
+                            int[] size = Logic.fallbackTargetSize(
                                 spec.targetWidth, spec.targetHeight,
-                                (int) Math.round(baseShort * scale));
+                                i);
                             attempt.targetWidth = size[0];
                             attempt.targetHeight = size[1];
+                            attempt.videoBitrate =
+                                Logic.fallbackBitrate(
+                                    spec.videoBitrate, size[0],
+                                    size[1], info.fps);
                         } else {
                             int[] size = Logic.encodeSize(info.width,
                                 info.height, step.capShortSide);

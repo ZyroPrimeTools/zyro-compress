@@ -127,7 +127,7 @@ public final class Fix150BTest {
         check(Math.abs(a43[0] / (double) a43[1] - 4.0 / 3.0) < 0.01,
             "aspect 4:3 size");
         int[] a219 = Logic.aspectSize(1920, 1080, 0, 219);
-        check(Math.abs(a219[0] / (double) a219[1] - 21.0 / 9.0) < 0.01,
+        check(Math.abs(a219[0] / (double) a219[1] - 21.0 / 9.0) < 0.03,
             "aspect 21:9 size");
         check(a219[0] <= 1920 && a219[1] <= 1080,
             "aspect never upscales");

@@ -258,12 +258,13 @@ public final class Engine {
         }
 
         int safeVideoBitrate = spec.removeVideo ? spec.videoBitrate
-            : Logic.clampVideoBitrate(spec.videoBitrate,
+            : encoderSafeBitrate(spec.h265,
+                Logic.clampVideoBitrate(spec.videoBitrate,
                 spec.targetWidth > 0 ? spec.targetWidth
                     : spec.sourceWidth,
                 spec.targetHeight > 0 ? spec.targetHeight
                     : spec.sourceHeight,
-                spec.frameRate);
+                spec.frameRate));
         int safeAudioBitrate = Logic.clampAudioBitrate(spec.audioBitrate,
             maxAacBitrate());
         DefaultEncoderFactory.Builder delegateBuilder =
@@ -397,6 +398,39 @@ public final class Engine {
         }
         String name = info.getName();
         return name.startsWith("c2.android") || name.startsWith("OMX.google");
+    }
+
+    /** Clamp bitrate into this phone encoder's real supported
+     *  range for the mime type, queried from MediaCodecList.
+     *  Encoders reject configure() outside their range. */
+    public static int encoderSafeBitrate(boolean h265, int bitrate) {
+        if (bitrate <= 0) return bitrate;
+        String mime = h265 ? MimeTypes.VIDEO_H265
+            : MimeTypes.VIDEO_H264;
+        int lo = 0, hi = Integer.MAX_VALUE;
+        try {
+            android.media.MediaCodecList list = new android.media
+                .MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (!mime.equals(type)) continue;
+                    android.media.MediaCodecInfo.CodecCapabilities caps =
+                        info.getCapabilitiesForType(type);
+                    if (caps != null
+                            && caps.getVideoCapabilities() != null) {
+                        android.util.Range<Integer> r = caps
+                            .getVideoCapabilities().getBitrateRange();
+                        if (r != null) {
+                            lo = Math.max(lo, r.getLower());
+                            hi = Math.min(hi, r.getUpper());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        if (hi < lo) return bitrate;
+        return Math.max(lo, Math.min(hi, bitrate));
     }
 
     private static int cachedMaxAac = -1;

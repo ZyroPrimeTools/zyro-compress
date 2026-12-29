@@ -26,12 +26,12 @@ public final class V130Test {
 
         // Aspect crop sizes, even, never upscale.
         int[] sq = Logic.aspectSize(1920, 1080, 0, 11);
-        check(sq[0] == 1080 && sq[1] == 1080, "landscape to square crop");
+        check(sq[0] == 1072 && sq[1] == 1072, "landscape to square crop");
         int[] vert = Logic.aspectSize(1920, 1080, 0, 916);
-        check(vert[1] == 1080 && vert[0] % 2 == 0 && vert[0] < 700,
+        check(vert[1] == 1072 && vert[0] % 2 == 0 && vert[0] < 700,
             "landscape to 9:16 crop");
         int[] wide = Logic.aspectSize(1080, 2400, 1080, 169);
-        check(wide[0] == 1080 && wide[1] % 2 == 0 && wide[1] < 700,
+        check(wide[0] == 1072 && wide[1] % 2 == 0 && wide[1] < 700,
             "portrait to 16:9 crop");
         int[] orig = Logic.aspectSize(1080, 2400, 1080, 0);
         check(orig[0] == 1080 && orig[1] == 2400, "original aspect kept");
