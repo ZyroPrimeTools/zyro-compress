@@ -11,13 +11,13 @@ public final class Files134Test {
     public static void main(String[] args) {
         // Empty state should not duplicate the zero-count summary strip.
         check(!Logic.showFilesSummary(0), "hide empty zero-stat strip");
-        check(Logic.showFilesSummary(1), "show summary after first finished job");
+        check(!Logic.showFilesSummary(1), "summary card removed v1.7.3");
 
         // Equal 3x2 filter grid, PASS never orphaned on a third row.
         check(Logic.FILES_FILTER_COLUMNS == 3, "three filter columns");
-        check(Logic.FILES_FILTER_COUNT == 6, "six filters");
+        check(Logic.FILES_FILTER_COUNT == 5, "five clean filters");
         check(Logic.filesFilterRows() == 2, "two grid rows");
-        check(Logic.filesFilterGridBalanced(), "no orphan chip");
+        check(!Logic.filesFilterGridBalanced(), "second row two wide chips");
         check(Logic.FILES_GRID_CHIP_HEIGHT_DP >= 40
                 && Logic.FILES_GRID_CHIP_HEIGHT_DP <= 48,
             "chip height premium touch size");
@@ -58,9 +58,8 @@ public final class Files134Test {
         check(Logic.filesHeaderHeightDp() <= 204,
             "whole Files header compact");
         check(Logic.filesHeaderHeightDp()
-                == Logic.FILES_SUMMARY_STRIP_HEIGHT_DP + 12 + 48 * 2
-                    + Logic.FILES_GRID_GAP_DP,
-            "header height strip plus two grid rows");
+                == 48 * 2 + Logic.FILES_GRID_GAP_DP,
+            "header height only two grid rows");
         check(Logic.FILES_EMPTY_CARD_MAX_DP <= 140,
             "empty card compact, not half the screen");
         check(Logic.FILES_EMPTY_TOP_DP <= 16,

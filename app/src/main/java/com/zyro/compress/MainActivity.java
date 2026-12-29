@@ -2272,7 +2272,14 @@ public class MainActivity extends Activity {
 
     View tabBar(String selected) {
         LinearLayout bar = Ui.row(this);
-        bar.setBackground(Ui.glass(this, palette, 24));
+        android.graphics.drawable.GradientDrawable barBg =
+            new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                palette.dark ? new int[]{0xF21C1C3A, 0xF2121228}
+                             : new int[]{0xFFFFFFFF, 0xFFF0F1FA});
+        barBg.setCornerRadius(Ui.dp(this, 24));
+        barBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.cardBorder);
+        bar.setBackground(barBg);
         bar.setElevation(Ui.dp(this, palette.dark ? 10 : 6));
         int pad = Ui.dp(this, 6);
         bar.setPadding(pad, pad, pad, pad);

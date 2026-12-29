@@ -8,7 +8,7 @@ public final class Ui171Test {
         passed++;
     }
     public static void main(String[] args) throws Exception {
-        check(Logic.PAGE_BOTTOM_PAD_DP >= 140,
+        check(Logic.PAGE_BOTTOM_PAD_DP == 28,
             "bottom pad clears tab bar with room");
         String screens = new String(java.nio.file.Files.readAllBytes(
             java.nio.file.Paths.get(

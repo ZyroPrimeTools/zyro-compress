@@ -213,7 +213,7 @@ public final class Logic {
     // auto-size down within a tested floor instead of clipping.
     public static final int FILES_PAGE_PAD_DP = 20;
     public static final int FILES_FILTER_COLUMNS = 3;
-    public static final int FILES_FILTER_COUNT = 6;
+    public static final int FILES_FILTER_COUNT = 5;
     public static final int FILES_GRID_CHIP_HEIGHT_DP = 48;
     public static final int FILES_GRID_GAP_DP = 8;
     public static final int FILES_SUMMARY_STRIP_HEIGHT_DP = 64;
@@ -224,7 +224,8 @@ public final class Logic {
 
     /** Empty history uses the empty-state card, not a zero-stat strip. */
     public static boolean showFilesSummary(int finishedJobs) {
-        return finishedJobs > 0;
+        // v1.7.3 user crossed the summary card out: never show it.
+        return false;
     }
 
     /** Rows in the equal filter grid. Six filters, three columns. */
@@ -284,8 +285,8 @@ public final class Logic {
 
     /** Whole header height: strip, gap, two chip rows. */
     public static int filesHeaderHeightDp() {
-        return FILES_SUMMARY_STRIP_HEIGHT_DP + 12
-            + filesFilterRows() * FILES_GRID_CHIP_HEIGHT_DP
+        // Clean Files header is only the two filter rows.
+        return filesFilterRows() * FILES_GRID_CHIP_HEIGHT_DP
             + (filesFilterRows() - 1) * FILES_GRID_GAP_DP;
     }
 
@@ -1597,7 +1598,7 @@ public final class Logic {
         (TOUCH_MIN_DP - TONAL_VISUAL_HEIGHT_DP) / 2;
     public static final int SECTION_LABEL_TOP_DP = 14;
     public static final int SECTION_LABEL_BOTTOM_DP = 8;
-    public static final int PAGE_BOTTOM_PAD_DP = 144;
+    public static final int PAGE_BOTTOM_PAD_DP = 28;
     public static final int FLOW_ROW_GAP_DP = 8;
 
     /** Measured chip width: text plus both side paddings. The pill

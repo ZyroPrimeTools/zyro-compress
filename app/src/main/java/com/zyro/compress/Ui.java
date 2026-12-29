@@ -74,11 +74,11 @@ public final class Ui {
     }
 
     public static final Palette DARK = new Palette(true,
-        0xFF0B0B22, 0xFF070714, 0xFFF4F4FF, 0xFFA9A9CC,
-        0x14FFFFFF, 0x2BFFFFFF, 0x1AFFFFFF);
+        0xFF0D0D26, 0xFF060612, 0xFFF7F7FF, 0xFFB8B8D8,
+        0x24FFFFFF, 0x45FFFFFF, 0x2BFFFFFF);
     public static final Palette LIGHT = new Palette(false,
-        0xFFECEEF9, 0xFFDCE0F2, 0xFF12122A, 0xFF4A4A6E,
-        0xFFFFFFFF, 0x3814142E, 0x1F14142E);
+        0xFFD9DDF3, 0xFFC3C9E8, 0xFF0E0E24, 0xFF3D3D63,
+        0xFFFFFFFF, 0x5C14142E, 0xFFE1E4F6);
 
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -105,8 +105,8 @@ public final class Ui {
     public static GradientDrawable glass(Context c, Palette p, float radiusDp) {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            p.dark ? new int[]{0x1CFFFFFF, 0x0DFFFFFF}
-                   : new int[]{0xFFFFFFFF, 0xFFF1F2FA});
+            p.dark ? new int[]{0x2EFFFFFF, 0x17FFFFFF}
+                   : new int[]{0xFFFFFFFF, 0xFFF4F5FC});
         d.setCornerRadius(dp(c, radiusDp));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         return d;
@@ -128,6 +128,8 @@ public final class Ui {
         t.setTypeface(Typeface.create("sans-serif",
             bold ? Typeface.BOLD : Typeface.NORMAL));
         t.setIncludeFontPadding(false);
+        t.setLineSpacing(0f, 1.12f);
+        t.setLetterSpacing(bold ? -0.01f : 0f);
         return t;
     }
 
@@ -196,7 +198,11 @@ public final class Ui {
         int pad = dp(c, 16);
         l.setPadding(pad, pad, pad, pad);
         l.setLayoutParams(matchWrap());
-        l.setElevation(dp(c, p.dark ? 6 : 3));
+        l.setElevation(dp(c, p.dark ? 8 : 7));
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            l.setOutlineAmbientShadowColor(p.dark ? 0xFF000000 : 0xFF4A4A8A);
+            l.setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF4A4A8A);
+        }
         pressable(l);
         return l;
     }
@@ -240,7 +246,7 @@ public final class Ui {
         TextView b = text(c, label, 13.5f, p.text, true);
         b.setGravity(Gravity.CENTER);
         GradientDrawable d = new GradientDrawable();
-        d.setColor(p.chip);
+        d.setColor(p.dark ? p.chip : 0xFFE1E4F6);
         d.setCornerRadius(dp(c, 14));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         b.setBackground(slimSurface(c, d, Logic.TONAL_VISUAL_INSET_DP));
@@ -375,10 +381,13 @@ public final class Ui {
 
     /** Brand seek bar: violet thumb and progress, never system teal. */
     public static void styleSeekBar(SeekBar bar) {
-        bar.setProgressTintList(ColorStateList.valueOf(VIOLET));
-        bar.setThumbTintList(ColorStateList.valueOf(PINK));
+        bar.setProgressTintList(ColorStateList.valueOf(PINK));
+        bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
         bar.setProgressBackgroundTintList(
-            ColorStateList.valueOf(0x59FFFFFF));
+            ColorStateList.valueOf(0x66FFFFFF));
+        bar.setSplitTrack(false);
+        bar.setPadding(dp(bar.getContext(), 14), 0,
+            dp(bar.getContext(), 14), 0);
     }
 
     public static TextView chip(Context c, Palette p, String label,
@@ -1039,7 +1048,7 @@ public final class Ui {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             p.dark ? new int[]{0x2E2F7BFF, 0x2EE84FA3}
-                   : new int[]{0x382F7BFF, 0x38E84FA3});
+                   : new int[]{0x592F7BFF, 0x59E84FA3});
         d.setCornerRadius(dp(c, sizeDp * 0.32f));
         d.setStroke(Math.max(1, dp(c, 1)),
             p.dark ? 0x33FFFFFF : 0x407C5CFF);
@@ -1491,6 +1500,7 @@ public final class Ui {
         private final SeekBar seek;
         private final TextView time;
         private final IconView playBtn;
+        private IconView centerPlay;
         private final Handler handler = new Handler(Looper.getMainLooper());
         private boolean scrubbing;
         private final Uri uri;
@@ -1600,6 +1610,8 @@ public final class Ui {
                 addView(aspectOverlay, olp);
                 // Controls bar stays on top of the overlay.
                 if (controlBar != null) bringChildToFront(controlBar);
+            if (centerPlay != null) bringChildToFront(centerPlay);
+            if (controlBar != null) bringChildToFront(controlBar);
             }
             aspectOverlay.setVisibility(VISIBLE);
             aspectOverlay.configure(aspect, fitMode, srcW, srcH,
@@ -1804,8 +1816,11 @@ public final class Ui {
 
             LinearLayout bar = column(c);
             controlBar = bar;
-            bar.setBackground(solid(c, 0xCC0B0B22, 0));
-            bar.setPadding(dp(c, 12), dp(c, 2), dp(c, 12), dp(c, 8));
+            GradientDrawable scrim = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x0005050F, 0xB305050F, 0xE605050F});
+            bar.setBackground(scrim);
+            bar.setPadding(dp(c, 10), dp(c, 14), dp(c, 10), dp(c, 8));
             seek = new SeekBar(c);
             styleSeekBar(seek);
             seek.setMax(1000);
@@ -1861,6 +1876,16 @@ public final class Ui {
             setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(c, heightDp)));
 
+            centerPlay = new IconView(c, "play", Color.WHITE);
+            centerPlay.setBackground(gradient(c, 999));
+            centerPlay.setPadding(dp(c, 20), dp(c, 20), dp(c, 20), dp(c, 20));
+            centerPlay.setContentDescription("Play");
+            centerPlay.setClickable(true);
+            pressable(centerPlay);
+            centerPlay.setOnClickListener(v -> toggle());
+            FrameLayout.LayoutParams cpLp = new FrameLayout.LayoutParams(
+                dp(c, 68), dp(c, 68), Gravity.CENTER);
+            addView(centerPlay, cpLp);
             bufferingView = new android.widget.ProgressBar(c);
             bufferingView.getIndeterminateDrawable().setColorFilter(
                 VIOLET, android.graphics.PorterDuff.Mode.SRC_IN);
@@ -1869,6 +1894,7 @@ public final class Ui {
             FrameLayout.LayoutParams bufLp = new FrameLayout.LayoutParams(
                 dp(c, 44), dp(c, 44), Gravity.CENTER);
             addView(bufferingView, bufLp);
+            bringChildToFront(centerPlay);
             bringChildToFront(controlBar);
 
             back.setOnClickListener(v -> { showControls(); skip(-10_000); });
@@ -2031,6 +2057,10 @@ public final class Ui {
             time.setText(Logic.playerTime(pos) + " / "
                 + Logic.playerTime(dur));
             playBtn.setIconName(video.isPlaying() ? "pause" : "play");
+            if (centerPlay != null) {
+                centerPlay.setVisibility(video.isPlaying() || previewFailed
+                    ? GONE : VISIBLE);
+            }
         }
 
         private void toggle() {
@@ -2074,6 +2104,8 @@ public final class Ui {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
             TextView close = ctrl(c, "Close", "Close fullscreen");
+            close.setBackground(solid(c, 0xB30B0B22, 999));
+            close.setPadding(dp(c, 18), 0, dp(c, 18), 0);
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,

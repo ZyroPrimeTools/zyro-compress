@@ -67,10 +67,10 @@ final class Screens {
                          String subtitle, Runnable click) {
         LinearLayout card = Ui.card(a, a.palette);
         card.setLayoutParams(new LinearLayout.LayoutParams(
-            0, Ui.dp(a, 100), 1f));
+            0, Ui.dp(a, 112), 1f));
         card.setPadding(Ui.dp(a, 16), Ui.dp(a, 13),
             Ui.dp(a, 16), Ui.dp(a, 11));
-        card.addView(Ui.icon(a, icon, 27));
+        card.addView(Ui.iconTile2(a, a.palette, icon, 40));
         card.addView(Ui.spacer(a, 12));
         TextView t = Ui.text(a, title, 14.5f, a.palette.text, true);
         t.setSingleLine(true);
@@ -91,7 +91,7 @@ final class Screens {
     static View sectionHead(MainActivity a, String title, String action,
                             Runnable click) {
         LinearLayout row = Ui.row(a);
-        TextView t = Ui.text(a, title, 16, a.palette.text, true);
+        TextView t = Ui.text(a, title, 17, a.palette.text, true);
         t.setLayoutParams(new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(t);
@@ -998,11 +998,7 @@ final class Screens {
 
     // ------------------------------------------------------------ History
 
-    static String historyQuery = "";
     static String historySort = "Newest";
-    static String historyTypeFilter = "All types";
-    static final java.util.Set<Long> historySelected =
-        new java.util.HashSet<>();
 
     static View history(MainActivity a) {
         return historyFiltered(a, "All");
@@ -1010,79 +1006,20 @@ final class Screens {
 
     static View historyFiltered(MainActivity a, String filter) {
         LinearLayout page = Ui.column(a);
-        List<Store.HistoryEntry> entries = Store.loadHistory(a);
         page.addView(a.header(""));
         LinearLayout col = padded(a, Ui.column(a));
 
-        // Slim summary strip, then filter grid. Sort and type are
-        // their own labelled chip rows, selection and search work
-        // in place below without rebuilding the whole screen.
-        long totalSaved = 0;
-        for (Store.HistoryEntry e : entries) {
-            totalSaved += Math.max(0, e.inputBytes - e.outputBytes);
-        }
-        LinearLayout summary = Ui.card(a, a.palette);
-        summary.setPadding(Ui.dp(a, 14), Ui.dp(a, 8),
-            Ui.dp(a, 14), Ui.dp(a, 8));
-        summary.setLayoutParams(new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            Ui.dp(a, Logic.FILES_SUMMARY_STRIP_HEIGHT_DP)));
-        LinearLayout summaryRow = Ui.row(a);
-        summaryRow.setGravity(Gravity.CENTER_VERTICAL);
-        summaryRow.addView(Ui.iconTile2(a, a.palette, "history",
-            Logic.FILES_SUMMARY_ICON_DP));
-        summaryRow.addView(Ui.hSpacer(a, 11));
-        LinearLayout summaryText = Ui.column(a);
-        summaryText.setLayoutParams(new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView count = Ui.text(a,
-            entries.size() + (entries.size() == 1
-                ? " finished job" : " finished jobs"),
-            14.5f, a.palette.text, true);
-        fitSingleLine(count, 10, 14.5f);
-        summaryText.addView(count);
-        TextView saved = Ui.text(a,
-            Logic.formatBytesUnit(totalSaved, a.prefs.units()) + " saved",
-            11.5f, a.palette.muted, false);
-        fitSingleLine(saved, 10.5f, 11.5f);
-        summaryText.addView(saved);
-        summaryRow.addView(summaryText);
-        if (!entries.isEmpty()) {
-            summaryRow.addView(Ui.hSpacer(a, 8));
-            TextView clear = Ui.tonalButton(a, a.palette, "Clear all",
-                v -> confirmDialog(a, "Clear history?",
-                    "This removes the list only. Your finished files "
-                        + "stay in the gallery.",
-                    "Clear history", () -> {
-                        Store.saveHistory(a, new ArrayList<>());
-                        historySelected.clear();
-                        a.toast("History cleared. Files stay in gallery.");
-                        a.refreshScreen(wrapMain(a, "Files",
-                            historyFiltered(a, "All")));
-                    }));
-            clear.setTextColor(Ui.PINK);
-            clear.setPadding(Ui.dp(a, 11), 0, Ui.dp(a, 11), 0);
-            fitSingleLine(clear, 11, 12.5f);
-            clear.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(a, 48)));
-            summaryRow.addView(clear);
-        }
-        summary.addView(summaryRow);
-        // An empty history has a dedicated empty state below. Hiding
-        // the zero-stat strip removes duplicated "0 finished jobs /
-        // 0 B saved" chrome and brings the useful filters into view.
-        if (Logic.showFilesSummary(entries.size())) {
-            col.addView(summary);
-            col.addView(Ui.spacer(a, 12));
-        }
-
+        // Clean Files v1.7.3: only filters and file cards.
+        // Summary card, PASS chip, search and selection bar were
+        // crossed out by the user and are gone.
         String[] filters = {"All", "Today", "This Week",
-            "Compressed", "Tools", "PASS"};
+            "Compressed", "Tools"};
         for (int r = 0; r < Logic.filesFilterRows(); r++) {
             if (r > 0) col.addView(Ui.spacer(a, Logic.FILES_GRID_GAP_DP));
             LinearLayout gridRow = Ui.row(a);
             gridRow.setLayoutParams(Ui.matchWrap());
-            for (int c = 0; c < Logic.FILES_FILTER_COLUMNS; c++) {
+            for (int c = 0; c < Logic.FILES_FILTER_COLUMNS
+                        && r * Logic.FILES_FILTER_COLUMNS + c < filters.length; c++) {
                 String f = filters[r * Logic.FILES_FILTER_COLUMNS + c];
                 if (c > 0) gridRow.addView(Ui.hSpacer(a,
                     Logic.FILES_GRID_GAP_DP));
@@ -1104,112 +1041,9 @@ final class Screens {
         col.addView(Ui.spacer(a, 14));
 
         LinearLayout listHolder = Ui.column(a);
-        LinearLayout selectionHolder = Ui.column(a);
 
-        // In-place list render: search typing and selection taps
-        // repaint only the list and selection bar. The screen,
-        // scroll, keyboard and cursor never reset.
+        // In-place list render after delete, no screen reset.
         Runnable[] renderListRef = new Runnable[1];
-        Runnable renderSelection = () -> {
-            selectionHolder.removeAllViews();
-            if (historySelected.isEmpty()) return;
-            List<Store.HistoryEntry> selected = new ArrayList<>();
-            for (Store.HistoryEntry e : Store.loadHistory(a)) {
-                if (historySelected.contains(e.id)) selected.add(e);
-            }
-            if (selected.isEmpty()) {
-                historySelected.clear();
-                return;
-            }
-            LinearLayout bar = Ui.card(a, a.palette);
-            bar.setPadding(Ui.dp(a, 14), Ui.dp(a, 12),
-                Ui.dp(a, 14), Ui.dp(a, 12));
-            bar.addView(Ui.text(a, selected.size()
-                + (selected.size() == 1 ? " file selected"
-                                        : " files selected"),
-                14.5f, a.palette.text, true));
-            bar.addView(Ui.spacer(a, 10));
-            LinearLayout actions = Ui.row(a);
-            actions.addView(Ui.tonalButton(a, a.palette, "Share",
-                v -> {
-                    ArrayList<Uri> uris = new ArrayList<>();
-                    List<String> titles = new ArrayList<>();
-                    for (Store.HistoryEntry e : selected) {
-                        if (e.outputUri != null
-                                && !e.outputUri.isEmpty()) {
-                            uris.add(Uri.parse(e.outputUri));
-                            titles.add(e.title);
-                        }
-                    }
-                    if (uris.isEmpty()) {
-                        a.toast("File not found.");
-                        return;
-                    }
-                    try {
-                        Intent intent = new Intent(
-                            Intent.ACTION_SEND_MULTIPLE);
-                        intent.setType(
-                            Logic.selectionShareMime(titles));
-                        intent.putParcelableArrayListExtra(
-                            Intent.EXTRA_STREAM, uris);
-                        android.content.ClipData clip =
-                            android.content.ClipData.newRawUri(
-                                "files", uris.get(0));
-                        for (int i = 1; i < uris.size(); i++) {
-                            clip.addItem(new android.content
-                                .ClipData.Item(uris.get(i)));
-                        }
-                        intent.setClipData(clip);
-                        intent.addFlags(Intent
-                            .FLAG_GRANT_READ_URI_PERMISSION);
-                        a.startActivity(Intent.createChooser(intent,
-                            "Share " + uris.size() + " files"));
-                    } catch (Exception ex) {
-                        a.toast("File not found.");
-                    }
-                }));
-            TextView deleteSelected = Ui.tonalButton(a, a.palette,
-                "Delete", v -> confirmDialog(a,
-                    "Delete " + selected.size() + " files?",
-                    "The finished files will be deleted from your "
-                        + "gallery. Original videos are not touched.",
-                    "Delete files", () -> {
-                        List<Store.HistoryEntry> left =
-                            new ArrayList<>();
-                        for (Store.HistoryEntry x
-                                : Store.loadHistory(a)) {
-                            if (historySelected.contains(x.id)) {
-                                try {
-                                    if (x.outputUri != null
-                                            && !x.outputUri.isEmpty()) {
-                                        a.getContentResolver().delete(
-                                            Uri.parse(x.outputUri),
-                                            null, null);
-                                    }
-                                } catch (Exception ignored) {}
-                            } else {
-                                left.add(x);
-                            }
-                        }
-                        Store.saveHistory(a, left);
-                        historySelected.clear();
-                        a.toast("Deleted.");
-                        a.refreshScreen(wrapMain(a, "Files",
-                            historyFiltered(a, filter)));
-                    }));
-            deleteSelected.setTextColor(Ui.PINK);
-            actions.addView(deleteSelected);
-            actions.addView(Ui.tonalButton(a, a.palette, "Clear",
-                v -> {
-                    historySelected.clear();
-                    renderListRef[0].run();
-                }));
-            equalizeChildren(a, actions);
-            bar.addView(actions);
-            selectionHolder.addView(bar);
-            selectionHolder.addView(Ui.spacer(a, 12));
-        };
-
         Runnable renderList = () -> {
             listHolder.removeAllViews();
             List<Store.HistoryEntry> all = Store.loadHistory(a);
@@ -1217,8 +1051,6 @@ final class Screens {
             for (Store.HistoryEntry e : all) {
                 boolean keep;
                 switch (filter) {
-                    case "PASS":
-                        keep = Boolean.TRUE.equals(e.pass); break;
                     case "Today": keep = isToday(e.timeMs); break;
                     case "This Week":
                         keep = System.currentTimeMillis() - e.timeMs
@@ -1240,17 +1072,13 @@ final class Screens {
                         break;
                     default: keep = true;
                 }
-                if (keep && Logic.historyTypeMatches(e.title,
-                        historyTypeFilter)
-                        && Logic.matchesQuery(e.title, e.tool,
-                            historyQuery)) {
+                if (keep) {
                     shown.add(e);
                 }
             }
             shown.sort((x, y) -> Logic.historySortCompare(
                 historySort, x.timeMs, x.inputBytes, x.outputBytes,
                 y.timeMs, y.inputBytes, y.outputBytes));
-            renderSelection.run();
             if (shown.isEmpty()) {
                 LinearLayout empty = Ui.card(a, a.palette);
                 empty.setPadding(Ui.dp(a, 14), Ui.dp(a, 10),
@@ -1272,9 +1100,7 @@ final class Screens {
                 emptyText.addView(t);
                 emptyText.addView(Ui.text(a, all.isEmpty()
                     ? "Finished videos will appear here."
-                    : historyQuery.isEmpty()
-                        ? "No jobs match this filter yet."
-                        : "Clear the search to see all.",
+                    : "No jobs match this filter yet.",
                     11.5f, a.palette.muted, false));
                 emptyRow.addView(emptyText);
                 TextView action = Ui.tonalButton(a, a.palette,
@@ -1307,16 +1133,6 @@ final class Screens {
                 card.setPadding(Ui.dp(a, 10), Ui.dp(a, 10),
                     Ui.dp(a, 10), Ui.dp(a, 10));
                 LinearLayout row = Ui.row(a);
-                row.addView(checkBox(a,
-                    historySelected.contains(e.id),
-                    "Select " + e.title, () -> {
-                        if (historySelected.contains(e.id)) {
-                            historySelected.remove(e.id);
-                        } else {
-                            historySelected.add(e.id);
-                        }
-                        renderListRef[0].run();
-                    }));
                 if (e.outputUri != null && !e.outputUri.isEmpty()) {
                     row.addView(a.thumbView(Uri.parse(e.outputUri),
                         80, 50));
@@ -1419,7 +1235,6 @@ final class Screens {
                                 if (x.id != e.id) left.add(x);
                             }
                             Store.saveHistory(a, left);
-                            historySelected.remove(e.id);
                             a.toast("Deleted.");
                             renderListRef[0].run();
                         }));
@@ -1433,32 +1248,6 @@ final class Screens {
         };
         renderListRef[0] = renderList;
 
-        if (!entries.isEmpty()) {
-            EditText search = smallInput(a, historyQuery,
-                "Search finished jobs");
-            search.setSingleLine(true);
-            search.setContentDescription("Search finished jobs");
-            search.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 48)));
-            search.addTextChangedListener(
-                new android.text.TextWatcher() {
-                    @Override public void beforeTextChanged(
-                        CharSequence s, int st, int c, int af) {}
-                    @Override public void onTextChanged(
-                        CharSequence s, int st, int b, int c) {}
-                    @Override public void afterTextChanged(
-                        android.text.Editable s) {
-                        String q = s.toString();
-                        if (q.equals(historyQuery)) return;
-                        historyQuery = q;
-                        // In place only: no screen rebuild.
-                        renderList.run();
-                    }
-                });
-            col.addView(search);
-            col.addView(Ui.spacer(a, 12));
-        }
-        col.addView(selectionHolder);
         col.addView(listHolder);
         renderList.run();
         page.addView(a.scroll(col));
