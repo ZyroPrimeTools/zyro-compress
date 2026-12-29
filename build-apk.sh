@@ -109,13 +109,13 @@ echo "== sign =="
 KEY_DIR="$HOME/workspace/signing-keys"
 KEYSTORE="${KEYSTORE_PATH:-$KEY_DIR/zyro-compress-release.keystore}"
 CRED_FILE="$KEY_DIR/zyro-compress-credentials.txt"
-if [ -z "$KEYSTORE_PASSWORD" ] && [ -f "$CRED_FILE" ]; then
+if [ -f "$CRED_FILE" ]; then
   while IFS='=' read -r k v; do
     case "$k" in
-      KEYSTORE_PASSWORD) KEYSTORE_PASSWORD="$v" ;;
-      KEY_PASSWORD) KEY_PASSWORD="$v" ;;
-      KEY_ALIAS) KEY_ALIAS="$v" ;;
-      EXPECTED_CERT_SHA256) EXPECTED_CERT_SHA256="$v" ;;
+      KEYSTORE_PASSWORD) [ -n "$KEYSTORE_PASSWORD" ] || KEYSTORE_PASSWORD="$v" ;;
+      KEY_PASSWORD) [ -n "$KEY_PASSWORD" ] || KEY_PASSWORD="$v" ;;
+      KEY_ALIAS) [ -n "$KEY_ALIAS" ] || KEY_ALIAS="$v" ;;
+      EXPECTED_CERT_SHA256) [ -n "$EXPECTED_CERT_SHA256" ] || EXPECTED_CERT_SHA256="$v" ;;
     esac
   done < "$CRED_FILE"
 fi
