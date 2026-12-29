@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 @RunWith(AndroidJUnit4.class)
 public final class ThemeUiInstrumentedTest {
     @Test(timeout = 90_000)
-    public void rendersLightAndDarkScreensWithoutClipping() throws Exception {
+    public void capturesLightAndDarkScreensForVisualReview() throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         SharedPreferences prefs = context.getSharedPreferences(
             "zyro_compress", Context.MODE_PRIVATE);
