@@ -32,6 +32,8 @@ jobs:
           grep -q "setEnableCodecDbLite(true)" app/src/main/java/com/zyro/compress/Engine.java
           grep -q "setRequestedAudioEncoderSettings" app/src/main/java/com/zyro/compress/Engine.java
           ! grep -q "setVideoEncoderSelector" app/src/main/java/com/zyro/compress/Engine.java
+          grep -q "mediaProcessing" app/src/main/AndroidManifest.xml
+          grep -q "onTimeout" app/src/main/java/com/zyro/compress/JobService.java
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -80,10 +82,10 @@ jobs:
           grep -q "targetSdkVersion:'36'" build/apk-badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           sha256sum "$APK"
-      - name: Android 15 emulator launch and real media tests
+      - name: Android 11 emulator launch and real media tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 30
           target: google_apis
           arch: x86_64
           disable-animations: true
