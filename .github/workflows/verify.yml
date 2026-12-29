@@ -103,27 +103,13 @@ jobs:
             sleep 12
             adb shell pidof com.zyro.compress
             adb logcat -d -t 2500 > build/emulator-logcat.txt
-            if grep -A4 "FATAL EXCEPTION" build/emulator-logcat.txt \
-                | grep -q "Process: com.zyro.compress"; then
-              tail -n 160 build/emulator-logcat.txt
-              exit 1
-            fi
-            if ! command -v ffmpeg >/dev/null 2>&1; then
-              sudo apt-get update -qq
-              sudo apt-get install -y ffmpeg
-            fi
-            ffmpeg -hide_banner -loglevel error \
-              -f lavfi -i testsrc2=size=320x240:rate=30 \
-              -f lavfi -i sine=frequency=1000:sample_rate=44100 \
-              -t 4 -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
-              -b:v 600k -c:a aac -b:a 96k -movflags +faststart \
-              zyro-ci-input.mp4
+            grep -A4 "FATAL EXCEPTION" build/emulator-logcat.txt | grep -q "Process: com.zyro.compress" && tail -n 160 build/emulator-logcat.txt && exit 1 || true
+            command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+            ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x240:rate=30 -f lavfi -i sine=frequency=1000:sample_rate=44100 -t 4 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 600k -c:a aac -b:a 96k -movflags +faststart zyro-ci-input.mp4
             adb shell mkdir -p /sdcard/Android/data/com.zyro.compress/cache
-            adb push zyro-ci-input.mp4 \
-              /sdcard/Android/data/com.zyro.compress/cache/zyro-ci-input.mp4
+            adb push zyro-ci-input.mp4 /sdcard/Android/data/com.zyro.compress/cache/zyro-ci-input.mp4
             echo "Starting Media3 instrumentation tests"
-            timeout --signal=INT --kill-after=30s 8m \
-              gradle --no-daemon connectedDebugAndroidTest
+            timeout --signal=INT --kill-after=30s 8m gradle --no-daemon connectedDebugAndroidTest
             echo "Media3 instrumentation tests completed"
       - name: Upload debug APK audit artifact
         uses: actions/upload-artifact@v4
@@ -171,11 +157,7 @@ jobs:
             sleep 12
             adb shell pidof com.zyro.compress
             adb logcat -d -t 2500 > emulator-logcat.txt
-            if grep -A4 "FATAL EXCEPTION" emulator-logcat.txt \
-                | grep -q "Process: com.zyro.compress"; then
-              tail -n 160 emulator-logcat.txt
-              exit 1
-            fi
+            grep -A4 "FATAL EXCEPTION" emulator-logcat.txt | grep -q "Process: com.zyro.compress" && tail -n 160 emulator-logcat.txt && exit 1 || true
 
   manual-build-script-smoke:
     name: Manual AAPT2, D8 and signing pipeline smoke test
