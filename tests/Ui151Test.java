@@ -22,8 +22,8 @@ public final class Ui151Test {
         check(Logic.TONAL_VISUAL_HEIGHT_DP == 44, "tonal visual middle");
         check(Logic.TOUCH_MIN_DP - 2 * Logic.TONAL_VISUAL_INSET_DP
                 == Logic.TONAL_VISUAL_HEIGHT_DP, "tonal visual math");
-        check(Logic.FLOW_ROW_GAP_DP == 0, "flow rows no extra gap");
-        check(Logic.FILES_GRID_GAP_DP == 0, "files grid no extra gap");
+        check(Logic.FLOW_ROW_GAP_DP == 8, "flow rows have balanced breathing room");
+        check(Logic.FILES_GRID_GAP_DP == 8, "files filter rows have balanced breathing room");
 
         // Section labels own their spacing, never glued to chips.
         check(Logic.SECTION_LABEL_TOP_DP >= 12, "label top breathing");
