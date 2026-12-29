@@ -1597,7 +1597,7 @@ public final class Logic {
         (TOUCH_MIN_DP - TONAL_VISUAL_HEIGHT_DP) / 2;
     public static final int SECTION_LABEL_TOP_DP = 14;
     public static final int SECTION_LABEL_BOTTOM_DP = 8;
-    public static final int PAGE_BOTTOM_PAD_DP = 112;
+    public static final int PAGE_BOTTOM_PAD_DP = 144;
     public static final int FLOW_ROW_GAP_DP = 8;
 
     /** Measured chip width: text plus both side paddings. The pill

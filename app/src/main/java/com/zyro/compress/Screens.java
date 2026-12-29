@@ -802,8 +802,8 @@ final class Screens {
         LinearLayout page = Ui.column(a);
         page.addView(a.header(""));
         LinearLayout col = padded(a, Ui.column(a));
-        col.addView(heroCard(a, true));
-        col.addView(Ui.spacer(a, 20));
+        // Platform Pass hero lives on Home only. Compress keeps the
+        // compact For Platform tile below, never the same big card.
         col.addView(sectionHead(a, "Compress", null, null));
         col.addView(Ui.spacer(a, 11));
         col.addView(tileRow(a,
@@ -1099,28 +1099,9 @@ final class Screens {
             }
             col.addView(gridRow);
         }
-        col.addView(Ui.sectionLabel(a, a.palette, "Sort"));
-        LinearLayout sortRow = Ui.row(a);
-        for (String sort : Logic.HISTORY_SORTS) {
-            sortRow.addView(Ui.chip(a, a.palette, sort,
-                sort.equals(historySort), v -> {
-                    historySort = sort;
-                    a.refreshScreen(wrapMain(a, "Files",
-                        historyFiltered(a, filter)));
-                }));
-        }
-        col.addView(flowOf(a, sortRow));
-        col.addView(Ui.sectionLabel(a, a.palette, "Type"));
-        LinearLayout typeRow = Ui.row(a);
-        for (String type : Logic.HISTORY_TYPES) {
-            typeRow.addView(Ui.chip(a, a.palette, type,
-                type.equals(historyTypeFilter), v -> {
-                    historyTypeFilter = type;
-                    a.refreshScreen(wrapMain(a, "Files",
-                        historyFiltered(a, filter)));
-                }));
-        }
-        col.addView(flowOf(a, typeRow));
+        // Clean Files: no Sort/Type chip walls eating space.
+        // Newest first stays the default order.
+        col.addView(Ui.spacer(a, 14));
 
         LinearLayout listHolder = Ui.column(a);
         LinearLayout selectionHolder = Ui.column(a);
@@ -1272,38 +1253,37 @@ final class Screens {
             renderSelection.run();
             if (shown.isEmpty()) {
                 LinearLayout empty = Ui.card(a, a.palette);
-                empty.setPadding(Ui.dp(a, 16), Ui.dp(a, 12),
-                    Ui.dp(a, 16), Ui.dp(a, 12));
+                empty.setPadding(Ui.dp(a, 14), Ui.dp(a, 10),
+                    Ui.dp(a, 14), Ui.dp(a, 10));
                 LinearLayout emptyRow = Ui.row(a);
+                emptyRow.setGravity(Gravity.CENTER_VERTICAL);
                 emptyRow.addView(Ui.iconTile2(a, a.palette,
-                    "history", 40));
-                emptyRow.addView(Ui.hSpacer(a, 13));
+                    "history", 34));
+                emptyRow.addView(Ui.hSpacer(a, 11));
                 LinearLayout emptyText = Ui.column(a);
                 emptyText.setLayoutParams(
                     new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                TextView t = Ui.text(a, "Nothing here yet", 15,
+                TextView t = Ui.text(a, all.isEmpty()
+                    ? "Nothing here yet"
+                    : "No matches", 14,
                     a.palette.text, true);
-                fitSingleLine(t, 13, 15);
+                fitSingleLine(t, 12, 14);
                 emptyText.addView(t);
-                emptyText.addView(Ui.spacer(a, 3));
                 emptyText.addView(Ui.text(a, all.isEmpty()
-                    ? "Finished videos will appear here with before "
-                        + "and after size."
+                    ? "Finished videos will appear here."
                     : historyQuery.isEmpty()
                         ? "No jobs match this filter yet."
-                        : "No jobs match \"" + historyQuery
-                            + "\". Clear the search to see all.",
-                    12, a.palette.muted, false));
+                        : "Clear the search to see all.",
+                    11.5f, a.palette.muted, false));
                 emptyRow.addView(emptyText);
-                empty.addView(emptyRow);
-                empty.addView(Ui.spacer(a, 8));
                 TextView action = Ui.tonalButton(a, a.palette,
-                    "Compress a video", v -> a.showMain("Home"));
+                    "Compress", v -> a.showMain("Home"));
                 action.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                     Ui.dp(a, Ui.TOUCH_MIN)));
-                empty.addView(action);
+                emptyRow.addView(action);
+                empty.addView(emptyRow);
                 listHolder.addView(empty);
                 return;
             }

@@ -162,7 +162,7 @@ EXPECTED_CERT="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '
 "$BT/zipalign" -c 4 "$APK" && echo "zipalign OK"
 BADGING="$("$BT/aapt2" dump badging "$APK")"
 echo "$BADGING" | head -8
-echo "$BADGING" | grep -q "package: name='com.zyro.compress' versionCode='22' versionName='1.7.0'"
+echo "$BADGING" | grep -q "package: name='com.zyro.compress' versionCode='23' versionName='1.7.1'"
 echo "$BADGING" | grep -q "targetSdkVersion:'36'"
 echo "-- permissions --"
 "$BT/aapt2" dump permissions "$APK" || true
