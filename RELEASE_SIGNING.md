@@ -28,6 +28,17 @@ Read the certificate fingerprint locally:
 keytool -list -v -keystore original-release.jks -alias ORIGINAL_ALIAS
 ```
 
+For the local `build-apk.sh` flow, the external credentials file can contain:
+
+```text
+KEYSTORE_PASSWORD=...
+KEY_PASSWORD=...
+KEY_ALIAS=ORIGINAL_ALIAS
+EXPECTED_CERT_SHA256=...
+```
+
+Environment variables take precedence over entries in that file.
+
 Use the SHA256 fingerprint shown for the original signing certificate. Verify it against the certificate of the APK currently installed on devices before publishing.
 
 Never commit the keystore, base64 content, passwords, or private key to the repository. Do not paste passwords into issues, pull requests, source files, or chat. If Play App Signing is involved, use the app-signing certificate only if it is also the certificate that signs the sideload APKs distributed by this updater; otherwise verify the actual installed APK certificate first.
