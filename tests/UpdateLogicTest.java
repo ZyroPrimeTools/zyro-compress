@@ -45,6 +45,22 @@ public class UpdateLogicTest {
         check("api apk picked", a.apkName.endsWith(".apk"));
         check("api usable", a.usable());
 
+        // Current v1.7.0 release notes must carry the versionCode line
+        // consumed by the in-app updater's GitHub Releases parser.
+        String currentRelease = "{"
+            + "\"tag_name\": \"v1.7.0\","
+            + "\"body\": \"# Zyro Compress v1.7.0\\n\\nversionCode: 22\\nNotes\","
+            + "\"assets\": [{\"name\": \"Zyro-Compress-v1.7.0.apk\","
+            + "\"size\": 3500000,"
+            + "\"browser_download_url\": \"https://github.com/ZyroPrimeTools"
+            + "/zyro-compress/releases/download/v1.7.0/Zyro-Compress-v1.7.0.apk\"}]"
+            + "}";
+        UpdateLogic.Release current = UpdateLogic.parseRelease(currentRelease);
+        check("v1.7.0 release versionCode", current.versionCode == 22);
+        check("v1.7.0 release tag", "v1.7.0".equals(current.tag));
+        check("v1.7.0 release asset", current.apkName.endsWith("v1.7.0.apk"));
+        check("v1.7.0 release usable", current.usable());
+
         // Host pin: lookalikes and plain http are refused.
         check("host github ok", UpdateLogic.isAllowedDownloadUrl(
             "https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.0.1/x.apk"));

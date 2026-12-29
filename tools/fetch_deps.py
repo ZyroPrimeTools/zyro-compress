@@ -9,9 +9,10 @@ CENTRAL = "https://repo1.maven.org/maven2"
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 
 SEEDS = [
-    ("androidx.media3", "media3-transformer", "1.4.1"),
-    ("androidx.media3", "media3-effect", "1.4.1"),
-    ("androidx.media3", "media3-common", "1.4.1"),
+    ("androidx.media3", "media3-transformer", "1.11.2"),
+    ("androidx.media3", "media3-effect", "1.11.2"),
+    ("androidx.media3", "media3-common", "1.11.2"),
+    ("androidx.annotation", "annotation", "1.9.1"),
 ]
 
 # Compile-only annotation jars not needed at runtime / dex time.
@@ -21,6 +22,10 @@ SKIP = {
     ("com.google.j2objc", "j2objc-annotations"),
     ("org.jetbrains", "annotations"),
     ("androidx.annotation", "annotation-experimental"),
+    # Guava 33.3.1-android already contains ListenableFuture.class.
+    # The legacy standalone listenablefuture:1.0 jar duplicates it and
+    # causes D8 duplicate-class failures in the manual build path.
+    ("com.google.guava", "listenablefuture"),
 }
 
 def fetch(url):

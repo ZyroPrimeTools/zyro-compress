@@ -57,9 +57,12 @@ public final class Logic {
             "media 64 MB slow, 100 MB fast connection", true),
         new Platform("WhatsApp Document", 2000,
             "send as Document, no media compression", true),
-        new Platform("Discord", 20, "", true),
-        new Platform("Discord Nitro Basic", 50, "", true),
-        new Platform("Discord Nitro", 1000, "", true),
+        new Platform("Discord", 20,
+            "free tier; Android checks size before compression", true),
+        new Platform("Discord Nitro Basic", 50,
+            "Nitro Basic upload tier", true),
+        new Platform("Discord Nitro", 1000,
+            "Nitro upload tier, up to 1 GB", true),
         new Platform("Email", 20,
             "safe for most email, Gmail allows 25 MB", false),
         new Platform("TikTok", 72,
@@ -212,12 +215,17 @@ public final class Logic {
     public static final int FILES_FILTER_COLUMNS = 3;
     public static final int FILES_FILTER_COUNT = 6;
     public static final int FILES_GRID_CHIP_HEIGHT_DP = 48;
-    public static final int FILES_GRID_GAP_DP = 0;
+    public static final int FILES_GRID_GAP_DP = 8;
     public static final int FILES_SUMMARY_STRIP_HEIGHT_DP = 64;
     public static final int FILES_SUMMARY_ICON_DP = 34;
     public static final int FILES_EMPTY_CARD_MAX_DP = 136;
     public static final float FILES_CHIP_MAX_SP = 12.5f;
     public static final float FILES_CHIP_MIN_SP = 10.5f;
+
+    /** Empty history uses the empty-state card, not a zero-stat strip. */
+    public static boolean showFilesSummary(int finishedJobs) {
+        return finishedJobs > 0;
+    }
 
     /** Rows in the equal filter grid. Six filters, three columns. */
     public static int filesFilterRows() {
@@ -347,7 +355,9 @@ public final class Logic {
         // rejects at 1080x2340 failed every attempt identically.
         public final int audioBitrate;
         public final boolean mute;
-        public final boolean softwareCodec;
+        public final boolean softwareDecoder;
+        /** Backward-compatible test/API alias; now means decoder only. */
+        @Deprecated public final boolean softwareCodec;
         public final boolean hdrSdr;
         public final boolean clearEffects;
         FallbackStep(boolean h265, int cap, int fps, int volume,
@@ -357,18 +367,19 @@ public final class Logic {
         }
         FallbackStep(boolean h265, int cap, int fps, int volume,
                      String label, int audioBitrate, boolean mute,
-                     boolean softwareCodec, boolean hdrSdr,
+                     boolean softwareDecoder, boolean hdrSdr,
                      boolean clearEffects) {
             this.h265 = h265; this.capShortSide = cap;
             this.frameRate = fps; this.volumePercent = volume;
             this.label = label; this.audioBitrate = audioBitrate;
-            this.mute = mute; this.softwareCodec = softwareCodec;
+            this.mute = mute; this.softwareDecoder = softwareDecoder;
+            this.softwareCodec = softwareDecoder;
             this.hdrSdr = hdrSdr; this.clearEffects = clearEffects;
         }
         String key() {
             return h265 + "/" + capShortSide + "/" + frameRate
                 + "/" + volumePercent + "/" + audioBitrate + "/" + mute
-                + "/" + softwareCodec + "/" + hdrSdr + "/" + clearEffects;
+                + "/" + softwareDecoder + "/" + hdrSdr + "/" + clearEffects;
         }
     }
 
@@ -377,9 +388,11 @@ public final class Logic {
      * setting this phone is likely to accept. Output size alone
      * cannot fix a decoder that rejects the source size and rate
      * (1080x2340 is the known case), so later steps also switch to
-     * the software decoder and encoder, cap frame rate, normalise
-     * audio, then mute, clear crop and speed effects, and force
-     * HDR input to SDR. Duplicates are removed.
+     * the software decoder while keeping encoder selection independent,
+     * cap frame rate, normalise audio, then mute, clear crop and speed
+     * effects, and force HDR input to SDR. The final low-resolution
+     * attempt returns to Media3's default hardware-first decoder list.
+     * Duplicates are removed.
      */
     public static java.util.List<FallbackStep> fallbackSteps(
             boolean h265, int capShortSide, int frameRate,
@@ -396,6 +409,9 @@ public final class Logic {
             addStep(out, seen, new FallbackStep(false, 0, 0, 100,
                 "Software audio decoder", 96_000, false, true,
                 false, true));
+            addStep(out, seen, new FallbackStep(false, 0, 0, 100,
+                "Default audio decoder final retry", 64_000, false,
+                false, false, true));
             return out;
         }
         int effectiveCap = capShortSide > 0 ? capShortSide
@@ -417,6 +433,15 @@ public final class Logic {
                     true, true, true));
             }
         }
+        // If the strict software decoder also rejects the source,
+        // make one final low-resolution attempt with Media3's normal
+        // hardware-first decoder selection. Decoder and encoder fallback
+        // remain independent; this avoids ending on an unavailable
+        // software decoder when the device hardware can still decode it.
+        int finalCap = Math.min(360, safeCap);
+        addStep(out, seen, new FallbackStep(false, finalCap, 24, 100,
+            "H.264 " + finalCap + "p default decoder fallback",
+            96_000, true, false, true, true));
         return out;
     }
 
@@ -571,6 +596,34 @@ public final class Logic {
         if (low.contains("cancel")) return "Cancelled";
         return "Compression failed on this video. Try H.264 Compatible "
             + "with a lower resolution, or pick the video again.";
+    }
+
+    /** Explain non-size fallback changes without hiding encoder choice. */
+    public static String fallbackEngineNote(boolean softwareDecoder,
+                                            boolean hdrSdr,
+                                            boolean clearEffects,
+                                            boolean defaultDecoderRetry,
+                                            int originalAudioBitrate,
+                                            int actualAudioBitrate) {
+        StringBuilder note = new StringBuilder();
+        if (softwareDecoder) {
+            note.append("Software decoder used; video encoder remains automatic. ");
+        }
+        if (defaultDecoderRetry) {
+            note.append("Final retry used Media3's default hardware-first decoder selection. ");
+        }
+        if (originalAudioBitrate > 0 && actualAudioBitrate > 0
+                && actualAudioBitrate < originalAudioBitrate) {
+            note.append("Audio bitrate reduced from ")
+                .append(originalAudioBitrate / 1000).append(" to ")
+                .append(actualAudioBitrate / 1000).append(" kbps. ");
+        }
+        if (hdrSdr) note.append("HDR input interpreted as SDR. ");
+        if (clearEffects) {
+            note.append("Crop and visual effects removed; speed reset to "
+                + "1x and volume restored to 100% if those effects were active. ");
+        }
+        return note.toString();
     }
 
     public static String trimNum(double v) {
@@ -1545,7 +1598,7 @@ public final class Logic {
     public static final int SECTION_LABEL_TOP_DP = 14;
     public static final int SECTION_LABEL_BOTTOM_DP = 8;
     public static final int PAGE_BOTTOM_PAD_DP = 112;
-    public static final int FLOW_ROW_GAP_DP = 0;
+    public static final int FLOW_ROW_GAP_DP = 8;
 
     /** Measured chip width: text plus both side paddings. The pill
      *  is always this wide, so text can never spill past it. */
@@ -1775,8 +1828,9 @@ public final class Logic {
                 : "SIZE OVER TARGET, NOT VERIFIED")
             : (sizePass ? "SIZE PASS" : "SIZE OVER LIMIT");
         String line = size
-            + " \u00b7 FORMAT " + (h265 ? "H.265/AAC MP4"
-                : "H.264/AAC MP4");
+            + " \u00b7 FORMAT " + (h265
+                ? "H.265/AAC MP4 (compatibility varies)"
+                : "H.264/AAC MP4 (broad compatibility)");
         if (platform != null && !platform.restriction.isEmpty()) {
             line += " \u00b7 RESTRICTIONS: " + platform.restriction;
         }

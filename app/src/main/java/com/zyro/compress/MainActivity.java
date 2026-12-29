@@ -326,6 +326,7 @@ public class MainActivity extends Activity {
     volatile int jobProgress = 0;
     volatile String jobError = null;
     volatile boolean cancelRequested = false;
+    volatile boolean serviceTimedOut = false;
     // ETA from real progress speed, -1 while estimating.
     volatile long jobEtaMs = -1;
     volatile long jobStartedMs = 0;
@@ -391,7 +392,7 @@ public class MainActivity extends Activity {
 
     interface SampleCallback {
         void onSample(java.io.File file, long sampleBytes,
-                      long sampleMs, String error);
+                      long sampleMs, String error, String fallbackNote);
     }
 
     interface JobCallback {
@@ -409,7 +410,9 @@ public class MainActivity extends Activity {
         // above it, so the background is never torn down and redrawn
         // on a tap. That teardown was the black blink.
         root = new Ui.Backdrop(this, palette);
+        configureEdgeToEdgeInsets();
         setContentView(root);
+        root.requestApplyInsets();
         // Background update check job (15 min, network required) plus a
         // fresh launch check after the splash. Tools stay offline;
         // internet is used only for updates from GitHub.
@@ -426,6 +429,30 @@ public class MainActivity extends Activity {
         showMain("Home");
     }
 
+    /**
+     * API 35+ enforces edge-to-edge for modern target SDKs. Keep the
+     * backdrop behind transparent system bars, but inset the actual
+     * app content (including the floating tab bar) around status,
+     * navigation, display-cutout and on-screen keyboard areas. This
+     * prevents controls being hidden behind system UI or the IME.
+     */
+    private void configureEdgeToEdgeInsets() {
+        if (Build.VERSION.SDK_INT < 30 || root == null) return;
+        getWindow().setDecorFitsSystemWindows(false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            int safeTypes = android.view.WindowInsets.Type.systemBars()
+                | android.view.WindowInsets.Type.displayCutout();
+            android.graphics.Insets safe = insets.getInsets(safeTypes);
+            int imeBottom = insets.getInsets(
+                android.view.WindowInsets.Type.ime()).bottom;
+            view.setPadding(safe.left, safe.top, safe.right,
+                Math.max(safe.bottom, imeBottom));
+            return android.view.WindowInsets.CONSUMED;
+        });
+    }
+
     void applyTheme() {
         String t = prefs.theme();
         boolean dark;
@@ -436,8 +463,11 @@ public class MainActivity extends Activity {
             dark = mode == Configuration.UI_MODE_NIGHT_YES;
         } else dark = true;
         palette = dark ? Ui.DARK : Ui.LIGHT;
-        getWindow().setStatusBarColor(palette.bgTop);
-        getWindow().setNavigationBarColor(palette.bgBottom);
+        int systemBarColor = Build.VERSION.SDK_INT >= 30
+            ? Color.TRANSPARENT : palette.bgTop;
+        getWindow().setStatusBarColor(systemBarColor);
+        getWindow().setNavigationBarColor(Build.VERSION.SDK_INT >= 30
+            ? Color.TRANSPARENT : palette.bgBottom);
         getWindow().setBackgroundDrawable(
             new android.graphics.drawable.ColorDrawable(palette.bgBottom));
         int flags = getWindow().getDecorView().getSystemUiVisibility();
@@ -853,6 +883,20 @@ public class MainActivity extends Activity {
         engine.cancel();
     }
 
+    /**
+     * Android's mediaProcessing time budget expired. Stop only the
+     * active encode; preserve waiting jobs in durable storage so the
+     * user can resume the queue after reopening the app.
+     */
+    void handleMediaProcessingTimeout() {
+        serviceTimedOut = true;
+        cancelRequested = true;
+        jobStatus = "Paused by Android background processing limit";
+        persistDurableQueue();
+        if (engine != null) engine.cancel();
+        notifyJobUi();
+    }
+
     /** Cancel every waiting job too; the running one stops now. */
     void cancelAllJobs() {
         java.util.List<QueuedJob> waiting;
@@ -941,6 +985,7 @@ public class MainActivity extends Activity {
         etaSampleMs = jobStartedMs;
         JobService.cancelCurrentHandler = this::cancelJob;
         JobService.cancelAllHandler = this::cancelAllJobs;
+        JobService.timeoutHandler = this::handleMediaProcessingTimeout;
         // Notification permission in context: a job just started,
         // so progress and Cancel outside the app make sense now.
         if (Build.VERSION.SDK_INT >= 33 && !askedJobNotifPermission
@@ -975,14 +1020,29 @@ public class MainActivity extends Activity {
         QueuedJob settled = currentJob;
         currentJob = null;
         persistDurableQueueSoon();
-        if (!success && settled != null && !cancelRequested) {
-            settled.error = errorMessage;
+        final boolean timedOut = serviceTimedOut;
+        if (!success && settled != null
+                && (!cancelRequested || timedOut)) {
+            settled.error = timedOut
+                ? "Android paused this encode at its background "
+                    + "media-processing time limit. Retry this job "
+                    + "when the app is open."
+                : errorMessage;
             failedJobs.add(0, settled);
             while (failedJobs.size() > 10) {
                 failedJobs.remove(failedJobs.size() - 1);
             }
         }
         main.post(() -> {
+            if (timedOut) {
+                // Do not start another job under an expired service
+                // budget. Waiting jobs remain in the durable queue.
+                serviceTimedOut = false;
+                persistDurableQueue();
+                JobService.stop(this);
+                notifyJobUi();
+                return;
+            }
             QueuedJob next = null;
             synchronized (jobQueue) {
                 if (!jobQueue.isEmpty()) next = jobQueue.remove(0);
@@ -1146,7 +1206,7 @@ public class MainActivity extends Activity {
             f.put("s_lossless", String.valueOf(sp.losslessTrim));
             f.put("s_remux", String.valueOf(sp.remux));
             f.put("s_audioCopy", String.valueOf(sp.audioCopy));
-            f.put("s_software", String.valueOf(sp.softwareCodec));
+            f.put("s_software", String.valueOf(sp.softwareDecoder));
             f.put("s_hdr", String.valueOf(sp.hdrSdr));
             f.put("s_platform",
                 sp.platformName == null ? "" : sp.platformName);
@@ -1222,7 +1282,7 @@ public class MainActivity extends Activity {
             sp.losslessTrim = Boolean.parseBoolean(f.get("s_lossless"));
             sp.remux = Boolean.parseBoolean(f.get("s_remux"));
             sp.audioCopy = Boolean.parseBoolean(f.get("s_audioCopy"));
-            sp.softwareCodec = Boolean.parseBoolean(f.get("s_software"));
+            sp.softwareDecoder = Boolean.parseBoolean(f.get("s_software"));
             sp.hdrSdr = Boolean.parseBoolean(f.get("s_hdr"));
             sp.platformName = emptyToNull(f.get("s_platform"));
             sp.neverBigger = Boolean.parseBoolean(f.get("s_neverBigger"));
@@ -1424,7 +1484,7 @@ public class MainActivity extends Activity {
                         // decoder and HDR handling, not only size.
                         attempt.audioBitrate = step.audioBitrate;
                         attempt.mute = spec.mute || step.mute;
-                        attempt.softwareCodec = step.softwareCodec;
+                        attempt.softwareDecoder = step.softwareDecoder;
                         attempt.hdrSdr = step.hdrSdr;
                         if (step.clearEffects) {
                             attempt.cropToFit = false;
@@ -1508,7 +1568,15 @@ public class MainActivity extends Activity {
                                         actualW, actualH,
                                         spec.mute, attempt.mute,
                                         spec.frameRate,
-                                        attempt.frameRate);
+                                        attempt.frameRate)
+                                    + Logic.fallbackEngineNote(
+                                        attempt.softwareDecoder,
+                                        attempt.hdrSdr,
+                                        step.clearEffects,
+                                        i == steps.size() - 1
+                                            && !attempt.softwareDecoder,
+                                        spec.audioBitrate,
+                                        attempt.audioBitrate);
                             }
                             break;
                         }
@@ -1738,10 +1806,11 @@ public class MainActivity extends Activity {
                           SampleCallback callback) {
         if (jobRunning || sampleRunning || !jobQueue.isEmpty()) {
             callback.onSample(null, 0, 0,
-                "A job is already running.");
+                "A job is already running.", null);
             return;
         }
         sampleRunning = true;
+        cancelRequested = false;
         long[] window = Logic.sampleWindow(info.durationMs);
         Engine.JobSpec sample = spec.copy();
         sample.trimStartMs = window[0];
@@ -1750,14 +1819,107 @@ public class MainActivity extends Activity {
         executor.execute(() -> {
             java.io.File tmp = new java.io.File(getCacheDir(),
                 "sample_" + System.currentTimeMillis() + ".mp4");
+            String fallbackNote = "";
             try {
-                engine.run(sample, tmp, null);
+                // Samples use the same real codec fallback ladder as
+                // full jobs. A sample must not fail on the first codec
+                // rejection while the full encode would safely retry.
+                java.util.List<Logic.FallbackStep> steps =
+                    Logic.fallbackSteps(sample.h265, sample.capShortSide,
+                        sample.frameRate, sample.volumePercent,
+                        info.width, info.height, sample.removeVideo);
+                Exception lastFailure = null;
+                boolean encoded = false;
+                for (int i = 0; i < steps.size() && !encoded; i++) {
+                    Logic.FallbackStep step = steps.get(i);
+                    Engine.JobSpec attempt = sample.copy();
+                    attempt.h265 = step.h265;
+                    attempt.frameRate = step.frameRate;
+                    attempt.volumePercent = step.volumePercent;
+                    if (i > 0) {
+                        attempt.audioBitrate = step.audioBitrate;
+                        attempt.mute = sample.mute || step.mute;
+                        attempt.softwareDecoder = step.softwareDecoder;
+                        attempt.hdrSdr = step.hdrSdr;
+                        if (step.clearEffects) {
+                            attempt.cropToFit = false;
+                            attempt.aspect = 0;
+                            attempt.volumePercent = 100;
+                            attempt.targetWidth = 0;
+                            attempt.targetHeight = 0;
+                        }
+                        attempt.speed = Logic.fallbackSpeed(sample.speed,
+                            step.clearEffects);
+                    }
+                    if (!attempt.removeVideo) {
+                        if (sample.targetWidth > 0
+                                && sample.targetHeight > 0) {
+                            int[] size = Logic.fallbackTargetSize(
+                                sample.targetWidth, sample.targetHeight, i);
+                            attempt.targetWidth = size[0];
+                            attempt.targetHeight = size[1];
+                            attempt.videoBitrate = Logic.fallbackBitrate(
+                                sample.videoBitrate, size[0], size[1],
+                                info.fps);
+                        } else {
+                            int[] size = Logic.encodeSize(info.width,
+                                info.height, step.capShortSide);
+                            boolean scaled = step.capShortSide > 0
+                                && Logic.shortSide(info.width, info.height)
+                                    > step.capShortSide;
+                            attempt.targetWidth = scaled ? size[0] : 0;
+                            attempt.targetHeight = scaled ? size[1] : 0;
+                        }
+                    }
+                    try {
+                        engine.run(attempt, tmp, null);
+                        if (tmp.length() > 0) {
+                            encoded = true;
+                            if (i > 0) {
+                                int chosenW = sample.targetWidth > 0
+                                    ? sample.targetWidth : info.width;
+                                int chosenH = sample.targetHeight > 0
+                                    ? sample.targetHeight : info.height;
+                                int actualW = attempt.targetWidth > 0
+                                    ? attempt.targetWidth : info.width;
+                                int actualH = attempt.targetHeight > 0
+                                    ? attempt.targetHeight : info.height;
+                                fallbackNote = Logic.fallbackChangeNote(
+                                    sample.h265, attempt.h265,
+                                    chosenW, chosenH, actualW, actualH,
+                                    sample.mute, attempt.mute,
+                                    sample.frameRate, attempt.frameRate)
+                                    + Logic.fallbackEngineNote(
+                                        attempt.softwareDecoder,
+                                        attempt.hdrSdr,
+                                        step.clearEffects,
+                                        i == steps.size() - 1
+                                            && !attempt.softwareDecoder,
+                                        sample.audioBitrate,
+                                        attempt.audioBitrate);
+                            }
+                        } else {
+                            lastFailure = new Exception("Sample output was empty.");
+                        }
+                    } catch (Exception e) {
+                        if (cancelRequested) throw e;
+                        lastFailure = e;
+                    }
+                }
+                if (!encoded) {
+                    String detail = lastFailure == null
+                        || lastFailure.getMessage() == null
+                        ? "No supported codec configuration succeeded."
+                        : lastFailure.getMessage();
+                    throw new Exception("Sample could not be made after "
+                        + steps.size() + " safe attempts. " + detail);
+                }
                 long bytes = tmp.length();
-                if (bytes <= 0) throw new Exception("empty");
                 sampleRunning = false;
                 drainQueueIfIdle();
+                String note = fallbackNote;
                 main.post(() -> callback.onSample(tmp, bytes,
-                    window[2], null));
+                    window[2], null, note));
             } catch (Exception e) {
                 sampleRunning = false;
                 drainQueueIfIdle();
@@ -1766,7 +1928,7 @@ public class MainActivity extends Activity {
                 String msg = e.getMessage() == null
                     ? "Sample could not be made on this phone."
                     : e.getMessage();
-                main.post(() -> callback.onSample(null, 0, 0, msg));
+                main.post(() -> callback.onSample(null, 0, 0, msg, null));
             }
         });
     }
@@ -2779,6 +2941,7 @@ public class MainActivity extends Activity {
             JobService.stop(this);
             JobService.cancelCurrentHandler = null;
             JobService.cancelAllHandler = null;
+            JobService.timeoutHandler = null;
             if (engine != null) engine.cancel();
         }
         super.onDestroy();

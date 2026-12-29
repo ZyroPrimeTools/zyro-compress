@@ -9,6 +9,10 @@ public final class Files134Test {
     }
 
     public static void main(String[] args) {
+        // Empty state should not duplicate the zero-count summary strip.
+        check(!Logic.showFilesSummary(0), "hide empty zero-stat strip");
+        check(Logic.showFilesSummary(1), "show summary after first finished job");
+
         // Equal 3x2 filter grid, PASS never orphaned on a third row.
         check(Logic.FILES_FILTER_COLUMNS == 3, "three filter columns");
         check(Logic.FILES_FILTER_COUNT == 6, "six filters");

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.zyro.compress"
-    android:versionCode="21"
-    android:versionName="1.6.2">
-    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+    android:versionCode="22"
+    android:versionName="1.7.0">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <!-- Android 7-9 legacy save to public Movies/DCIM/Download. -->
@@ -21,14 +21,13 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keep the periodic update-check job across reboots. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Compression foreground service with progress and Cancel,
-         so a long job survives leaving the app. Android 14 rules:
-         a declared type plus its matching permission. The
-         mediaProcessing type only exists from API 35, so at
-         targetSdk 34 dataSync is the honest working type; switch
-         both lines to mediaProcessing when targetSdk reaches 35. -->
+    <!-- Compression foreground service with progress and Cancel.
+         API 35+ uses mediaProcessing (the correct type for video
+         transcoding) with its six-hour timeout callback. Older
+         Android versions use dataSync as a compatibility fallback. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <application
         android:label="Zyro Compress"
         android:icon="@mipmap/ic_launcher"
@@ -96,7 +95,7 @@
         <service
             android:name=".JobService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync|mediaProcessing" />
 
         <!-- Notification Cancel actions for compression jobs. -->
         <receiver

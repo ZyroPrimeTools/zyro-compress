@@ -4,14 +4,15 @@ plugins {
 
 android {
     namespace "com.zyro.compress"
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.zyro.compress"
         minSdk 24
-        targetSdk 34
-        versionCode 21
-        versionName "1.6.2"
+        targetSdk 36
+        versionCode 22
+        versionName "1.7.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -24,7 +25,12 @@ android {
 }
 
 dependencies {
-    implementation "androidx.media3:media3-transformer:1.4.1"
-    implementation "androidx.media3:media3-effect:1.4.1"
-    implementation "androidx.media3:media3-common:1.4.1"
+    implementation "androidx.media3:media3-transformer:1.11.2"
+    implementation "androidx.media3:media3-effect:1.11.2"
+    implementation "androidx.media3:media3-common:1.11.2"
+    implementation "androidx.annotation:annotation:1.9.1"
+
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test:core:1.6.1"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
 }

@@ -14,10 +14,9 @@ import android.os.IBinder;
 /**
  * Foreground service for compression jobs, so a long encode keeps
  * running with a visible notification and a real Cancel action
- * when the user leaves the app. Android 14 rules at targetSdk
- * 34: declared dataSync type plus its permission (the
- * mediaProcessing type only exists from API 35, so claiming it
- * here would not even compile or install).
+ * when the user leaves the app. API 35+ uses mediaProcessing for
+ * transcoding, with a bounded timeout handler that preserves the
+ * waiting queue. Older Android versions use dataSync fallback.
  * The job itself runs in MainActivity's queue; this service only
  * holds the process foreground and shows progress.
  */
@@ -34,9 +33,35 @@ public final class JobService extends Service {
     /** Set by MainActivity while its queue owns the jobs. */
     static volatile Runnable cancelCurrentHandler;
     static volatile Runnable cancelAllHandler;
+    static volatile Runnable timeoutHandler;
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
+
+    /**
+     * Android 15+ enforces a six-hour rolling limit for mediaProcessing.
+     * Stop the queue promptly, persist waiting jobs as cancelled/failed
+     * through the activity handler, and stop this service before the
+     * system's short timeout grace period expires.
+     */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        try {
+            Runnable timeout = timeoutHandler;
+            if (timeout != null) {
+                timeout.run();
+            } else {
+                Runnable cancel = cancelCurrentHandler;
+                if (cancel != null) cancel.run();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } catch (Exception ignored) {}
+            stopSelf(startId);
+        }
+    }
 
     @Override
     public void onDestroy() {
@@ -68,8 +93,10 @@ public final class JobService extends Service {
             progress, queued);
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+                int type = Build.VERSION.SDK_INT >= 35
+                    ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+                    : ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+                startForeground(NOTIFICATION_ID, notification, type);
             } else {
                 startForeground(NOTIFICATION_ID, notification);
             }

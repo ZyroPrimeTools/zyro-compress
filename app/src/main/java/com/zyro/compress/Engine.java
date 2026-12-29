@@ -4,9 +4,9 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import androidx.media3.common.Effect;
-import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
@@ -20,17 +20,17 @@ import androidx.media3.effect.SpeedChangeEffect;
 import androidx.media3.common.util.Clock;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
-import androidx.media3.transformer.Codec;
 import androidx.media3.transformer.DefaultAssetLoaderFactory;
 import androidx.media3.transformer.DefaultDecoderFactory;
 import androidx.media3.transformer.EditedMediaItemSequence;
 import androidx.media3.transformer.EncoderSelector;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.DefaultEncoderFactory;
+import androidx.media3.transformer.AudioEncoderSettings;
 import androidx.media3.transformer.EditedMediaItem;
 import androidx.media3.transformer.Effects;
-import androidx.media3.transformer.ExportException;
 import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.ExportException;
 import androidx.media3.transformer.ProgressHolder;
 import androidx.media3.transformer.Transformer;
 import androidx.media3.transformer.VideoEncoderSettings;
@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Hardware transcoding through Jetpack Media3 Transformer. */
 public final class Engine {
+    private static final String TAG = "ZyroEngine";
 
     public static final class JobSpec {
         public Uri input;
@@ -70,7 +71,7 @@ public final class Engine {
         public boolean losslessTrim = false; // stream copy if possible
         public boolean remux = false; // same-codec stream copy convert
         public boolean audioCopy = false; // AAC extract stream copy
-        public boolean softwareCodec = false; // software decoder+encoder
+        public boolean softwareDecoder = false; // software decoder only
         public boolean hdrSdr = false;    // force HDR input to SDR
         public String platformName;       // for the Send Ready report
         public boolean neverBigger = false; // Quick guard
@@ -91,7 +92,7 @@ public final class Engine {
             s.panX = panX; s.panY = panY;
             s.losslessTrim = losslessTrim;
             s.remux = remux; s.audioCopy = audioCopy;
-            s.softwareCodec = softwareCodec; s.hdrSdr = hdrSdr;
+            s.softwareDecoder = softwareDecoder; s.hdrSdr = hdrSdr;
             s.platformName = platformName; s.neverBigger = neverBigger;
             return s;
         }
@@ -268,7 +269,15 @@ public final class Engine {
         int safeAudioBitrate = Logic.clampAudioBitrate(spec.audioBitrate,
             maxAacBitrate());
         DefaultEncoderFactory.Builder delegateBuilder =
-            new DefaultEncoderFactory.Builder(context).setEnableFallback(true);
+            new DefaultEncoderFactory.Builder(context)
+                .setEnableFallback(true)
+                // Use Google's chipset-specific CodecDB Lite guidance
+                // for encoder choice/B-frame settings when available.
+                // Missing device data falls back to Media3 defaults.
+                .setEnableCodecDbLite(true)
+                .setRequestedAudioEncoderSettings(
+                    new AudioEncoderSettings.Builder()
+                        .setBitrate(safeAudioBitrate).build());
         if (safeVideoBitrate > 0 && !spec.removeVideo) {
             // Capped operating rate: Media3 otherwise requests an
             // unbounded rate some Qualcomm encoders reject outright.
@@ -280,26 +289,10 @@ public final class Engine {
                             .MEDIA_CODEC_PRIORITY_NON_REALTIME)
                     .build());
         }
-        if (spec.softwareCodec) {
-            delegateBuilder.setVideoEncoderSelector(
-                softwareEncoderSelector());
-        }
-        final DefaultEncoderFactory delegate = delegateBuilder.build();
-        // Wrap so the chosen audio bitrate is genuinely applied.
-        Codec.EncoderFactory encoderFactory = new Codec.EncoderFactory() {
-            @Override
-            public Codec createForAudioEncoding(Format format)
-                    throws ExportException {
-                return delegate.createForAudioEncoding(
-                    format.buildUpon()
-                        .setAverageBitrate(safeAudioBitrate).build());
-            }
-            @Override
-            public Codec createForVideoEncoding(Format format)
-                    throws ExportException {
-                return delegate.createForVideoEncoding(format);
-            }
-        };
+        // A software-decoder retry must not also force a software
+        // encoder. Keep Media3's hardware-first encoder selection and
+        // its enabled format/codec fallback chain independent.
+        DefaultEncoderFactory encoderFactory = delegateBuilder.build();
 
         ProgressHolder holder = new ProgressHolder();
         Runnable poller = new Runnable() {
@@ -333,8 +326,16 @@ public final class Engine {
                                     ExportException exception) {
                     done.set(true);
                     String chain = flattenChain(exception);
+                    // Never hide the real cause: full code, codec info
+                    // and cause chain go to logcat so CI/device logs
+                    // show exactly which codec failed and why.
+                    Log.e(TAG, "Export failed code="
+                        + exception.getErrorCodeName()
+                        + " codecInfo=" + exception.codecInfo
+                        + " softwareDecoder=" + spec.softwareDecoder
+                        + " chain=" + chain, exception);
                     failure.set(new Exception(Logic.exportErrorMessage(
-                        exception.getErrorCodeName(), chain)));
+                        exception.getErrorCodeName(), chain), exception));
                     latch.countDown();
                 }
             })
@@ -342,11 +343,15 @@ public final class Engine {
                 context,
                 new DefaultDecoderFactory.Builder(context)
                     .setEnableDecoderFallback(true)
-                    .setMediaCodecSelector(spec.softwareCodec
+                    .setListener((codecName, initExceptions) ->
+                        Log.i(TAG, "Decoder initialized: " + codecName
+                            + " softwareDecoder=" + spec.softwareDecoder
+                            + " initExceptions=" + initExceptions))
+                    .setMediaCodecSelector(spec.softwareDecoder
                         ? softwareDecoderSelector()
                         : MediaCodecSelector.DEFAULT)
                     .build(),
-                Clock.DEFAULT))
+                Clock.DEFAULT, null))
             .setMaxDelayBetweenMuxerSamplesMs(
                 androidx.media3.common.C.TIME_UNSET)
             .build();
@@ -354,7 +359,7 @@ public final class Engine {
         // Composition so HDR input can be forced to SDR on the
         // safest retries instead of failing frame processing.
         Composition composition = new Composition.Builder(
-                new EditedMediaItemSequence(edited.build()))
+                new EditedMediaItemSequence.Builder(edited.build()).build())
             .setHdrMode(spec.hdrSdr
                 ? Composition.HDR_MODE_EXPERIMENTAL_FORCE_INTERPRET_HDR_AS_SDR
                 : Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
@@ -364,40 +369,67 @@ public final class Engine {
         main.postDelayed(poller, 400);
     }
 
-    /** Software decoders first: they accept sizes hardware rejects. */
+    /**
+     * Strict software-only decoder selector. A retry marked as a
+     * software-codec retry must never silently fall back to hardware:
+     * doing so made the UI claim a software retry even when Media3
+     * could still select the same rejected hardware decoder.
+     */
     private static MediaCodecSelector softwareDecoderSelector() {
         return (mimeType, requiresSecureDecoder,
                 requiresTunnelingDecoder) -> {
-            java.util.List<MediaCodecInfo> infos =
+            java.util.List<MediaCodecInfo> available =
                 MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType,
                     requiresSecureDecoder, requiresTunnelingDecoder);
-            java.util.List<MediaCodecInfo> sorted =
-                new ArrayList<>(infos);
-            sorted.sort((x, y) -> Boolean.compare(
-                y.softwareOnly, x.softwareOnly));
-            return sorted;
+            boolean video = mimeType != null
+                && mimeType.startsWith("video/");
+            if (!video) {
+                // Software retry is about the video decoder. Keep
+                // the default audio decoder so an audio software
+                // decoder quirk cannot kill the whole job.
+                return available;
+            }
+            // Strict software retry. Do not trust the
+            // softwareOnly flag alone: on the Android 11
+            // emulator it is false for the platform software
+            // decoder, so filtering on it returned an empty
+            // list and Media3 failed with "No decoders for
+            // format" even though the default selector decodes
+            // the same file fine. A decoder counts as software
+            // when the flag says so, or when it is a platform
+            // software component by name (c2.android.* /
+            // OMX.google.*). Hardware-accelerated decoders are
+            // never returned: the strict rule stays strict.
+            java.util.List<MediaCodecInfo> software =
+                new ArrayList<>();
+            for (MediaCodecInfo info : available) {
+                Log.i("ZyroEngine", "decoder candidate mime="
+                    + mimeType + " name=" + info.name
+                    + " softwareOnly=" + info.softwareOnly
+                    + " hardwareAccelerated="
+                    + info.hardwareAccelerated
+                    + " vendor=" + info.vendor);
+                if (info.hardwareAccelerated) continue;
+                boolean platformSoftware = info.name != null
+                    && (info.name.startsWith("c2.android.")
+                        || info.name.startsWith("OMX.google."));
+                if (info.softwareOnly || platformSoftware) {
+                    software.add(info);
+                }
+            }
+            if (software.isEmpty() && !available.isEmpty()
+                    && !available.get(0).hardwareAccelerated) {
+                // No decoder claims to be software, but the
+                // default decoder is not hardware accelerated
+                // either (emulator): it is the software path,
+                // so strict retry may use exactly that one.
+                Log.i("ZyroEngine", "strict software retry using"
+                    + " non-hardware default decoder "
+                    + available.get(0).name);
+                software.add(available.get(0));
+            }
+            return software;
         };
-    }
-
-    /** Software encoders first, hardware kept as fallback. */
-    private static EncoderSelector softwareEncoderSelector() {
-        return mimeType -> {
-            java.util.List<android.media.MediaCodecInfo> infos =
-                new ArrayList<>(
-                    EncoderSelector.DEFAULT.selectEncoderInfos(mimeType));
-            infos.sort((x, y) -> Boolean.compare(
-                isSoftwareEncoder(y), isSoftwareEncoder(x)));
-            return com.google.common.collect.ImmutableList.copyOf(infos);
-        };
-    }
-
-    private static boolean isSoftwareEncoder(
-            android.media.MediaCodecInfo info) {
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            return info.isSoftwareOnly();
-        }
-        String name = info.getName();
-        return name.startsWith("c2.android") || name.startsWith("OMX.google");
     }
 
     /** Clamp bitrate into this phone encoder's real supported

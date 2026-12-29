@@ -1042,8 +1042,7 @@ final class Screens {
         fitSingleLine(count, 10, 14.5f);
         summaryText.addView(count);
         TextView saved = Ui.text(a,
-            Logic.formatBytesUnit(totalSaved, a.prefs.units())
-                + " saved \u00b7 " + historySort,
+            Logic.formatBytesUnit(totalSaved, a.prefs.units()) + " saved",
             11.5f, a.palette.muted, false);
         fitSingleLine(saved, 10.5f, 11.5f);
         summaryText.addView(saved);
@@ -1069,8 +1068,13 @@ final class Screens {
             summaryRow.addView(clear);
         }
         summary.addView(summaryRow);
-        col.addView(summary);
-        col.addView(Ui.spacer(a, 12));
+        // An empty history has a dedicated empty state below. Hiding
+        // the zero-stat strip removes duplicated "0 finished jobs /
+        // 0 B saved" chrome and brings the useful filters into view.
+        if (Logic.showFilesSummary(entries.size())) {
+            col.addView(summary);
+            col.addView(Ui.spacer(a, 12));
+        }
 
         String[] filters = {"All", "Today", "This Week",
             "Compressed", "Tools", "PASS"};
@@ -3240,6 +3244,10 @@ final class Screens {
         smartCard.addView(Ui.spacer(a, 6));
         smartCard.addView(Ui.text(a, best.reason, 12.5f,
             a.palette.muted, false));
+        smartCard.addView(Ui.text(a,
+            "Device-aware encoder tuning is applied during export when "
+                + "Media3 has a chipset profile.",
+            11.5f, a.palette.muted, false));
         smartCard.addView(Ui.spacer(a, 4));
         smartCard.addView(Ui.text(a,
             Engine.encoderCapabilitySummary(best.h265, info.width,
@@ -3733,7 +3741,8 @@ final class Screens {
                 if (state.sampleRunning || a.jobRunning) return;
                 state.sampleRunning = true;
                 state.sampleNote = "Encoding a real 4 second sample "
-                    + "with these exact settings...";
+                    + "with these settings; safe codec fallback is "
+                    + "used only if needed...";
                 rebuild.run();
                 Engine.JobSpec sampleSpec = new Engine.JobSpec();
                 sampleSpec.input = info.uri;
@@ -3766,7 +3775,7 @@ final class Screens {
                     || sampleAudioBps == 0;
                 sampleSpec.volumePercent = state.opts.volumePercent;
                 a.runSamplePreview(sampleSpec, info,
-                    (file, sampleBytes, sampleMs, error) -> {
+                    (file, sampleBytes, sampleMs, error, fallbackNote) -> {
                         state.sampleRunning = false;
                         if (error != null || file == null) {
                             state.sampleNote = "Sample failed: " + error;
@@ -3782,7 +3791,11 @@ final class Screens {
                                 + Logic.formatBytes(full)
                                 + ". Quality density: "
                                 + Logic.qualityDensityLabel(bpp,
-                                    state.opts.h265) + ".";
+                                    state.opts.h265) + "."
+                                + (fallbackNote == null
+                                    || fallbackNote.isEmpty() ? ""
+                                    : " Safer codec settings were used: "
+                                        + fallbackNote);
                         }
                         rebuild.run();
                     });
