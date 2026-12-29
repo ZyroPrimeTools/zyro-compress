@@ -459,8 +459,11 @@ public class MainActivity extends Activity {
             dark = mode == Configuration.UI_MODE_NIGHT_YES;
         } else dark = true;
         palette = dark ? Ui.DARK : Ui.LIGHT;
-        getWindow().setStatusBarColor(palette.bgTop);
-        getWindow().setNavigationBarColor(palette.bgBottom);
+        int systemBarColor = Build.VERSION.SDK_INT >= 30
+            ? Color.TRANSPARENT : palette.bgTop;
+        getWindow().setStatusBarColor(systemBarColor);
+        getWindow().setNavigationBarColor(Build.VERSION.SDK_INT >= 30
+            ? Color.TRANSPARENT : palette.bgBottom);
         getWindow().setBackgroundDrawable(
             new android.graphics.drawable.ColorDrawable(palette.bgBottom));
         int flags = getWindow().getDecorView().getSystemUiVisibility();
