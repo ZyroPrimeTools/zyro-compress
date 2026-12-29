@@ -1822,7 +1822,7 @@ public final class Ui {
             bar.setBackground(scrim);
             bar.setPadding(dp(c, 10), dp(c, 14), dp(c, 10), dp(c, 8));
             seek = new SeekBar(c);
-            styleSeekBar(seek);
+            styleSeekBar(seek, p);
             seek.setMax(1000);
             seek.setContentDescription("Seek");
             seek.setLayoutParams(lp(
