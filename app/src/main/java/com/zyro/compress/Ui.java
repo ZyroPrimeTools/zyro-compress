@@ -380,11 +380,11 @@ public final class Ui {
     }
 
     /** Brand seek bar: violet thumb and progress, never system teal. */
-    public static void styleSeekBar(SeekBar bar) {
+    public static void styleSeekBar(SeekBar bar, Palette p) {
         bar.setProgressTintList(ColorStateList.valueOf(PINK));
         bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
         bar.setProgressBackgroundTintList(
-            ColorStateList.valueOf(0x66FFFFFF));
+            ColorStateList.valueOf(p.dark ? 0x66FFFFFF : 0x443D465B));
         bar.setSplitTrack(false);
         bar.setPadding(dp(bar.getContext(), 14), 0,
             dp(bar.getContext(), 14), 0);

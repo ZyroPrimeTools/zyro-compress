@@ -5034,7 +5034,7 @@ final class Screens {
                                SliderCallback cb,
                                SliderCallback live) {
         SeekBar bar = new SeekBar(a);
-        Ui.styleSeekBar(bar);
+        Ui.styleSeekBar(bar, a.palette);
         bar.setMax(1000);
         float span = Math.max(0.001f, max - min);
         bar.setProgress(Math.max(0, Math.min(1000,
@@ -6273,7 +6273,7 @@ final class Screens {
             // Shared seek: one bar moves both videos together.
             col.addView(Ui.sectionLabel(a, a.palette, "Shared seek"));
             SeekBar sharedSeek = new SeekBar(a);
-            Ui.styleSeekBar(sharedSeek);
+            Ui.styleSeekBar(sharedSeek, a.palette);
             sharedSeek.setMax(1000);
             sharedSeek.setContentDescription("Shared seek");
             sharedSeek.setLayoutParams(Ui.lp(
