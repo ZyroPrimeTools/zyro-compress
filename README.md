@@ -79,7 +79,7 @@ settings and history stay.
 
 - Package `com.zyro.compress` · Version 1.7.0 (versionCode 22)
 - Min Android 7.0 (API 24) · Target Android 16 (API 36)
-- Engine: Jetpack Media3 Transformer 1.11.2, hardware-first video encoder with software-decoder fallback
+- Engine: Jetpack Media3 Transformer 1.11.2 with CodecDB Lite chipset recommendations, hardware-first video encoder and software-decoder fallback
 - APK size: about 3.0 MB
 - Build: `gradle :app:assembleDebug` · Tests: `./run-tests.sh` (pure-Java regression suite)
 
