@@ -28,6 +28,7 @@ jobs:
         run: |
           grep -q "setMediaCodecSelector(spec.softwareDecoder" app/src/main/java/com/zyro/compress/Engine.java
           grep -q "softwareDecoderSelector()" app/src/main/java/com/zyro/compress/Engine.java
+          grep -q "setEnableFallback(true)" app/src/main/java/com/zyro/compress/Engine.java
           grep -q "setEnableCodecDbLite(true)" app/src/main/java/com/zyro/compress/Engine.java
           grep -q "setRequestedAudioEncoderSettings" app/src/main/java/com/zyro/compress/Engine.java
           ! grep -q "setVideoEncoderSelector" app/src/main/java/com/zyro/compress/Engine.java
