@@ -1799,6 +1799,7 @@ public class MainActivity extends Activity {
             return;
         }
         sampleRunning = true;
+        cancelRequested = false;
         long[] window = Logic.sampleWindow(info.durationMs);
         Engine.JobSpec sample = spec.copy();
         sample.trimStartMs = window[0];
