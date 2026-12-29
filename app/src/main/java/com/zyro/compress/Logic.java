@@ -212,7 +212,7 @@ public final class Logic {
     public static final int FILES_FILTER_COLUMNS = 3;
     public static final int FILES_FILTER_COUNT = 6;
     public static final int FILES_GRID_CHIP_HEIGHT_DP = 48;
-    public static final int FILES_GRID_GAP_DP = 0;
+    public static final int FILES_GRID_GAP_DP = 8;
     public static final int FILES_SUMMARY_STRIP_HEIGHT_DP = 64;
     public static final int FILES_SUMMARY_ICON_DP = 34;
     public static final int FILES_EMPTY_CARD_MAX_DP = 136;
