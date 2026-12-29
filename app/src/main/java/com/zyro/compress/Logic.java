@@ -382,8 +382,9 @@ public final class Logic {
      * setting this phone is likely to accept. Output size alone
      * cannot fix a decoder that rejects the source size and rate
      * (1080x2340 is the known case), so later steps also switch to
-     * the software decoder and encoder, cap frame rate, normalise
-     * audio, then mute, clear crop and speed effects, and force
+     * the software decoder while keeping encoder selection independent,
+     * cap frame rate, normalise audio, then mute, clear crop and speed
+     * effects, and force
      * HDR input to SDR. Duplicates are removed.
      */
     public static java.util.List<FallbackStep> fallbackSteps(
