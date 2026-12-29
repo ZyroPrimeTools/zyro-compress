@@ -2,7 +2,7 @@ package com.zyro.compress;
 
 import java.util.List;
 
-/** v1.2.1: ghosting policy, portrait encode size, encoder fallback. */
+/** v1.2.1: ghosting policy, portrait encode size, decoder/encoder fallback. */
 public final class Fix121Test {
     static int passed = 0;
     static void check(boolean cond, String name) {
