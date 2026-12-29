@@ -111,7 +111,10 @@ jobs:
             adb shell mkdir -p /sdcard/Android/data/com.zyro.compress/cache
             adb push zyro-ci-input.mp4 \
               /sdcard/Android/data/com.zyro.compress/cache/zyro-ci-input.mp4
-            gradle --no-daemon connectedDebugAndroidTest
+            echo "Starting Media3 instrumentation tests"
+            timeout --signal=INT --kill-after=30s 8m \
+              gradle --no-daemon connectedDebugAndroidTest
+            echo "Media3 instrumentation tests completed"
       - name: Upload debug APK audit artifact
         uses: actions/upload-artifact@v4
         with:
@@ -143,6 +146,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            set -euo pipefail
+            adb devices -l
             adb install artifact/app-debug.apk
             adb shell am start -n com.zyro.compress/.MainActivity
             sleep 12
