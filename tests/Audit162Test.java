@@ -22,6 +22,18 @@ public final class Audit162Test {
         check(un.contains("NOT VERIFIED") && !un.contains("SIZE PASS"), "unverified no pass claim");
         check(Logic.capabilityNote(true, 3840, 2160, 60, 100, 40000, true).contains("3840x2160"), "capability note");
         check(Logic.capabilityNote(false, 0, 0, 0, 0, 0, false).contains("not reported"), "capability honest");
+        java.util.List<Logic.FallbackStep> fallback =
+            Logic.fallbackSteps(true, 0, 0, 100, 1920, 1080, false);
+        check(!fallback.get(0).softwareDecoder,
+            "first attempt keeps normal decoder selection");
+        boolean softwareDecodeRetry = false;
+        boolean mutedSoftwareDecodeRetry = false;
+        for (Logic.FallbackStep step : fallback) {
+            if (step.softwareDecoder && !step.mute) softwareDecodeRetry = true;
+            if (step.softwareDecoder && step.mute) mutedSoftwareDecodeRetry = true;
+        }
+        check(softwareDecodeRetry, "fallback includes software decoder retry");
+        check(mutedSoftwareDecodeRetry, "fallback includes muted software decoder retry");
         check(Logic.CHANGELOG_LINES[0].startsWith("v1.6.2"), "changelog");
         System.out.println("Audit162Test: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
