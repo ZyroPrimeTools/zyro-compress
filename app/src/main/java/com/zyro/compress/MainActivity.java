@@ -1203,7 +1203,7 @@ public class MainActivity extends Activity {
             f.put("s_lossless", String.valueOf(sp.losslessTrim));
             f.put("s_remux", String.valueOf(sp.remux));
             f.put("s_audioCopy", String.valueOf(sp.audioCopy));
-            f.put("s_software", String.valueOf(sp.softwareCodec));
+            f.put("s_software", String.valueOf(sp.softwareDecoder));
             f.put("s_hdr", String.valueOf(sp.hdrSdr));
             f.put("s_platform",
                 sp.platformName == null ? "" : sp.platformName);
@@ -1279,7 +1279,7 @@ public class MainActivity extends Activity {
             sp.losslessTrim = Boolean.parseBoolean(f.get("s_lossless"));
             sp.remux = Boolean.parseBoolean(f.get("s_remux"));
             sp.audioCopy = Boolean.parseBoolean(f.get("s_audioCopy"));
-            sp.softwareCodec = Boolean.parseBoolean(f.get("s_software"));
+            sp.softwareDecoder = Boolean.parseBoolean(f.get("s_software"));
             sp.hdrSdr = Boolean.parseBoolean(f.get("s_hdr"));
             sp.platformName = emptyToNull(f.get("s_platform"));
             sp.neverBigger = Boolean.parseBoolean(f.get("s_neverBigger"));
@@ -1481,7 +1481,7 @@ public class MainActivity extends Activity {
                         // decoder and HDR handling, not only size.
                         attempt.audioBitrate = step.audioBitrate;
                         attempt.mute = spec.mute || step.mute;
-                        attempt.softwareCodec = step.softwareCodec;
+                        attempt.softwareDecoder = step.softwareDecoder;
                         attempt.hdrSdr = step.hdrSdr;
                         if (step.clearEffects) {
                             attempt.cropToFit = false;
