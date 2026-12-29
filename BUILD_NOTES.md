@@ -785,3 +785,48 @@ feed with exact size 3046762, versionCode 11), then verify live
 README, download URL and raw update.json. Source without
 README/update.json is pushed before the release so installed
 v1.3.3 never sees a 404 update.
+
+## v1.3.5 (versionCode 12): update feed freshness, both sources win
+
+Evidence: repo update.json was v1.3.4 but raw.githubusercontent CDN
+kept serving v1.3.3 even with cache busting query, so no update
+banner and user stayed on old Files screen. Root cause in code:
+fetchRelease stopped at a usable raw 200 and only used the Releases
+API on failure, so a stale success was never detected.
+
+Research: raw CDN caches aggressively (max-age=300 class behaviour)
+and query busting is not guaranteed through every layer; GitHub
+unauthenticated API is 60 requests/hour/IP, conditional ETag
+requests save bandwidth, 403/429 carry X-RateLimit-Reset to back
+off until.
+
+Fix, updater feed logic only: both sources read every check,
+UpdateLogic.pickNewer higher versionCode wins, unusable never beats
+usable, tie keeps raw (concise notes, exact size). API answer ETag
+cached in prefs and still competes during rate backoff; quota low
+(remaining <= 2) or 403/429 stores reset and holds API queries
+until then. One source failing never hides the other; both failing
+reports one friendly error. Banner/notification flow, RUNNING and
+UI prompt guards unchanged, no double prompt. app/build.gradle
+version refs synced to 12 / 1.3.5.
+
+Tests: 408/408 (385 previous + 23 Feed135Test: stale raw vs fresh
+API incident shape, order, tie, nulls, unusable high code, cached
+API during backoff, rate reset/quota policy, parsed end to end).
+APK dist/Zyro-Compress-v1.3.5.apk 3046762 bytes, versionCode 12,
+SHA-256 70845acb2fb00ea6cffdf4b1baa43a14a73664dd4037ed183660d291a4b18705,
+signing certificate identical to v1.3.4 (apksigner digest compared),
+zipalign OK, permissions unchanged, no em/en dash in changed files.
+NOT TESTED on device: banner arrival from v1.3.3/v1.3.4 on the
+user's phone, API ETag/304 and rate backoff on his network.
+Nothing is called perfect, device verdict is the user's. Note the
+installed old build still has the old feed logic, so this one
+update may need the direct APK or Settings check; from v1.3.5 on,
+stale feed cannot hide a release.
+
+Publish order: GitHub Release v1.3.5 with APK asset first
+(browser), then push README.md + update.json (parent prepares
+feed with exact size 3046762, versionCode 12), then verify live
+README, download URL and feed. Source without README/update.json
+is pushed before the release so installed builds never see a 404
+update.

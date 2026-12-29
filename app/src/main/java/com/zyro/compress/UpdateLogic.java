@@ -17,8 +17,9 @@ public final class UpdateLogic {
     public static final String REPO = "ZyroPrimeTools/zyro-compress";
     public static final String LATEST_API =
             "https://api.github.com/repos/" + REPO + "/releases/latest";
-    // Primary source: raw file, no GitHub API rate limit (the API 403s
-    // unauthenticated users once the hourly quota is used up).
+    // Raw file plus Releases API are BOTH checked (v1.3.5): the raw
+    // CDN can serve a stale feed with a 200, and a stale success must
+    // never hide a newer release. Higher versionCode wins.
     public static final String UPDATE_JSON_URL =
             "https://raw.githubusercontent.com/" + REPO + "/main/update.json";
 
@@ -282,6 +283,45 @@ public final class UpdateLogic {
     public static boolean launchCheckDue(boolean autoCheckOn,
                                          boolean alreadyRunning) {
         return autoCheckOn && !alreadyRunning;
+    }
+
+    // -------------------------------------- v1.3.5 feed freshness
+    // Evidence: repo update.json was v1.3.4 while the raw CDN kept
+    // serving v1.3.3 even with a cache busting query. The old flow
+    // stopped at that stale 200 and only used the API on failure, so
+    // the update banner never appeared. Now both sources are read
+    // and the higher versionCode wins; a stale feed can delay
+    // nothing. The unauthenticated API allows 60 requests/hour/IP,
+    // so answers are ETag cached and a rate limit answer backs off
+    // until GitHub's reset time instead of retrying hot.
+
+    /** Higher usable release wins; unusable/null never beats usable.
+     *  A tie keeps the first (raw feed: concise notes, exact size). */
+    public static Release pickNewer(Release a, Release b) {
+        boolean au = a != null && a.usable();
+        boolean bu = b != null && b.usable();
+        if (au && bu) return b.versionCode > a.versionCode ? b : a;
+        if (au) return a;
+        if (bu) return b;
+        if (a == null) return b;
+        if (b == null) return a;
+        return b.versionCode > a.versionCode ? b : a;
+    }
+
+    /** Query the API unless GitHub told us to back off until reset. */
+    public static boolean apiQueryAllowed(long nowMs, long resetMs) {
+        return resetMs <= 0 || nowMs >= resetMs;
+    }
+
+    /** Back off when the remaining quota is nearly gone, so the
+     *  last requests stay for a manual check after reset. */
+    public static boolean apiQuotaLow(long remaining) {
+        return remaining >= 0 && remaining <= 2;
+    }
+
+    /** X-RateLimit-Reset is epoch seconds; convert, never negative. */
+    public static long rateResetMs(long resetEpochSeconds) {
+        return resetEpochSeconds > 0 ? resetEpochSeconds * 1000L : 0;
     }
 
     // -------------------------------------- v1.3.3 update experience

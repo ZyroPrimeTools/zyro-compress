@@ -54,6 +54,15 @@ public final class Updater {
     public static final String KEY_REMOTE_NOTES = "update_remote_notes";
     public static final String KEY_DISMISSED_CODE = "update_dismissed_code";
     public static final String KEY_LAST_SEEN_CODE = "update_last_seen_code";
+    // v1.3.5: cached Releases API answer + ETag + rate limit backoff,
+    // so a stale raw feed can never hide a newer release.
+    public static final String KEY_API_ETAG = "update_api_etag";
+    public static final String KEY_API_RESET = "update_api_reset_ms";
+    public static final String KEY_API_CODE = "update_api_code";
+    public static final String KEY_API_NAME = "update_api_name";
+    public static final String KEY_API_URL = "update_api_url";
+    public static final String KEY_API_SIZE = "update_api_size";
+    public static final String KEY_API_NOTES = "update_api_notes";
     public static final long AUTO_INTERVAL_MS = 15L * 60 * 1000;
     public static final int NOTIFICATION_ID = 7001;
     private static final String CHANNEL = "updates";
@@ -269,7 +278,7 @@ public final class Updater {
                 cleanupStaleUpdates(c);
                 setState(State.CHECKING, -1, null, "Checking for updates...");
                 cb.onStatus("Checking GitHub for updates...");
-                UpdateLogic.Release rel = fetchRelease(cb);
+                UpdateLogic.Release rel = fetchRelease(c, manual, cb);
                 if (rel == null) return; // error already reported
                 prefs(c).edit()
                         .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
@@ -584,45 +593,139 @@ public final class Updater {
     }
 
     /**
-     * Raw update.json first (no API rate limit), GitHub Releases API as
-     * fallback. Returns null after reporting a friendly error.
+     * BOTH sources, higher versionCode wins (v1.3.5). The raw CDN
+     * served a stale update.json with a 200 even cache-busted, and
+     * the old flow stopped there, so a published update never
+     * prompted. The Releases API is read on every check too, ETag
+     * cached, with backoff until GitHub's rate limit reset; the
+     * last API answer is kept and still competes while backing
+     * off, so a known newer release is never lost. One source
+     * failing never hides the other. Returns null only when both
+     * fail, after reporting one friendly error.
      */
-    private static UpdateLogic.Release fetchRelease(Callback cb) {
+    private static UpdateLogic.Release fetchRelease(Context c,
+                                                    boolean manual,
+                                                    Callback cb) {
+        UpdateLogic.Release raw = null;
+        Exception rawError = null;
         HttpURLConnection conn = null;
         try {
             conn = openFresh(UpdateLogic.UPDATE_JSON_URL);
             if (conn.getResponseCode() == 200) {
-                UpdateLogic.Release rel = UpdateLogic.parseUpdateJson(
+                raw = UpdateLogic.parseUpdateJson(
                         readAll(conn.getInputStream()));
-                if (rel.usable()) return rel;
             }
-        } catch (Exception ignored) {
-        } finally {
-            if (conn != null) conn.disconnect();
-        }
-        conn = null;
-        try {
-            conn = openFresh(UpdateLogic.LATEST_API);
-            int code = conn.getResponseCode();
-            if (code != 200) {
-                String msg = UpdateLogic.friendlyFailure(
-                        UpdateLogic.failureForHttp(code));
-                setState(State.FAILED, -1, null, msg);
-                cb.onError(msg);
-                return null;
-            }
-            return UpdateLogic.parseRelease(readAll(conn.getInputStream()));
         } catch (Exception e) {
-            String msg = UpdateLogic.friendlyFailure(
-                    e instanceof java.net.SocketTimeoutException
-                            ? UpdateLogic.Failure.TIMEOUT
-                            : UpdateLogic.Failure.NO_INTERNET);
-            setState(State.FAILED, -1, null, msg);
-            cb.onError(msg);
-            return null;
+            rawError = e;
         } finally {
             if (conn != null) conn.disconnect();
         }
+
+        UpdateLogic.Release api = cachedApiRelease(c);
+        Exception apiError = null;
+        int apiHttp = -1;
+        long now = System.currentTimeMillis();
+        long reset = prefs(c).getLong(KEY_API_RESET, 0);
+        if (UpdateLogic.apiQueryAllowed(now, reset)) {
+            conn = null;
+            try {
+                // API: no cache busting query, ETag does the work.
+                conn = open(UpdateLogic.LATEST_API);
+                conn.setUseCaches(false);
+                conn.setRequestProperty("Cache-Control",
+                        UpdateLogic.FRESH_CACHE_CONTROL);
+                String etag = prefs(c).getString(KEY_API_ETAG, "");
+                if (etag != null && !etag.isEmpty()) {
+                    conn.setRequestProperty("If-None-Match", etag);
+                }
+                apiHttp = conn.getResponseCode();
+                if (apiHttp == 200) {
+                    UpdateLogic.Release fresh = UpdateLogic.parseRelease(
+                            readAll(conn.getInputStream()));
+                    if (fresh.usable()) {
+                        api = fresh;
+                        cacheApiRelease(c, fresh,
+                                conn.getHeaderField("ETag"));
+                    }
+                } else if (apiHttp == 304) {
+                    // Unchanged: cached answer stands.
+                } else if (apiHttp == 403 || apiHttp == 429) {
+                    rememberRateReset(c, conn);
+                }
+                if (UpdateLogic.apiQuotaLow(
+                        headerLong(conn, "X-RateLimit-Remaining"))) {
+                    rememberRateReset(c, conn);
+                }
+            } catch (Exception e) {
+                apiError = e;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+
+        UpdateLogic.Release best = UpdateLogic.pickNewer(raw, api);
+        if (best != null && best.usable()) return best;
+        if (best != null && (raw != null || api != null)) return best;
+        UpdateLogic.Failure kind;
+        if (apiHttp > 0) {
+            kind = UpdateLogic.failureForHttp(apiHttp);
+        } else if (apiError instanceof java.net.SocketTimeoutException
+                || rawError instanceof java.net.SocketTimeoutException) {
+            kind = UpdateLogic.Failure.TIMEOUT;
+        } else {
+            kind = UpdateLogic.Failure.NO_INTERNET;
+        }
+        String msg = UpdateLogic.friendlyFailure(kind);
+        setState(State.FAILED, -1, null, msg);
+        cb.onError(msg);
+        return null;
+    }
+
+    private static long headerLong(HttpURLConnection conn, String name) {
+        try {
+            String v = conn.getHeaderField(name);
+            return v == null ? -1 : Long.parseLong(v.trim());
+        } catch (Exception e) { return -1; }
+    }
+
+    private static void rememberRateReset(Context c,
+                                          HttpURLConnection conn) {
+        long reset = UpdateLogic.rateResetMs(
+                headerLong(conn, "X-RateLimit-Reset"));
+        if (reset > System.currentTimeMillis()) {
+            prefs(c).edit().putLong(KEY_API_RESET, reset).apply();
+        }
+    }
+
+    private static UpdateLogic.Release cachedApiRelease(Context c) {
+        int code = prefs(c).getInt(KEY_API_CODE, -1);
+        if (code <= 0) return null;
+        UpdateLogic.Release rel = new UpdateLogic.Release();
+        rel.versionCode = code;
+        rel.versionName = prefs(c).getString(KEY_API_NAME, "");
+        rel.tag = rel.versionName.isEmpty() ? "" : "v" + rel.versionName;
+        rel.apkUrl = prefs(c).getString(KEY_API_URL, "");
+        rel.apkSize = prefs(c).getLong(KEY_API_SIZE, -1);
+        rel.notes = prefs(c).getString(KEY_API_NOTES, "");
+        int slash = rel.apkUrl.lastIndexOf('/');
+        rel.apkName = slash >= 0 ? rel.apkUrl.substring(slash + 1)
+                : rel.apkUrl;
+        return rel.usable() ? rel : null;
+    }
+
+    private static void cacheApiRelease(Context c,
+                                        UpdateLogic.Release rel,
+                                        String etag) {
+        SharedPreferences.Editor e = prefs(c).edit()
+                .putInt(KEY_API_CODE, rel.versionCode)
+                .putString(KEY_API_NAME, rel.versionName)
+                .putString(KEY_API_URL, rel.apkUrl)
+                .putLong(KEY_API_SIZE, rel.apkSize)
+                .putString(KEY_API_NOTES, rel.notes);
+        if (etag != null && !etag.isEmpty()) {
+            e.putString(KEY_API_ETAG, etag);
+        }
+        e.apply();
     }
 
     /**
