@@ -116,11 +116,15 @@ jobs:
             echo "Starting Media3 instrumentation tests"
             timeout --signal=INT --kill-after=30s 8m gradle --no-daemon connectedDebugAndroidTest || (adb logcat -d -t 6000 | grep -E 'ZyroEngine|ExportException|MediaCodec|ACodec|CCodec' | tail -n 250; exit 1)
             echo "Media3 instrumentation tests completed"
+            adb pull /sdcard/Android/data/com.zyro.compress/files/theme-qa build/theme-qa
+            test "$(find build/theme-qa -type f -name '*.png' | wc -l)" -eq 6
       - name: Upload debug APK audit artifact
         uses: actions/upload-artifact@v4
         with:
           name: zyro-compress-v1.7.0-debug-audit
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            build/theme-qa/*.png
           if-no-files-found: error
           retention-days: 7
 
