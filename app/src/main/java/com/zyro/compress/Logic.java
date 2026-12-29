@@ -429,6 +429,15 @@ public final class Logic {
                     true, true, true));
             }
         }
+        // If the strict software decoder also rejects the source,
+        // make one final low-resolution attempt with Media3's normal
+        // hardware-first decoder selection. Decoder and encoder fallback
+        // remain independent; this avoids ending on an unavailable
+        // software decoder when the device hardware can still decode it.
+        int finalCap = Math.min(360, safeCap);
+        addStep(out, seen, new FallbackStep(false, finalCap, 24, 100,
+            "H.264 " + finalCap + "p default decoder fallback",
+            96_000, true, false, true, true));
         return out;
     }
 
@@ -588,10 +597,14 @@ public final class Logic {
     /** Explain non-size fallback changes without hiding encoder choice. */
     public static String fallbackEngineNote(boolean softwareDecoder,
                                             boolean hdrSdr,
-                                            boolean clearEffects) {
+                                            boolean clearEffects,
+                                            boolean defaultDecoderRetry) {
         StringBuilder note = new StringBuilder();
         if (softwareDecoder) {
             note.append("Software decoder used; video encoder remains automatic. ");
+        }
+        if (defaultDecoderRetry) {
+            note.append("Final retry used Media3's default hardware-first decoder selection. ");
         }
         if (hdrSdr) note.append("HDR input interpreted as SDR. ");
         if (clearEffects) {
