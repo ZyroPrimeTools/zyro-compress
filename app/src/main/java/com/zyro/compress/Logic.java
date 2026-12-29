@@ -409,6 +409,9 @@ public final class Logic {
             addStep(out, seen, new FallbackStep(false, 0, 0, 100,
                 "Software audio decoder", 96_000, false, true,
                 false, true));
+            addStep(out, seen, new FallbackStep(false, 0, 0, 100,
+                "Default audio decoder final retry", 64_000, false,
+                false, false, true));
             return out;
         }
         int effectiveCap = capShortSide > 0 ? capShortSide
