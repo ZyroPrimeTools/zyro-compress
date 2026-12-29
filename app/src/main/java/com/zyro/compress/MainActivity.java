@@ -1451,9 +1451,7 @@ public class MainActivity extends Activity {
             startUpdateDownload(rel);
         }));
         card.addView(Ui.spacer(this, 10));
-        LinearLayout laterRow = Ui.row(this);
-        laterRow.setGravity(Gravity.CENTER);
-        laterRow.addView(Ui.tonalButton(this, palette, "Later", v -> {
+        card.addView(Ui.tonalButtonFull(this, palette, "Later", v -> {
             // Later is remembered for this version only. A newer
             // release will show the banner again.
             Updater.dismissVersion(this, rel.versionCode);
@@ -1461,7 +1459,6 @@ public class MainActivity extends Activity {
             hideUpdateBanner();
             dialog.dismiss();
         }));
-        card.addView(laterRow);
         dialog.setContentView(card);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
@@ -1555,8 +1552,12 @@ public class MainActivity extends Activity {
                     v -> onBannerLater());
             updateBannerAction = Ui.tonalButton(this, palette, "Update",
                     v -> onBannerAction());
+            updateBannerLater.setLayoutParams(
+                new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f));
+            updateBannerAction.setLayoutParams(
+                new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f));
             actions.addView(updateBannerLater);
-            actions.addView(Ui.hSpacer(this, 8));
+            actions.addView(Ui.hSpacer(this, 10));
             actions.addView(updateBannerAction);
             LinearLayout.LayoutParams actLp = Ui.matchWrap();
             actLp.setMargins(0, Ui.dp(this, 10), 0, 0);

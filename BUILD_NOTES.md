@@ -830,3 +830,50 @@ feed with exact size 3046762, versionCode 12), then verify live
 README, download URL and feed. Source without README/update.json
 is pushed before the release so installed builds never see a 404
 update.
+
+## v1.3.6 (versionCode 13): back, toggles, equal buttons, player icons
+
+User screenshots: Clear history sheet with small Cancel, Trim player
+with Play text and teal seek thumb, Updates Auto check toggle full
+gradient with knob left. Direction: back must not full-exit, compare
+against top online coding practice, toggles readable on/off
+everywhere, dialog pairs same size everywhere premium.
+
+Research: Material 3 switch (52x32 track, 24 knob, on accent knob
+right, off surface-variant knob left, state by position and colour,
+optional check/cross in handle), Material stacked dialog actions
+(confirming first, dismissive below, full width buttons), Android
+back guidance (one handler per visible screen, dialogs and
+fullscreen own back first, tabs to start destination, only root
+exits).
+
+Root causes: setup/tool/scan/batch/compare/result back all went
+straight Home; toggle was pill plus knob child and setScreen
+resetTree zeroed knob translation, leaving gradient track with knob
+left; sheet Cancel/Later was wrap-content tonal beside full-width
+54dp primary; player controls were text with default teal SeekBar.
+
+Fixes: backRoute one level (Setup/Tool/Scan/Batch/Compare to
+Compress, Result to Files, SettingsSub to Settings, tabs to Home,
+Home exits), in-app back headers match; Ui.ToggleView drawn in one
+view (gradient+check right on, muted+cross left off) immune to
+reset; Ui.tonalButtonFull 54dp full width for Cancel/Later/job
+cancel, banner actions equal weight, compare/result rows equal
+height; player play/pause/rewind/forward/fullscreen icons, glass
+bar, brand violet/pink seek bars everywhere.
+
+Tests: 432/432 (408 previous + 24 Polish136Test; FixTest back
+expectations updated). APK dist/Zyro-Compress-v1.3.6.apk 3046762
+bytes, versionCode 13, SHA-256
+c754132f7681310f0c4dc0ab4ee3f481aee0744d79b1125a79d45965ef849ed8,
+signing certificate identical to v1.3.5, zipalign OK, permissions
+unchanged, no em/en dash in changed files, no green/teal control.
+NOT TESTED on device: back feel every screen, toggle look
+dark/light, sheet button look, player icons, update banner from
+v1.3.5. Nothing called perfect, device verdict is the user's.
+
+Publish order: GitHub Release v1.3.6 with APK asset first (browser),
+then push README.md + update.json (parent prepares feed exact size
+3046762, versionCode 13), verify live. Source without
+README/update.json pushed before release so installed builds never
+see a 404 update.

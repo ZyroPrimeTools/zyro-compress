@@ -18,12 +18,12 @@ public final class FixTest {
         check("Home".equals(Logic.backRoute("Activity")), "activity back home");
         check("Settings".equals(Logic.backRoute("SettingsSub")),
             "settings sub back to settings");
-        check("Home".equals(Logic.backRoute("Setup")), "setup back home");
-        check("Home".equals(Logic.backRoute("Tool")), "tool back home");
-        check("Home".equals(Logic.backRoute("Scan")), "scan back home");
-        check("Home".equals(Logic.backRoute("Batch")), "batch back home");
-        check("Home".equals(Logic.backRoute("Result")), "result back home");
-        check("Home".equals(Logic.backRoute("Compare")), "compare back home");
+        check("Compress".equals(Logic.backRoute("Setup")), "setup back compress");
+        check("Compress".equals(Logic.backRoute("Tool")), "tool back compress");
+        check("Compress".equals(Logic.backRoute("Scan")), "scan back compress");
+        check("Compress".equals(Logic.backRoute("Batch")), "batch back compress");
+        check("Files".equals(Logic.backRoute("Result")), "result back files");
+        check("Compress".equals(Logic.backRoute("Compare")), "compare back compress");
 
         // Chip wrapping: no chip clips at the right edge.
         check(Logic.flowRows(new int[]{}, 320, 8) == 0, "flow empty");

@@ -160,11 +160,10 @@ final class Screens {
             if (onPositive != null) onPositive.run();
         }));
         card.addView(Ui.spacer(a, 10));
-        LinearLayout cancelRow = Ui.row(a);
-        cancelRow.setGravity(Gravity.CENTER);
-        cancelRow.addView(Ui.tonalButton(a, a.palette, "Cancel",
+        // Same size as the confirming button above, full width.
+        // A small Cancel beside a big confirm looked poor.
+        card.addView(Ui.tonalButtonFull(a, a.palette, "Cancel",
             v -> dialog.dismiss()));
-        card.addView(cancelRow);
         dialog.setContentView(card);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(
@@ -350,7 +349,7 @@ final class Screens {
         });
         paintBar.run();
         card.addView(Ui.spacer(a, 12));
-        card.addView(Ui.tonalButton(a, a.palette, "Cancel",
+        card.addView(Ui.tonalButtonFull(a, a.palette, "Cancel",
             v -> a.cancelJob()));
         a.pendingJobUiListener = () -> {
             status.setText(a.jobStatus);
@@ -2051,40 +2050,12 @@ final class Screens {
     interface ToggleCallback { void onToggle(boolean on); }
 
     static View toggle(MainActivity a, boolean initial, ToggleCallback cb) {
-        final boolean[] state = {initial};
-        FrameLayout pill = new FrameLayout(a);
-        pill.setLayoutParams(Ui.lp(Ui.dp(a, 50), Ui.dp(a, 30)));
-        pill.setContentDescription(initial ? "On" : "Off");
-        View knob = new View(a);
-        knob.setBackground(Ui.solid(a, Color.WHITE, 999));
-        knob.setElevation(Ui.dp(a, 3));
-        FrameLayout.LayoutParams knobLp = new FrameLayout.LayoutParams(
-            Ui.dp(a, 24), Ui.dp(a, 24));
-        knobLp.gravity = Gravity.CENTER_VERTICAL | Gravity.START;
-        knobLp.setMargins(Ui.dp(a, 3), 0, 0, 0);
-        pill.addView(knob, knobLp);
-        float travel = Ui.dp(a, 20);
-        knob.setTranslationX(initial ? travel : 0f);
-        Runnable paint = () -> pill.setBackground(state[0]
-            ? Ui.gradient(a, 999)
-            : Ui.solid(a, a.palette.dark ? 0xFF3A3A55 : 0xFFC9C9DE, 999));
-        paint.run();
+        Ui.ToggleView pill = new Ui.ToggleView(a, a.palette, initial);
         Ui.pressable(pill);
         pill.setOnClickListener(v -> {
-            state[0] = !state[0];
-            paint.run();
-            pill.setContentDescription(state[0] ? "On" : "Off");
-            if (a.motionEnabled()) {
-                knob.animate().cancel();
-                knob.animate().translationX(state[0] ? travel : 0f)
-                    .setDuration(190)
-                    .setInterpolator(
-                        new android.view.animation.DecelerateInterpolator())
-                    .start();
-            } else {
-                knob.setTranslationX(state[0] ? travel : 0f);
-            }
-            cb.onToggle(state[0]);
+            boolean on = !pill.isOn();
+            pill.setOn(on, a.motionEnabled());
+            cb.onToggle(on);
             // Tick after the change, so switching haptics on answers
             // once and switching it off stays silent.
             a.hapticTick(v);
@@ -2469,7 +2440,7 @@ final class Screens {
         LinearLayout page = Ui.column(a);
         String title = "Platform".equals(mode) ? "Platform Pass"
             : "Quick".equals(mode) ? "Quick Compress" : "Custom Size";
-        page.addView(a.backHeader(title, () -> a.showMain("Home")));
+        page.addView(a.backHeader(title, () -> a.showMain("Compress")));
         LinearLayout col = padded(a, Ui.column(a));
         col.addView(playerCard(a, info));
         col.addView(Ui.spacer(a, 14));
@@ -3043,7 +3014,7 @@ final class Screens {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         page.addView(setupScroll);
         page.addView(actionArea);
-        a.setBackRoute("Setup", () -> a.showMain("Home"));
+        a.setBackRoute("Setup", () -> a.showMain("Compress"));
         a.setScreen(page);
     }
 
@@ -3077,7 +3048,7 @@ final class Screens {
     static void renderTool(MainActivity a, Store.VideoInfo info,
                            String toolName, ToolState state) {
         LinearLayout page = Ui.column(a);
-        page.addView(a.backHeader(toolName, () -> a.showMain("Home")));
+        page.addView(a.backHeader(toolName, () -> a.showMain("Compress")));
         LinearLayout col = padded(a, Ui.column(a));
         col.addView(playerCard(a, info));
         col.addView(Ui.spacer(a, 20));
@@ -3370,7 +3341,7 @@ final class Screens {
         renderAction.run();
 
         page.addView(a.scroll(col));
-        a.setBackRoute("Tool", () -> a.showMain("Home"));
+        a.setBackRoute("Tool", () -> a.showMain("Compress"));
         a.setScreen(page);
     }
 
@@ -3439,6 +3410,7 @@ final class Screens {
                           int color, SliderCallback cb,
                           SliderCallback live) {
         SeekBar bar = new SeekBar(a);
+        Ui.styleSeekBar(bar);
         bar.setMax(1000);
         bar.setProgress((int) (value / max * 1000));
         bar.getProgressDrawable().setColorFilter(
@@ -3466,10 +3438,10 @@ final class Screens {
 
     static void scan(MainActivity a) {
         LinearLayout page = Ui.column(a);
-        page.addView(a.backHeader("Smart Scan", () -> a.showMain("Home")));
+        page.addView(a.backHeader("Smart Scan", () -> a.showMain("Compress")));
         LinearLayout col = padded(a, Ui.column(a));
         page.addView(a.scroll(col));
-        a.setBackRoute("Scan", () -> a.showMain("Home"));
+        a.setBackRoute("Scan", () -> a.showMain("Compress"));
         a.setScreen(page);
 
         if (!a.hasScanPermission()) {
@@ -3706,7 +3678,7 @@ final class Screens {
         }
 
         page.addView(a.scroll(col));
-        a.setBackRoute("Batch", () -> a.showMain("Home"));
+        a.setBackRoute("Batch", () -> a.showMain("Compress"));
         a.setScreen(page);
     }
 
@@ -3906,6 +3878,7 @@ final class Screens {
             cmpCard.addView(Ui.spacer(a, 8));
             cmpCard.addView(cmpLabel);
             SeekBar blend = new SeekBar(a);
+            Ui.styleSeekBar(blend);
             blend.setMax(100);
             blend.setProgress(50);
             blend.setContentDescription("Before after blend");
@@ -3971,7 +3944,7 @@ final class Screens {
             TextView shareBtn = Ui.tonalButton(a, a.palette, shareLabel,
                 shareClick);
             shareBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 48)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 54)));
             col.addView(shareBtn);
         }
         col.addView(Ui.spacer(a, 12));
@@ -3991,26 +3964,26 @@ final class Screens {
             }
         });
         open.setLayoutParams(new LinearLayout.LayoutParams(
-            0, Ui.dp(a, 44), 1f));
+            0, Ui.dp(a, 54), 1f));
         actions.addView(open);
         if (!data.audio && !data.gif) {
             actions.addView(Ui.hSpacer(a, 12));
             TextView compareBtn = Ui.tonalButton(a, a.palette, "Compare",
                 v -> compare(a, data.inputUri, data.outputUri));
             compareBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                0, Ui.dp(a, 44), 1f));
+                0, Ui.dp(a, 54), 1f));
             actions.addView(compareBtn);
         }
         actions.addView(Ui.hSpacer(a, 12));
         TextView homeBtn = Ui.tonalButton(a, a.palette, "Home",
             v -> a.showMain("Home"));
         homeBtn.setLayoutParams(new LinearLayout.LayoutParams(
-            0, Ui.dp(a, 44), 1f));
+            0, Ui.dp(a, 54), 1f));
         actions.addView(homeBtn);
         col.addView(actions);
 
         page.addView(a.scroll(col));
-        a.setBackRoute("Result", () -> a.showMain("Home"));
+        a.setBackRoute("Result", () -> a.showMain("Files"));
         a.setScreen(page);
     }
 
@@ -4045,7 +4018,7 @@ final class Screens {
 
     static void renderCompare(MainActivity a, CompareState state) {
         LinearLayout page = Ui.column(a);
-        page.addView(a.backHeader("Compare", () -> a.showMain("Home")));
+        page.addView(a.backHeader("Compare", () -> a.showMain("Compress")));
         LinearLayout col = padded(a, Ui.column(a));
         Runnable rebuild = () -> { a.markRefresh(); renderCompare(a, state); };
 
@@ -4118,6 +4091,16 @@ final class Screens {
                     playBtnRef[0].setText("Pause both");
                 }
             }));
+            for (int i = 0; i < actions.getChildCount(); i++) {
+                View child = actions.getChildAt(i);
+                if (child instanceof android.widget.TextView) {
+                    LinearLayout.LayoutParams lp =
+                        new LinearLayout.LayoutParams(
+                            0, Ui.dp(a, Logic.DIALOG_BUTTON_HEIGHT_DP), 1f);
+                    if (i > 0) lp.setMargins(Ui.dp(a, 12), 0, 0, 0);
+                    child.setLayoutParams(lp);
+                }
+            }
             col.addView(actions);
             col.addView(Ui.spacer(a, 10));
             col.addView(Ui.text(a,
@@ -4131,7 +4114,7 @@ final class Screens {
         }
 
         page.addView(a.scroll(col));
-        a.setBackRoute("Compare", () -> a.showMain("Home"));
+        a.setBackRoute("Compare", () -> a.showMain("Compress"));
         a.setScreen(page);
     }
 

@@ -227,6 +227,111 @@ public final class Ui {
         return b;
     }
 
+    /** Full width tonal action, exactly primary button size. Dialog
+     *  and sheet pairs use this so Cancel/Later is never the small
+     *  poor relation beside a big confirming button. */
+    public static TextView tonalButtonFull(Context c, Palette p,
+                                           String label,
+                                           View.OnClickListener click) {
+        TextView b = tonalButton(c, p, label, click);
+        b.setTextSize(15.5f);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(p.dark ? 0x1FFFFFFF : 0x1414142E);
+        d.setCornerRadius(dp(c, Logic.DIALOG_BUTTON_RADIUS_DP));
+        d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
+        b.setBackground(d);
+        ripple(b, p, Logic.DIALOG_BUTTON_RADIUS_DP);
+        b.setLayoutParams(lp(ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(c, Logic.DIALOG_BUTTON_HEIGHT_DP)));
+        return b;
+    }
+
+    /**
+     * Material switch drawn in one view: on is gradient track with
+     * knob right and a check, off is muted track with knob left and
+     * a cross. The old pill plus knob child broke because screen
+     * reset zeroed the knob translation, leaving a gradient track
+     * with the knob left, unreadable as on or off. Drawing state
+     * here can never be reset away.
+     */
+    public static final class ToggleView extends View {
+        private boolean on;
+        private float fraction;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private ValueAnimator animator;
+        public ToggleView(Context c, Palette p, boolean initial) {
+            super(c);
+            on = initial;
+            fraction = Logic.toggleKnobFraction(initial);
+            setLayoutParams(lp(dp(c, Logic.TOGGLE_WIDTH_DP),
+                dp(c, Logic.TOGGLE_HEIGHT_DP)));
+            setContentDescription(initial ? "On" : "Off");
+            setClickable(true);
+        }
+        public boolean isOn() { return on; }
+        public void setOn(boolean value, boolean animate) {
+            on = value;
+            setContentDescription(value ? "On" : "Off");
+            float target = Logic.toggleKnobFraction(value);
+            if (animator != null) animator.cancel();
+            if (!animate) { fraction = target; invalidate(); return; }
+            animator = ValueAnimator.ofFloat(fraction, target);
+            animator.setDuration(180);
+            animator.setInterpolator(new DecelerateInterpolator());
+            animator.addUpdateListener(a -> {
+                fraction = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            animator.start();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float r = h / 2f;
+            if (fraction > 0.02f) {
+                paint.setShader(new LinearGradient(0, 0, w, h,
+                    new int[]{BLUE, VIOLET, PINK}, null,
+                    Shader.TileMode.CLAMP));
+            } else {
+                paint.setShader(null);
+                paint.setColor(Logic.toggleTrackColor(false, true));
+            }
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawRoundRect(new RectF(0, 0, w, h), r, r, paint);
+            paint.setShader(null);
+            float knobR = h / 2f - dp(getContext(), 4);
+            float cx = r + fraction * (w - h);
+            paint.setColor(Color.WHITE);
+            paint.setShadowLayer(dp(getContext(), 3), 0,
+                dp(getContext(), 1), 0x55000000);
+            canvas.drawCircle(cx, r, knobR, paint);
+            paint.clearShadowLayer();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(getContext(), 2));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(on ? VIOLET : 0xFF8A8AA8);
+            float s = knobR * 0.42f;
+            if (on) {
+                canvas.drawLine(cx - s, r, cx - s * 0.25f, r + s * 0.8f, paint);
+                canvas.drawLine(cx - s * 0.25f, r + s * 0.8f,
+                    cx + s, r - s * 0.8f, paint);
+            } else {
+                canvas.drawLine(cx - s * 0.7f, r - s * 0.7f,
+                    cx + s * 0.7f, r + s * 0.7f, paint);
+                canvas.drawLine(cx + s * 0.7f, r - s * 0.7f,
+                    cx - s * 0.7f, r + s * 0.7f, paint);
+            }
+        }
+    }
+
+    /** Brand seek bar: violet thumb and progress, never system teal. */
+    public static void styleSeekBar(SeekBar bar) {
+        bar.setProgressTintList(ColorStateList.valueOf(VIOLET));
+        bar.setThumbTintList(ColorStateList.valueOf(PINK));
+        bar.setProgressBackgroundTintList(
+            ColorStateList.valueOf(0x59FFFFFF));
+    }
+
     public static TextView chip(Context c, Palette p, String label,
                                 boolean selected, View.OnClickListener click) {
         TextView b = text(c, label, 12.5f, selected ? Color.WHITE : p.text, true);
@@ -591,7 +696,8 @@ public final class Ui {
      * plus, spark, clock, folder, sliders, star, info, x, arrow.
      */
     public static final class IconView extends View {
-        private final String name;
+        private String name;
+        public void setIconName(String n) { name = n; invalidate(); }
         private final int color; // 0 = gradient
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         public IconView(Context c, String name, int color) {
@@ -665,6 +771,34 @@ public final class Ui {
                 case "play":
                     p.moveTo(8, 5.5f); p.lineTo(19, 12); p.lineTo(8, 18.5f);
                     p.close(); fillPath(canvas, p); break;
+                case "pause": {
+                    Paint.Style oldStyle = paint.getStyle();
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawRoundRect(new RectF(7, 5, 10.5f, 19),
+                        1.2f, 1.2f, paint);
+                    canvas.drawRoundRect(new RectF(13.5f, 5, 17, 19),
+                        1.2f, 1.2f, paint);
+                    paint.setStyle(oldStyle);
+                    break;
+                }
+                case "rewind":
+                    p.moveTo(11, 6); p.lineTo(5, 12); p.lineTo(11, 18);
+                    p.close(); fillPath(canvas, p);
+                    p.reset();
+                    p.moveTo(19, 6); p.lineTo(13, 12); p.lineTo(19, 18);
+                    p.close(); fillPath(canvas, p); break;
+                case "forward":
+                    p.moveTo(13, 6); p.lineTo(19, 12); p.lineTo(13, 18);
+                    p.close(); fillPath(canvas, p);
+                    p.reset();
+                    p.moveTo(5, 6); p.lineTo(11, 12); p.lineTo(5, 18);
+                    p.close(); fillPath(canvas, p); break;
+                case "fullscreen":
+                    p.moveTo(4, 9); p.lineTo(4, 4); p.lineTo(9, 4);
+                    p.moveTo(15, 4); p.lineTo(20, 4); p.lineTo(20, 9);
+                    p.moveTo(20, 15); p.lineTo(20, 20); p.lineTo(15, 20);
+                    p.moveTo(9, 20); p.lineTo(4, 20); p.lineTo(4, 15);
+                    canvas.drawPath(p, paint); break;
                 case "scan":
                     circle(canvas, 11, 11, 6.5f);
                     line(canvas, 16, 16, 20.5f, 20.5f); break;
@@ -1266,7 +1400,7 @@ public final class Ui {
         private boolean previewFailed = false;
         private final SeekBar seek;
         private final TextView time;
-        private final TextView playBtn;
+        private final IconView playBtn;
         private final Handler handler = new Handler(Looper.getMainLooper());
         private boolean scrubbing;
         private final Uri uri;
@@ -1312,20 +1446,26 @@ public final class Ui {
             }).start();
 
             LinearLayout bar = column(c);
-            bar.setBackground(solid(c, 0xB3000000, 0));
+            bar.setBackground(solid(c, 0xCC0B0B22, 0));
             bar.setPadding(dp(c, 12), dp(c, 2), dp(c, 12), dp(c, 8));
             seek = new SeekBar(c);
+            styleSeekBar(seek);
             seek.setMax(1000);
             seek.setContentDescription("Seek");
             bar.addView(seek);
             LinearLayout controls = row(c);
             controls.setGravity(Gravity.CENTER_VERTICAL);
-            TextView back = ctrl(c, "-10s", "Back 10 seconds");
-            playBtn = ctrl(c, "Play", "Play or pause");
-            TextView fwd = ctrl(c, "+10s", "Forward 10 seconds");
+            View back = iconCtrl(c, "rewind", "Back 10 seconds");
+            playBtn = new IconView(c, "play", Color.WHITE);
+            playBtn.setLayoutParams(lp(dp(c, 52), dp(c, TOUCH_MIN)));
+            playBtn.setPadding(dp(c, 12), dp(c, 9), dp(c, 12), dp(c, 9));
+            playBtn.setContentDescription("Play or pause");
+            playBtn.setClickable(true);
+            pressable(playBtn);
+            View fwd = iconCtrl(c, "forward", "Forward 10 seconds");
             time = text(c, "0:00 / 0:00", 12, Color.WHITE, true);
             time.setPadding(dp(c, 10), 0, dp(c, 10), 0);
-            TextView full = ctrl(c, "Full", "Fullscreen");
+            View full = iconCtrl(c, "fullscreen", "Fullscreen");
             controls.addView(back);
             controls.addView(playBtn);
             controls.addView(fwd);
@@ -1364,11 +1504,11 @@ public final class Ui {
                 previewFailed = true;
                 poster.setVisibility(VISIBLE);
                 time.setText("Preview not available on this phone");
-                playBtn.setText("Play");
+                playBtn.setIconName("play");
                 return true;
             });
             video.setOnCompletionListener(mp -> {
-                playBtn.setText("Play");
+                playBtn.setIconName("play");
                 update();
             });
             seek.setOnSeekBarChangeListener(
@@ -1397,6 +1537,16 @@ public final class Ui {
             handler.post(ticker);
         }
 
+        private View iconCtrl(Context c, String name, String desc) {
+            IconView t = new IconView(c, name, Color.WHITE);
+            t.setLayoutParams(lp(dp(c, 52), dp(c, TOUCH_MIN)));
+            t.setPadding(dp(c, 13), dp(c, 10), dp(c, 13), dp(c, 10));
+            t.setContentDescription(desc);
+            t.setClickable(true);
+            pressable(t);
+            return t;
+        }
+
         private TextView ctrl(Context c, String label, String desc) {
             TextView t = text(c, label, 13, Color.WHITE, true);
             t.setGravity(Gravity.CENTER);
@@ -1420,7 +1570,7 @@ public final class Ui {
             if (!scrubbing && dur > 0) seek.setProgress(pos * 1000 / dur);
             time.setText(Logic.playerTime(pos) + " / "
                 + Logic.playerTime(dur));
-            playBtn.setText(video.isPlaying() ? "Pause" : "Play");
+            playBtn.setIconName(video.isPlaying() ? "pause" : "play");
         }
 
         private void toggle() {

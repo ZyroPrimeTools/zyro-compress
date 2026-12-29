@@ -835,7 +835,35 @@ public final class Logic {
     public static String backRoute(String route) {
         if (route == null || "Home".equals(route)) return null;
         if ("SettingsSub".equals(route)) return "Settings";
+        if ("Setup".equals(route) || "Tool".equals(route)
+                || "Scan".equals(route) || "Batch".equals(route)
+                || "Compare".equals(route)) return "Compress";
+        if ("Result".equals(route)) return "Files";
         return "Home";
+    }
+
+    // Dialog and sheet action policy (v1.3.6): confirming and
+    // dismissive actions are the same size, full width, stacked
+    // with confirming first (Material stacked dialog actions).
+    public static final int DIALOG_BUTTON_HEIGHT_DP = 54;
+    public static final int DIALOG_BUTTON_RADIUS_DP = 17;
+    public static boolean dialogButtonsEqual(int h1, int h2) {
+        return h1 == DIALOG_BUTTON_HEIGHT_DP
+            && h2 == DIALOG_BUTTON_HEIGHT_DP;
+    }
+
+    // Toggle policy (v1.3.6, Material switch): on is accent track
+    // with knob right, off is muted track with knob left. State is
+    // read from position and colour together, never colour alone.
+    public static final int TOGGLE_WIDTH_DP = 52;
+    public static final int TOGGLE_HEIGHT_DP = 32;
+    public static final int TOGGLE_KNOB_DP = 24;
+    public static float toggleKnobFraction(boolean on) {
+        return on ? 1f : 0f;
+    }
+    public static int toggleTrackColor(boolean on, boolean dark) {
+        if (on) return 0xFF7C5CFF;
+        return dark ? 0xFF33334D : 0xFFC9C9DE;
     }
 
     // -------------------------------------------------- chip wrapping
