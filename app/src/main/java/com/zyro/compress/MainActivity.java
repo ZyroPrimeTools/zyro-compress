@@ -2336,6 +2336,12 @@ public class MainActivity extends Activity {
             label.setGravity(Gravity.CENTER);
             label.setSingleLine(true);
             label.setIncludeFontPadding(false);
+            if (Build.VERSION.SDK_INT >= 26) {
+                label.setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP);
+            } else {
+                label.setTextSize(9.5f);
+            }
             item.addView(label);
             item.setContentDescription(tab + (sel ? ", selected" : ""));
             item.setSelected(sel);
