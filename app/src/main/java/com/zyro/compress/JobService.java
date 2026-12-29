@@ -34,6 +34,7 @@ public final class JobService extends Service {
     /** Set by MainActivity while its queue owns the jobs. */
     static volatile Runnable cancelCurrentHandler;
     static volatile Runnable cancelAllHandler;
+    static volatile Runnable timeoutHandler;
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -47,8 +48,8 @@ public final class JobService extends Service {
     @Override
     public void onTimeout(int startId, int fgsType) {
         try {
-            Runnable cancel = cancelAllHandler;
-            if (cancel != null) cancel.run();
+            Runnable timeout = timeoutHandler;
+            if (timeout != null) timeout.run();
         } catch (Exception ignored) {
         } finally {
             try {
