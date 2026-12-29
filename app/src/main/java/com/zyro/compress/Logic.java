@@ -353,6 +353,8 @@ public final class Logic {
         public final int audioBitrate;
         public final boolean mute;
         public final boolean softwareDecoder;
+        /** Backward-compatible test/API alias; now means decoder only. */
+        @Deprecated public final boolean softwareCodec;
         public final boolean hdrSdr;
         public final boolean clearEffects;
         FallbackStep(boolean h265, int cap, int fps, int volume,
@@ -368,6 +370,7 @@ public final class Logic {
             this.frameRate = fps; this.volumePercent = volume;
             this.label = label; this.audioBitrate = audioBitrate;
             this.mute = mute; this.softwareDecoder = softwareDecoder;
+            this.softwareCodec = softwareDecoder;
             this.hdrSdr = hdrSdr; this.clearEffects = clearEffects;
         }
         String key() {
