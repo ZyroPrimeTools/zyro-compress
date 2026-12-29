@@ -22,6 +22,10 @@ SKIP = {
     ("com.google.j2objc", "j2objc-annotations"),
     ("org.jetbrains", "annotations"),
     ("androidx.annotation", "annotation-experimental"),
+    # Guava 33.3.1-android already contains ListenableFuture.class.
+    # The legacy standalone listenablefuture:1.0 jar duplicates it and
+    # causes D8 duplicate-class failures in the manual build path.
+    ("com.google.guava", "listenablefuture"),
 }
 
 def fetch(url):
