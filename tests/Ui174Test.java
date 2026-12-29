@@ -21,6 +21,8 @@ public final class Ui174Test {
         String main = read("app/src/main/java/com/zyro/compress/MainActivity.java");
         check(main.contains("item.setPadding(Ui.dp(this, 6), Ui.dp(this, 8)"), "tab items fit equal width");
         check(main.contains("label.setSingleLine(true)"), "tab labels cannot wrap");
+        check(main.contains("setSystemBarsAppearance(dark ? 0 : mask, mask)"), "modern system bar icons follow theme");
+        check(main.contains("setNavigationBarContrastEnforced(false)"), "system navigation scrim does not override theme");
         check(main.contains("0x6A2F7BFF"), "light selected tab has balanced gradient");
         check(main.contains("0xFFF7F9FE"), "tab bar surface matches light palette");
         check(ui.contains("d.setColor(p.chip);"), "tonal controls share palette chip token");

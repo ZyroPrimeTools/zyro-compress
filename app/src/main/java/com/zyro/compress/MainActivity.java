@@ -470,15 +470,32 @@ public class MainActivity extends Activity {
             ? Color.TRANSPARENT : palette.bgBottom);
         getWindow().setBackgroundDrawable(
             new android.graphics.drawable.ColorDrawable(palette.bgBottom));
-        int flags = getWindow().getDecorView().getSystemUiVisibility();
-        if (dark) {
-            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        } else {
-            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Keep the app palette visible behind transparent system bars.
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
         }
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController controller =
+                getWindow().getInsetsController();
+            if (controller != null) {
+                int mask = android.view.WindowInsetsController
+                    .APPEARANCE_LIGHT_STATUS_BARS
+                    | android.view.WindowInsetsController
+                        .APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : mask, mask);
+            }
+        } else {
+            int flags = getWindow().getDecorView().getSystemUiVisibility();
+            if (dark) {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            } else {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            getWindow().getDecorView().setSystemUiVisibility(flags);
+        }
         // Backdrop and content change in the same frame. A lagging
         // backdrop blend behind instantly rebuilt cards read as a
         // half-dark, half-light double screen.
