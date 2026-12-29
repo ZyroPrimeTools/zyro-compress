@@ -150,7 +150,7 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
+            set -eu
             adb devices -l
             adb install artifact/app-debug.apk
             adb shell am start -n com.zyro.compress/.MainActivity
@@ -199,7 +199,7 @@ jobs:
           KEY_PASSWORD: ci-test-password
           EXPECTED_CERT_SHA256: ${{ steps.ci-key.outputs.cert }}
         run: |
-          set -euo pipefail
+          set -eu
           chmod +x ./build-apk.sh
           ./build-apk.sh
           APK="dist/Zyro-Compress-v1.7.0.apk"
