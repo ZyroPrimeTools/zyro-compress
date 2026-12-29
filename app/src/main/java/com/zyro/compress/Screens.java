@@ -1727,6 +1727,16 @@ final class Screens {
         updCol.addView(Ui.text(a,
             "Version " + Updater.currentVersionName(a) + "  ·  " + lastText,
             12, a.palette.muted, false));
+        UpdateLogic.Release pending = Updater.pendingRelease(a);
+        if (pending.usable()
+                && pending.versionCode > Updater.currentVersionCode(a)) {
+            String size = pending.apkSize > 0
+                    ? "  \u2022  " + UpdateLogic.formatBytes(pending.apkSize)
+                    : "";
+            updCol.addView(Ui.text(a,
+                "Available: version " + pending.versionName + size,
+                12, a.palette.text, true));
+        }
         updHead.addView(updCol);
         updates.addView(updHead);
         updates.addView(Ui.spacer(a, 10));
@@ -1768,9 +1778,11 @@ final class Screens {
         how.addView(Ui.spacer(a, 10));
         String[] steps = {
             "1. The app checks the small update feed on GitHub.",
-            "2. You see the version and size first. Nothing downloads "
-                + "without your tap.",
-            "3. The file downloads once, with progress you can watch.",
+            "2. A banner shows the version and size first. Nothing "
+                + "downloads without your tap, and Later is remembered.",
+            "3. The file downloads once in the background, with progress "
+                + "in the app and notification. Cancel keeps the part "
+                + "already downloaded, so Retry resumes.",
             "4. Package and signature are verified before install, "
                 + "so only a genuine Zyro update can replace the app.",
             "5. Your settings, history and videos stay exactly as they are.",

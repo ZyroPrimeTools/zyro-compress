@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.zyro.compress"
-    android:versionCode="9"
-    android:versionName="1.3.2">
+    android:versionCode="10"
+    android:versionName="1.3.3">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -42,6 +42,12 @@
             android:authorities="com.zyro.compress.updates"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <!-- Notification actions: cancel a download or dismiss an
+             update without opening the app. Not exported. -->
+        <receiver
+            android:name=".UpdateActionReceiver"
+            android:exported="false" />
 
         <!-- Periodic background update check. -->
         <service

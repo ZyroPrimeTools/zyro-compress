@@ -649,3 +649,69 @@ feed with exact size 3038570, versionCode 9), then verify live
 README, download URL and raw update.json. Source without
 README/update.json is pushed before the release so installed
 v1.3.1 never sees a 404 update.
+
+## v1.3.3 (versionCode 10): smooth premium update system
+
+User: new release ka proper notification app ke andar aana chahiye,
+smooth update, update related jo bhi ho smooth premium ho, kahin
+koi error nahi aana chahiye. Mazeed hidayat: online se bhi dekho,
+jahan bhi ho dekho, best nikalo aur apply karo.
+
+Research, best taken from each:
+- Android official in-app updates guidance (developer.android.com):
+  flexible flow is the default, consent first, background download
+  while the user keeps working, monitor state, then notify and ask
+  once to install. Applied as banner, sheet consent, background
+  download, ready banner/notification, install on tap.
+- Material banner guidance (material.io): one banner at a time,
+  persistent non-modal, requires user action to dismiss, up to two
+  text buttons with dismissive left and confirming right, dismissal
+  remembered per banner. Applied exactly: Later left, Update right,
+  Later stored per versionCode, newer release shows again.
+- Android 13+ notification permission guidance: ask in context when
+  the user understands the benefit, never cold at launch, app keeps
+  working if denied. Applied: permission asked when Download is
+  tapped, in-app banner carries everything if denied.
+- Android long-running download guidance: ongoing notification with
+  progress and a cancel action. Applied: single notification morphs
+  available, downloading with percent/MB/speed and Cancel action,
+  ready with Install, failed with Retry. Cancel/Later actions go to
+  a non-exported receiver, no app opening needed.
+- HTTP Range resume practice: keep partial, send Range bytes=N-,
+  append only on 206, restart cleanly on 200, drop partial on 416,
+  verify the stitched file before install. Applied, plus storage
+  check before download and friendly failure mapping (no internet,
+  timeout, busy, not ready, storage, corrupt, cancelled) with no
+  raw codes ever shown.
+- Core app quality: notifications relevant, correct channel, timeout
+  on stalled progress, state restored on return. Applied: App
+  updates channel, 30 minute timeout on progress, banner survives
+  screen changes, partial survives app close and Retry resumes.
+
+Built: in-app premium banner (available/downloading/ready/failed/
+updated) updated in place, opaque sheet with dimmed backdrop and
+sheetOpen guard, Later remembered per version, system notification
+with Update/Later, download cancel in banner, Settings and
+notification, Range resume, download-once reuse, package/version/
+signing verify, corrupt file removed, install double-tap guard,
+"Updated to vX" once after install, Settings card shows current,
+last checked, available version, progress and state action label.
+No alpha animation anywhere in the new UI, v1.3.1 ghost rules kept.
+
+Tests: 311/311 (274 previous + 37 Update133Test: banner/Later,
+just-updated, short notes, friendly failures, HTTP mapping, resume
+contract, storage guard, action labels).
+APK dist/Zyro-Compress-v1.3.3.apk 3042666 bytes, versionCode 10,
+SHA-256 2af7129354ce97f50b11829f4b2f6765b1fc2731920820ac53f8aee5d81a4775,
+signing certificate identical to v1.3.2 (apksigner digest compared),
+zipalign OK, permissions unchanged, no em/en dash in update code.
+NOT TESTED on device: banner look dark/light, notification actions,
+cancel/resume on the user's network, permission flow, install and
+updated message, update prompt from v1.3.2. Nothing is called
+perfect, device verdict is the user's.
+
+Publish order: GitHub Release v1.3.3 with APK asset first (browser),
+then push README.md + update.json (parent prepares feed with exact
+size 3042666, versionCode 10), then verify live README, download URL
+and raw update.json. Source without README/update.json is pushed
+before the release so installed v1.3.2 never sees a 404 update.

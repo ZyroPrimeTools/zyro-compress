@@ -122,6 +122,19 @@ public class MainActivity extends Activity {
     boolean pendingInstallAfterPermission = false;
     int updatePromptShownFor = -1;
     String pendingUpdateAction = null;
+    // In-app update banner (Material banner pattern): one at a time,
+    // persistent until the user acts, dismissive action left and
+    // confirming action right, never stacked, never auto-dismissed
+    // while it carries an action.
+    LinearLayout updateBanner;
+    TextView updateBannerTitle;
+    TextView updateBannerBody;
+    ProgressBar updateBannerBar;
+    TextView updateBannerLater;
+    TextView updateBannerAction;
+    UpdateLogic.Release bannerRelease;
+    String bannerKind = ""; // available, downloading, ready, failed, updated
+    boolean installTapGuard = false;
 
     // Job state, shown on setup screens and Activity tab.
     volatile boolean jobRunning = false;
@@ -320,6 +333,15 @@ public class MainActivity extends Activity {
         content.setLayoutParams(lp);
         root.addView(content);
         currentContent = content;
+        // Banner survives screen changes: download keeps running and
+        // its banner comes back above the new screen, in place.
+        if (updateBanner != null && !bannerKind.isEmpty()) {
+            if (updateBanner.getParent() != null) {
+                ((ViewGroup) updateBanner.getParent())
+                        .removeView(updateBanner);
+            }
+            root.addView(updateBanner, bannerLayoutParams());
+        }
         if (scrollY > 0) {
             ScrollView newScroll = findScroll(content);
             if (newScroll != null) {
@@ -1040,6 +1062,13 @@ public class MainActivity extends Activity {
         if (!mainShown) {
             mainShown = true;
             main.postDelayed(() -> {
+                String updatedTo = Updater.consumeJustUpdated(this);
+                if (updatedTo != null) {
+                    showUpdateBanner("updated", null,
+                            "Updated to v" + updatedTo,
+                            "You are on the latest version. "
+                                    + "Settings and history stayed as they were.");
+                }
                 if (pendingUpdateAction != null) {
                     String action = pendingUpdateAction;
                     pendingUpdateAction = null;
@@ -1288,8 +1317,20 @@ public class MainActivity extends Activity {
             UpdateLogic.Release rel = Updater.pendingRelease(this);
             if (rel.usable()) promptUpdate(rel, true);
             else checkUpdatesManual();
-        } else if (st == Updater.State.DOWNLOADING
-                || st == Updater.State.CHECKING) {
+        } else if (st == Updater.State.DOWNLOADING) {
+            Updater.cancelDownload(this);
+            hideUpdateBanner();
+            setUpdateStatus(Updater.stateMessage());
+            refreshUpdateButton();
+        } else if (st == Updater.State.FAILED) {
+            UpdateLogic.Release rel = Updater.pendingRelease(this);
+            if (rel.usable()
+                    && rel.versionCode > Updater.currentVersionCode(this)) {
+                startUpdateDownload(rel);
+            } else {
+                checkUpdatesManual();
+            }
+        } else if (st == Updater.State.CHECKING) {
             toast(Updater.stateMessage());
         } else {
             checkUpdatesManual();
@@ -1297,6 +1338,9 @@ public class MainActivity extends Activity {
     }
 
     void installPendingUpdate() {
+        if (installTapGuard) return;
+        installTapGuard = true;
+        main.postDelayed(() -> installTapGuard = false, 1500);
         File apk = pendingInstallFile;
         if (apk == null || !apk.isFile()) {
             int downloaded = Updater.prefs(this)
@@ -1340,9 +1384,15 @@ public class MainActivity extends Activity {
             // explicit tap in Settings reopens it with force.
             return;
         }
+        if (sheetOpen) return;
+        sheetOpen = true;
         updatePromptShownFor = rel.versionCode;
         android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.setOnDismissListener(d -> sheetOpen = false);
         LinearLayout card = Ui.card(this, palette);
+        // Opaque premium sheet with dimmed backdrop, always readable.
+        card.setBackground(Ui.sheetSurface(this, palette));
+        card.setElevation(Ui.dp(this, 18));
         card.addView(Ui.text(this, "Update available", 19, palette.text, true));
         card.addView(Ui.spacer(this, 6));
         String size = rel.apkSize > 0
@@ -1377,21 +1427,18 @@ public class MainActivity extends Activity {
             12, palette.muted, false));
         card.addView(Ui.spacer(this, 16));
         card.addView(Ui.primaryButton(this, "Download update", v -> {
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
-                    Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{
-                    Manifest.permission.POST_NOTIFICATIONS}, 1004);
-            }
             dialog.dismiss();
-            showMain("Settings");
-            Updater.downloadUpdate(this, rel, updateCallback(true));
+            startUpdateDownload(rel);
         }));
         card.addView(Ui.spacer(this, 10));
         LinearLayout laterRow = Ui.row(this);
         laterRow.setGravity(Gravity.CENTER);
         laterRow.addView(Ui.tonalButton(this, palette, "Later", v -> {
-            updatePromptShownFor = -1;
+            // Later is remembered for this version only. A newer
+            // release will show the banner again.
+            Updater.dismissVersion(this, rel.versionCode);
+            Updater.cancelNotification(this);
+            hideUpdateBanner();
             dialog.dismiss();
         }));
         card.addView(laterRow);
@@ -1400,10 +1447,185 @@ public class MainActivity extends Activity {
             dialog.getWindow().setBackgroundDrawable(
                 new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             dialog.getWindow().setLayout(
-                (int) (getResources().getDisplayMetrics().widthPixels * 0.9),
+                (int) (getResources().getDisplayMetrics().widthPixels * 0.92),
                 ViewGroup.LayoutParams.WRAP_CONTENT);
+            android.view.WindowManager.LayoutParams attrs =
+                    dialog.getWindow().getAttributes();
+            attrs.dimAmount = Logic.SHEET_DIM;
+            dialog.getWindow().setAttributes(attrs);
+            dialog.getWindow().addFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
         dialog.show();
+        card.setAlpha(Logic.CONTENT_ALPHA);
+        if (motionEnabled()) {
+            card.setTranslationY(Ui.dp(this, 14));
+            card.animate().translationY(0f).setDuration(200)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .withEndAction(() -> Ui.resetView(card))
+                    .start();
+        }
+    }
+
+    /** Ask notification permission in context: the moment the user
+     *  starts an update download and progress will be shown. Never
+     *  cold at launch (Android 13+ guidance). Denied is fine, the
+     *  in-app banner still shows everything. */
+    void startUpdateDownload(UpdateLogic.Release rel) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
+                Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{
+                Manifest.permission.POST_NOTIFICATIONS}, 1004);
+        }
+        hideUpdateBanner();
+        showUpdateBanner("downloading", rel,
+                "Downloading update " + rel.versionName, "Starting...");
+        Updater.downloadUpdate(this, rel, updateCallback(true));
+    }
+
+    private FrameLayout.LayoutParams bannerLayoutParams() {
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.BOTTOM;
+        lp.setMargins(Ui.dp(this, 14), 0, Ui.dp(this, 14),
+                Ui.dp(this, 104));
+        return lp;
+    }
+
+    void hideUpdateBanner() {
+        bannerKind = "";
+        bannerRelease = null;
+        if (updateBanner != null) {
+            Ui.resetView(updateBanner);
+            if (updateBanner.getParent() != null) {
+                ((ViewGroup) updateBanner.getParent())
+                        .removeView(updateBanner);
+            }
+        }
+    }
+
+    /** One premium banner, updated in place. No alpha animation, so
+     *  no ghost; travel only, full opacity (v1.3.1 rules). */
+    void showUpdateBanner(String kind, UpdateLogic.Release rel,
+                          String title, String body) {
+        if (root == null || isFinishing()) return;
+        if (updateBanner == null) {
+            updateBanner = Ui.column(this);
+            updateBanner.setBackground(Ui.sheetSurface(this, palette));
+            updateBanner.setElevation(Ui.dp(this, 18));
+            int pad = Ui.dp(this, 16);
+            updateBanner.setPadding(pad, Ui.dp(this, 14), pad,
+                    Ui.dp(this, 12));
+            updateBannerTitle = Ui.text(this, "", 15, palette.text, true);
+            updateBannerBody = Ui.text(this, "", 12.5f, palette.muted,
+                    false);
+            updateBannerBar = new ProgressBar(this, null,
+                    android.R.attr.progressBarStyleHorizontal);
+            updateBannerBar.setMax(100);
+            updateBannerBar.setProgressTintList(
+                    android.content.res.ColorStateList.valueOf(0xFF7C5CFF));
+            LinearLayout.LayoutParams barLp = Ui.matchWrap();
+            barLp.setMargins(0, Ui.dp(this, 10), 0, 0);
+            updateBannerBar.setLayoutParams(barLp);
+            LinearLayout actions = Ui.row(this);
+            actions.setGravity(Gravity.END);
+            updateBannerLater = Ui.tonalButton(this, palette, "Later",
+                    v -> onBannerLater());
+            updateBannerAction = Ui.tonalButton(this, palette, "Update",
+                    v -> onBannerAction());
+            actions.addView(updateBannerLater);
+            actions.addView(Ui.hSpacer(this, 8));
+            actions.addView(updateBannerAction);
+            LinearLayout.LayoutParams actLp = Ui.matchWrap();
+            actLp.setMargins(0, Ui.dp(this, 10), 0, 0);
+            actions.setLayoutParams(actLp);
+            updateBanner.addView(updateBannerTitle);
+            updateBanner.addView(Ui.spacer(this, 4));
+            updateBanner.addView(updateBannerBody);
+            updateBanner.addView(updateBannerBar);
+            updateBanner.addView(actions);
+            updateBanner.setContentDescription("App update");
+        }
+        boolean fresh = !kind.equals(bannerKind)
+                || updateBanner.getParent() == null;
+        bannerKind = kind;
+        if (rel != null) bannerRelease = rel;
+        updateBanner.setBackground(Ui.sheetSurface(this, palette));
+        updateBannerTitle.setTextColor(palette.text);
+        updateBannerBody.setTextColor(palette.muted);
+        updateBannerTitle.setText(title);
+        updateBannerBody.setText(body);
+        boolean downloading = "downloading".equals(kind);
+        updateBannerBar.setVisibility(downloading
+                ? View.VISIBLE : View.GONE);
+        if (downloading) {
+            int pct = Math.max(0, Updater.statePercent());
+            updateBannerBar.setIndeterminate(pct <= 0);
+            updateBannerBar.setProgress(pct);
+        }
+        updateBannerLater.setText("updated".equals(kind) ? "OK" : "Later");
+        updateBannerAction.setText(
+                "available".equals(kind) ? "Update"
+                : downloading ? "Cancel"
+                : "ready".equals(kind) ? "Install"
+                : "failed".equals(kind) ? "Retry" : "Check");
+        updateBannerAction.setVisibility("updated".equals(kind)
+                ? View.GONE : View.VISIBLE);
+        if (updateBanner.getParent() == null) {
+            root.addView(updateBanner, bannerLayoutParams());
+        } else {
+            updateBanner.bringToFront();
+        }
+        updateBanner.setAlpha(Logic.CONTENT_ALPHA);
+        if (fresh && motionEnabled()) {
+            updateBanner.setTranslationY(Ui.dp(this, 10));
+            updateBanner.animate().translationY(0f).setDuration(180)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .withEndAction(() -> Ui.resetView(updateBanner))
+                    .start();
+        } else {
+            Ui.resetView(updateBanner);
+        }
+    }
+
+    private void onBannerLater() {
+        if ("available".equals(bannerKind) && bannerRelease != null) {
+            Updater.dismissVersion(this, bannerRelease.versionCode);
+            Updater.cancelNotification(this);
+        }
+        hideUpdateBanner();
+    }
+
+    private void onBannerAction() {
+        switch (bannerKind) {
+            case "available":
+                if (bannerRelease != null) promptUpdate(bannerRelease, true);
+                break;
+            case "downloading":
+                Updater.cancelDownload(this);
+                hideUpdateBanner();
+                setUpdateStatus(Updater.stateMessage());
+                refreshUpdateButton();
+                break;
+            case "ready":
+                installPendingUpdate();
+                break;
+            case "failed": {
+                UpdateLogic.Release rel = bannerRelease != null
+                        ? bannerRelease : Updater.pendingRelease(this);
+                if (rel.usable()
+                        && rel.versionCode > Updater.currentVersionCode(this)) {
+                    startUpdateDownload(rel);
+                } else {
+                    checkUpdatesManual();
+                }
+                break;
+            }
+            default:
+                checkUpdatesManual();
+        }
     }
 
     void setUpdateStatus(String status) {
@@ -1417,25 +1639,9 @@ public class MainActivity extends Activity {
 
     void refreshUpdateButton() {
         if (updateActionBtn == null || !"Settings".equals(currentTab)) return;
-        switch (Updater.state()) {
-            case READY:
-                updateActionBtn.setText("Install update "
-                    + Updater.stateVersion());
-                break;
-            case AVAILABLE:
-                updateActionBtn.setText("Update " + Updater.stateVersion()
-                    + " available");
-                break;
-            case DOWNLOADING:
-                updateActionBtn.setText("Downloading... "
-                    + Math.max(0, Updater.statePercent()) + "%");
-                break;
-            case CHECKING:
-                updateActionBtn.setText("Checking...");
-                break;
-            default:
-                updateActionBtn.setText("Check for updates");
-        }
+        updateActionBtn.setText(UpdateLogic.actionLabel(
+                Updater.state().name(), Updater.stateVersion(),
+                Updater.statePercent()));
     }
 
     Updater.Callback updateCallback(boolean manual) {
@@ -1475,13 +1681,37 @@ public class MainActivity extends Activity {
                         .append(UpdateLogic.formatSpeed(speedBps));
                 }
                 setUpdateStatus(t.toString());
+                main.post(() -> {
+                    if ("downloading".equals(bannerKind)) {
+                        showUpdateBanner("downloading", bannerRelease,
+                                "Downloading update "
+                                        + Updater.stateVersion(),
+                                t.toString());
+                    }
+                    refreshUpdateButton();
+                });
             }
             @Override public void onUpdateAvailable(UpdateLogic.Release rel) {
                 main.post(() -> {
                     setUpdateStatus("Update " + rel.versionName
                         + " is available.");
-                    if (manual || updatePromptShownFor != rel.versionCode) {
-                        promptUpdate(rel);
+                    refreshUpdateButton();
+                    if (manual) {
+                        promptUpdate(rel, true);
+                    } else if (UpdateLogic.shouldShowBanner(
+                            Updater.currentVersionCode(MainActivity.this),
+                            rel.versionCode,
+                            Updater.dismissedVersion(MainActivity.this))) {
+                        String size = rel.apkSize > 0
+                                ? "  \u2022  " + UpdateLogic.formatBytes(
+                                        rel.apkSize) : "";
+                        String notes = UpdateLogic.shortNotes(rel.notes, 2);
+                        showUpdateBanner("available", rel,
+                                "Update " + rel.versionName + " available"
+                                        + size,
+                                notes.isEmpty()
+                                        ? "Tap Update to see what is new."
+                                        : notes);
                     }
                 });
             }
@@ -1491,12 +1721,12 @@ public class MainActivity extends Activity {
                     pendingInstallVersion = v;
                     setUpdateStatus("Update " + v
                         + " downloaded and verified. Ready to install.");
-                    if (manual) {
-                        toast("Update " + v + " ready. Tap Install update.");
-                    } else if (!"Settings".equals(currentTab)) {
-                        toast("Zyro update " + v
-                            + " ready. Open Settings to install.");
-                    }
+                    refreshUpdateButton();
+                    showUpdateBanner("ready",
+                            Updater.pendingRelease(MainActivity.this),
+                            "Update " + v + " ready to install",
+                            "Downloaded once and verified. "
+                                    + "Tap Install when you are ready.");
                 });
             }
             @Override public void onUpToDate(String v) {
@@ -1508,7 +1738,12 @@ public class MainActivity extends Activity {
             @Override public void onError(String message) {
                 main.post(() -> {
                     setUpdateStatus(message);
-                    if (manual) toast(message);
+                    refreshUpdateButton();
+                    if (manual) {
+                        showUpdateBanner("failed",
+                                Updater.pendingRelease(MainActivity.this),
+                                "Update needs another try", message);
+                    }
                 });
             }
         };

@@ -283,4 +283,115 @@ public final class UpdateLogic {
                                          boolean alreadyRunning) {
         return autoCheckOn && !alreadyRunning;
     }
+
+    // -------------------------------------- v1.3.3 update experience
+    // Flexible-update pattern (Android in-app update guidance):
+    // tell the user in the app first, download in the background
+    // while they keep working, then ask once to install. Later is
+    // remembered per version, never a nag loop.
+
+    /** Banner shows only for a newer release the user has not
+     *  dismissed with Later. A newer release after that shows again. */
+    public static boolean shouldShowBanner(int currentCode, int remoteCode,
+                                           int dismissedCode) {
+        return remoteCode > currentCode && remoteCode != dismissedCode;
+    }
+
+    /** True once after installing a newer build over an older one. */
+    public static boolean justUpdated(int lastSeenCode, int currentCode) {
+        return lastSeenCode > 0 && currentCode > lastSeenCode;
+    }
+
+    /** Short what's-new for banner/sheet: first lines, no versionCode
+     *  line, no markdown marks, never empty-handed. */
+    public static String shortNotes(String notes, int maxLines) {
+        if (notes == null) return "";
+        StringBuilder out = new StringBuilder();
+        int count = 0;
+        for (String line : notes.split("\n")) {
+            String t = line.trim()
+                    .replaceAll("^[#>*\\-\\s]+", "")
+                    .replace("**", "").trim();
+            if (t.isEmpty() || t.startsWith("versionCode")) continue;
+            if (count >= Math.max(1, maxLines)) break;
+            if (out.length() > 0) out.append("\n");
+            out.append(t);
+            count++;
+        }
+        return out.toString();
+    }
+
+    public enum Failure {
+        NO_INTERNET, TIMEOUT, SERVER_BUSY, NOT_READY, STORAGE,
+        CORRUPT, CANCELLED, UNKNOWN
+    }
+
+    /** One friendly line per failure, with the next step. Raw codes
+     *  and exception text never reach the user. */
+    public static String friendlyFailure(Failure f) {
+        switch (f) {
+            case NO_INTERNET:
+                return "No internet connection. Check your connection "
+                        + "and tap Retry.";
+            case TIMEOUT:
+                return "The connection is too slow right now. "
+                        + "Tap Retry to continue the download.";
+            case SERVER_BUSY:
+                return "GitHub is busy right now. Please wait a little "
+                        + "and tap Retry.";
+            case NOT_READY:
+                return "The update is not ready on the server yet. "
+                        + "Please try again in a little while.";
+            case STORAGE:
+                return "Not enough free storage for the update. "
+                        + "Free some space and tap Retry.";
+            case CORRUPT:
+                return "The downloaded file was damaged, so it was "
+                        + "removed. Tap Retry to download it fresh.";
+            case CANCELLED:
+                return "Download cancelled. You can resume it any time.";
+            default:
+                return "Something went wrong with the update. "
+                        + "Tap Retry to try again.";
+        }
+    }
+
+    /** Map an HTTP status to a friendly failure kind. */
+    public static Failure failureForHttp(int code) {
+        if (code == 403 || code == 429) return Failure.SERVER_BUSY;
+        if (code == 404) return Failure.NOT_READY;
+        if (code >= 500) return Failure.SERVER_BUSY;
+        return Failure.UNKNOWN;
+    }
+
+    /** Resume only from a real partial file, with a Range request. */
+    public static String rangeHeader(long partBytes) {
+        return partBytes > 0 ? "bytes=" + partBytes + "-" : null;
+    }
+
+    /** 206 means the server honoured Range: append. 200 with a
+     *  partial means start over cleanly, never append a full file. */
+    public static boolean appendPartial(int httpCode, long partBytes) {
+        return httpCode == 206 && partBytes > 0;
+    }
+
+    /** Enough room for the APK plus working space. */
+    public static boolean hasStorage(long freeBytes, long apkBytes) {
+        long need = apkBytes > 0 ? apkBytes + 8L * 1024 * 1024
+                : 32L * 1024 * 1024;
+        return freeBytes >= need;
+    }
+
+    /** Settings/banner action label per updater state name. */
+    public static String actionLabel(String state, String version,
+                                     int percent) {
+        if ("READY".equals(state)) return "Install update " + version;
+        if ("AVAILABLE".equals(state)) return "Update " + version;
+        if ("DOWNLOADING".equals(state)) {
+            return "Cancel download  " + Math.max(0, percent) + "%";
+        }
+        if ("CHECKING".equals(state)) return "Checking...";
+        if ("FAILED".equals(state)) return "Retry update";
+        return "Check for updates";
+    }
 }

@@ -52,6 +52,8 @@ public final class Updater {
     public static final String KEY_REMOTE_URL = "update_remote_url";
     public static final String KEY_REMOTE_SIZE = "update_remote_size";
     public static final String KEY_REMOTE_NOTES = "update_remote_notes";
+    public static final String KEY_DISMISSED_CODE = "update_dismissed_code";
+    public static final String KEY_LAST_SEEN_CODE = "update_last_seen_code";
     public static final long AUTO_INTERVAL_MS = 15L * 60 * 1000;
     public static final int NOTIFICATION_ID = 7001;
     private static final String CHANNEL = "updates";
@@ -63,6 +65,10 @@ public final class Updater {
     private static volatile long stateSpeed = 0;
     private static volatile String stateVersion = "";
     private static volatile String stateMessage = "";
+    private static volatile long stateDone = 0;
+    private static volatile long stateTotal = 0;
+    private static volatile boolean cancelRequested = false;
+    private static volatile HttpURLConnection activeDownload;
     private static final java.util.concurrent.atomic.AtomicBoolean RUNNING =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
@@ -72,6 +78,51 @@ public final class Updater {
     public static String stateVersion() { return stateVersion; }
     public static String stateMessage() { return stateMessage; }
     public static boolean isRunning() { return RUNNING.get(); }
+    public static long stateDone() { return stateDone; }
+    public static long stateTotal() { return stateTotal; }
+
+    /** Later: remember this version only. A newer release shows again. */
+    public static void dismissVersion(Context ctx, int versionCode) {
+        prefs(ctx.getApplicationContext()).edit()
+                .putInt(KEY_DISMISSED_CODE, versionCode).apply();
+    }
+
+    public static int dismissedVersion(Context ctx) {
+        return prefs(ctx.getApplicationContext())
+                .getInt(KEY_DISMISSED_CODE, -1);
+    }
+
+    public static boolean isDismissed(Context ctx, int versionCode) {
+        return dismissedVersion(ctx) == versionCode;
+    }
+
+    /** Cancel the running download. The partial file stays, so the
+     *  next tap resumes instead of starting from zero. */
+    public static void cancelDownload(Context ctx) {
+        cancelRequested = true;
+        HttpURLConnection conn = activeDownload;
+        if (conn != null) {
+            try { conn.disconnect(); } catch (Exception ignored) { }
+        }
+        if (state == State.DOWNLOADING) {
+            setState(State.AVAILABLE, -1, stateVersion,
+                    UpdateLogic.friendlyFailure(
+                            UpdateLogic.Failure.CANCELLED));
+        }
+        cancelNotification(ctx.getApplicationContext());
+    }
+
+    /** Once after installing over an older build: "Updated to vX".
+     *  Returns the version name to celebrate, or null. Records the
+     *  current code either way so it shows exactly once. */
+    public static String consumeJustUpdated(Context ctx) {
+        Context c = ctx.getApplicationContext();
+        int current = currentVersionCode(c);
+        int lastSeen = prefs(c).getInt(KEY_LAST_SEEN_CODE, 0);
+        prefs(c).edit().putInt(KEY_LAST_SEEN_CODE, current).apply();
+        return UpdateLogic.justUpdated(lastSeen, current)
+                ? currentVersionName(c) : null;
+    }
 
     private static void setState(State st, int pct, String version, String msg) {
         state = st; statePercent = pct;
@@ -265,9 +316,8 @@ public final class Updater {
                 return;
             } catch (Exception e) {
                 cb.onProgress(-1);
-                String msg = manual
-                        ? "No connection to GitHub. Check internet and try again."
-                        : "Background update check could not reach GitHub.";
+                String msg = UpdateLogic.friendlyFailure(
+                        UpdateLogic.Failure.NO_INTERNET);
                 setState(State.FAILED, -1, null, msg);
                 cb.onError(msg);
             } finally {
@@ -328,6 +378,7 @@ public final class Updater {
             cb.onStatus("Update is already downloading... " + statePercent + "%");
             return false;
         }
+        cancelRequested = false;
         new Thread(() -> {
             File partFile = null;
             try {
@@ -341,6 +392,17 @@ public final class Updater {
                             rel.versionName);
                     return;
                 }
+                long free = updateDir(c).getUsableSpace();
+                long already = new File(updateDir(c),
+                        "update-" + rel.versionCode + ".part").length();
+                if (!UpdateLogic.hasStorage(free,
+                        Math.max(0, rel.apkSize - already))) {
+                    String msg = UpdateLogic.friendlyFailure(
+                            UpdateLogic.Failure.STORAGE);
+                    failDownload(c, rel.versionName, msg);
+                    cb.onError(msg);
+                    return;
+                }
                 setState(State.DOWNLOADING, 0, rel.versionName,
                         "Downloading update " + rel.versionName + "...");
                 notifyDownloading(c, rel.versionName, -1, 0, rel.apkSize, 0);
@@ -351,10 +413,13 @@ public final class Updater {
                 partFile = part;
                 download(c, rel.versionName, rel.apkUrl, part, rel.apkSize, cb);
                 if (part.length() < 100_000) {
+                    // Too small to be our APK: damaged, remove it so
+                    // Retry downloads fresh instead of resuming junk.
                     part.delete();
-                    failDownload(c, rel.versionName,
-                            "Download was incomplete. Please try again.");
-                    cb.onError("Download was incomplete. Please try again.");
+                    String msg = UpdateLogic.friendlyFailure(
+                            UpdateLogic.Failure.CORRUPT);
+                    failDownload(c, rel.versionName, msg);
+                    cb.onError(msg);
                     return;
                 }
                 // apkSize from update.json is a hint only; package, version
@@ -362,8 +427,10 @@ public final class Updater {
                 String problem = verifyApk(c, part, rel.versionCode);
                 if (problem != null) {
                     part.delete();
-                    failDownload(c, rel.versionName, problem);
-                    cb.onError(problem);
+                    String msg = UpdateLogic.friendlyFailure(
+                            UpdateLogic.Failure.CORRUPT);
+                    failDownload(c, rel.versionName, msg);
+                    cb.onError(msg);
                     return;
                 }
                 String sha = sha256(part);
@@ -388,12 +455,34 @@ public final class Updater {
                 notifyUpdateReady(c, rel.versionName);
                 cb.onReadyToInstall(target, rel.versionName);
             } catch (Exception e) {
-                if (partFile != null) partFile.delete();
+                // Partial file stays for resume, except a too-large
+                // stream which can never become our APK.
+                if (partFile != null
+                        && partFile.length() > MAX_DOWNLOAD_BYTES) {
+                    partFile.delete();
+                }
                 cb.onProgress(-1);
-                failDownload(c, rel.versionName,
-                        "Update download failed. Tap Retry to try again.");
-                cb.onError("Update download failed. Tap Retry to try again.");
+                if (cancelRequested) {
+                    setState(State.AVAILABLE, -1, rel.versionName,
+                            UpdateLogic.friendlyFailure(
+                                    UpdateLogic.Failure.CANCELLED));
+                    cb.onStatus(stateMessage);
+                    return;
+                }
+                UpdateLogic.Failure kind =
+                        e instanceof java.net.SocketTimeoutException
+                                ? UpdateLogic.Failure.TIMEOUT
+                        : e instanceof java.io.IOException
+                                && e.getMessage() != null
+                                && e.getMessage().startsWith("HTTP ")
+                                ? UpdateLogic.failureForHttp(Integer.parseInt(
+                                        e.getMessage().substring(5).trim()))
+                        : UpdateLogic.Failure.NO_INTERNET;
+                String msg = UpdateLogic.friendlyFailure(kind);
+                failDownload(c, rel.versionName, msg);
+                cb.onError(msg);
             } finally {
+                activeDownload = null;
                 RUNNING.set(false);
             }
         }).start();
@@ -402,21 +491,52 @@ public final class Updater {
 
     /** Background check found an update: notify, tap opens the prompt. */
     public static void notifyUpdateAvailable(Context c, String versionName) {
+        UpdateLogic.Release rel = pendingRelease(c);
+        if (isDismissed(c, rel.versionCode)) return;
         try {
             NotificationManager nm = notificationManager(c);
             if (nm == null) return;
-            android.app.Notification n =
+            String size = rel.apkSize > 0
+                    ? "  \u2022  " + UpdateLogic.formatBytes(rel.apkSize) : "";
+            String notes = UpdateLogic.shortNotes(rel.notes, 2);
+            android.app.Notification.Builder b =
                     new android.app.Notification.Builder(c, CHANNEL)
                             .setSmallIcon(android.R.drawable.stat_sys_download)
                             .setContentTitle("Zyro Compress update available")
-                            .setContentText("Version " + versionName
-                                    + " is ready to download. Tap to see what is new.")
+                            .setContentText("Version " + versionName + size
+                                    + ". Tap to see what is new.")
                             .setContentIntent(openAppIntent(c, 7, "prompt_update"))
+                            .addAction(new android.app.Notification.Action.Builder(
+                                    android.R.drawable.stat_sys_download,
+                                    "Update",
+                                    openAppIntent(c, 10, "prompt_update"))
+                                    .build())
+                            .addAction(new android.app.Notification.Action.Builder(
+                                    android.R.drawable.ic_menu_close_clear_cancel,
+                                    "Later",
+                                    actionIntent(c, 11,
+                                            UpdateActionReceiver.ACTION_LATER,
+                                            rel.versionCode))
+                                    .build())
                             .setAutoCancel(true)
-                            .setOnlyAlertOnce(true)
-                            .build();
-            nm.notify(NOTIFICATION_ID, n);
+                            .setOnlyAlertOnce(true);
+            if (!notes.isEmpty()) {
+                b.setStyle(new android.app.Notification.BigTextStyle()
+                        .bigText("Version " + versionName + size
+                                + "\n" + notes));
+            }
+            nm.notify(NOTIFICATION_ID, b.build());
         } catch (Exception ignored) { }
+    }
+
+    private static PendingIntent actionIntent(Context c, int requestCode,
+                                              String action, int code) {
+        Intent i = new Intent(c, UpdateActionReceiver.class);
+        i.setAction(action);
+        i.putExtra(UpdateActionReceiver.EXTRA_CODE, code);
+        return PendingIntent.getBroadcast(c, requestCode, i,
+                PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE);
     }
 
     /**
@@ -443,7 +563,13 @@ public final class Updater {
                 for (File f : files) {
                     String n = f.getName();
                     if (n.endsWith(".part")) {
-                        f.delete();
+                        // Keep a newer partial: Retry resumes it with a
+                        // Range request instead of starting from zero.
+                        try {
+                            int code = Integer.parseInt(n.substring(7,
+                                    n.length() - 5));
+                            if (code <= current) f.delete();
+                        } catch (Exception ignored) { f.delete(); }
                     } else if (n.startsWith("update-")
                             && n.endsWith(".apk")) {
                         try {
@@ -478,24 +604,21 @@ public final class Updater {
         try {
             conn = openFresh(UpdateLogic.LATEST_API);
             int code = conn.getResponseCode();
-            if (code == 403 || code == 429) {
-                setState(State.FAILED, -1, null, "GitHub is busy right now.");
-                cb.onError("GitHub is busy right now (rate limit). "
-                        + "Please try again in a little while.");
-                return null;
-            }
-            if (code == 404) {
-                cb.onError("Update server not ready yet. "
-                        + "The GitHub repo has no release so far.");
-                return null;
-            }
             if (code != 200) {
-                cb.onError("Update check failed. Please try again later.");
+                String msg = UpdateLogic.friendlyFailure(
+                        UpdateLogic.failureForHttp(code));
+                setState(State.FAILED, -1, null, msg);
+                cb.onError(msg);
                 return null;
             }
             return UpdateLogic.parseRelease(readAll(conn.getInputStream()));
         } catch (Exception e) {
-            cb.onError("No connection to GitHub. Check internet and try again.");
+            String msg = UpdateLogic.friendlyFailure(
+                    e instanceof java.net.SocketTimeoutException
+                            ? UpdateLogic.Failure.TIMEOUT
+                            : UpdateLogic.Failure.NO_INTERNET);
+            setState(State.FAILED, -1, null, msg);
+            cb.onError(msg);
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -536,7 +659,9 @@ public final class Updater {
      * host pin on every hop (github.com redirects to
      * objects.githubusercontent.com; anything else is refused).
      */
-    private static HttpURLConnection openDownload(String url) throws Exception {
+    private static HttpURLConnection openDownload(String url,
+                                                  long resumeFrom)
+            throws Exception {
         String current = url;
         for (int hop = 0; hop < 6; hop++) {
             if (!UpdateLogic.isAllowedDownloadUrl(current)) {
@@ -547,6 +672,8 @@ public final class Updater {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             conn.setRequestProperty("User-Agent", "ZyroCompress-Updater");
+            String range = UpdateLogic.rangeHeader(resumeFrom);
+            if (range != null) conn.setRequestProperty("Range", range);
             conn.setInstanceFollowRedirects(false);
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303
@@ -589,17 +716,29 @@ public final class Updater {
     private static void download(Context c, String version, String url,
                                  File part, long expected,
                                  Callback cb) throws Exception {
-        HttpURLConnection conn = openDownload(url);
+        long partBytes = part.isFile() ? part.length() : 0;
+        if (expected > 0 && partBytes >= expected) partBytes = 0;
+        HttpURLConnection conn = openDownload(url, partBytes);
+        activeDownload = conn;
         try {
-        if (conn.getResponseCode() != 200) {
-            throw new java.io.IOException("HTTP " + conn.getResponseCode());
+        int http = conn.getResponseCode();
+        if (http == 416 && partBytes > 0) {
+            // Server cannot resume this partial: drop it, caller
+            // retries fresh on the next tap.
+            part.delete();
+            throw new java.io.IOException("HTTP 416");
         }
-        long total = expected > 0 ? expected : conn.getContentLengthLong();
+        if (http != 200 && http != 206) {
+            throw new java.io.IOException("HTTP " + http);
+        }
+        boolean append = UpdateLogic.appendPartial(http, partBytes);
+        long total = expected > 0 ? expected
+                : (append ? partBytes : 0) + conn.getContentLengthLong();
         long cap = expected > 0
                 ? Math.min(MAX_DOWNLOAD_BYTES,
                         Math.max(expected * 2, expected + 5L * 1024 * 1024))
                 : MAX_DOWNLOAD_BYTES;
-        long done = 0;
+        long done = append ? partBytes : 0;
         int lastPct = -1;
         int lastNotifiedPct = -1;
         long lastNotifyMs = 0;
@@ -607,10 +746,13 @@ public final class Updater {
         long startMs = System.currentTimeMillis();
         long speed = 0;
         try (InputStream in = conn.getInputStream();
-             FileOutputStream out = new FileOutputStream(part)) {
+             FileOutputStream out = new FileOutputStream(part, append)) {
             byte[] buf = new byte[64 * 1024];
             int n;
             while ((n = in.read(buf)) > 0) {
+                if (cancelRequested) {
+                    throw new java.io.IOException("cancelled");
+                }
                 done += n;
                 if (done > cap) {
                     throw new java.io.IOException("Update download too large");
@@ -623,6 +765,8 @@ public final class Updater {
                 int pct = UpdateLogic.progressPercent(done, total);
                 statePercent = pct;
                 stateSpeed = speed;
+                stateDone = done;
+                stateTotal = total;
                 if (pct >= 0 && pct != lastPct && now - lastUiMs >= 200) {
                     lastUiMs = now;
                     cb.onProgress(pct);
@@ -642,6 +786,7 @@ public final class Updater {
         cb.onProgress(100);
         cb.onDownloadProgress(100, done, total > 0 ? total : done, speed);
         } finally {
+            if (activeDownload == conn) activeDownload = null;
             conn.disconnect();
         }
     }
@@ -727,6 +872,13 @@ public final class Updater {
                             .setContentText(text)
                             .setContentIntent(openAppIntent(c, 7, null))
                             .setOngoing(true)
+                            .addAction(new android.app.Notification.Action.Builder(
+                                    android.R.drawable.ic_menu_close_clear_cancel,
+                                    "Cancel",
+                                    actionIntent(c, 12,
+                                            UpdateActionReceiver.ACTION_CANCEL,
+                                            -1))
+                                    .build())
                             .setOnlyAlertOnce(true)
                             // A stalled progress notification clears itself
                             // instead of sitting on the phone forever.
