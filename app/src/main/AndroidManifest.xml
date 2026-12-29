@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.zyro.compress"
-    android:versionCode="18"
-    android:versionName="1.5.3">
-    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
+    android:versionCode="19"
+    android:versionName="1.6.0">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <!-- Android 7-9 legacy save to public Movies/DCIM/Download. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Tools work fully offline on the phone. INTERNET is used ONLY to
          check and download app updates from GitHub

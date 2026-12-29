@@ -1751,7 +1751,7 @@ public final class Logic {
     // ---- Activity queue + ETA ----
 
     /** Waiting jobs cap, so a queue can never grow without bound. */
-    public static final int MAX_QUEUED_JOBS = 20;
+    public static final int MAX_QUEUED_JOBS = 500;
     public static final int QUEUE_START_NOW = 0;
     public static final int QUEUE_WAIT = 1;
     public static final int QUEUE_FULL = 2;
@@ -2486,8 +2486,11 @@ public final class Logic {
 
     /** Batch item still needs work: waiting, queued or failed. */
     public static boolean batchItemNeedsRun(String state) {
+        // Queued is already in the queue: re-running it would
+        // duplicate the job. Only waiting, failed and cancelled
+        // items need a (re)run.
         return state == null || "Waiting".equals(state)
-            || "Queued".equals(state) || "Failed".equals(state)
+            || "Failed".equals(state)
             || "Cancelled".equals(state);
     }
 
@@ -2658,6 +2661,8 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.6.0: Android 7 support, full Smart Scan with no cap, "
+            + "queue survives app restart, compatibility audit.",
         "v1.5.3: chip text always inside the pill, no tick marks, "
             + "premium middle chip size, hero icons never cut.",
         "v1.5.2: manual update check always fresh, latest is only "
@@ -2686,4 +2691,98 @@ public final class Logic {
         "Android platform: Apache License 2.0",
         "Zyro Compress app code: Developer Z.A.K.",
     };
+
+    // ------------------------------------------------ v1.6.0 ultimate
+    /** Rows rendered per Smart Scan page. The scan has no cap;
+     *  only card building is paged for large libraries. */
+    public static final int SCAN_PAGE_SIZE = 60;
+
+    public static String scanSummaryLine(int count, long totalBytes,
+                                         boolean complete) {
+        String line = count + (count == 1 ? " video" : " videos")
+            + " \u00b7 " + formatBytes(totalBytes) + " total";
+        if (!complete) {
+            line += " \u00b7 scan incomplete, some storage could "
+                + "not be read";
+        }
+        return line;
+    }
+
+    /** Storage route by Android version: scoped MediaStore from
+     *  API 29, legacy public folder on Android 7-9. */
+    public static boolean useScopedStorage(int sdkInt) {
+        return sdkInt >= 29;
+    }
+
+    public static boolean needsLegacyWritePermission(int sdkInt) {
+        return sdkInt >= 24 && sdkInt <= 28;
+    }
+
+    /** Video read permission name by version, null when the
+     *  classic storage permission covers it. */
+    public static String videoReadPermission(int sdkInt) {
+        if (sdkInt >= 33) return "android.permission.READ_MEDIA_VIDEO";
+        return "android.permission.READ_EXTERNAL_STORAGE";
+    }
+
+    /** Durable queue record: one job as key=value pairs joined by
+     *  a unit separator, values escaped, so a queued job survives
+     *  process death with its exact settings. Pure and testable. */
+    public static String encodeJobRecord(
+            java.util.Map<String, String> fields) {
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e
+                : fields.entrySet()) {
+            if (sb.length() > 0) sb.append('\u001f');
+            sb.append(e.getKey()).append('=')
+                .append(escapeField(e.getValue()));
+        }
+        return sb.toString();
+    }
+
+    public static java.util.Map<String, String> decodeJobRecord(
+            String record) {
+        java.util.Map<String, String> out =
+            new java.util.LinkedHashMap<>();
+        if (record == null || record.isEmpty()) return out;
+        for (String part : record.split("\u001f", -1)) {
+            int eq = part.indexOf('=');
+            if (eq <= 0) continue;
+            out.put(part.substring(0, eq),
+                unescapeField(part.substring(eq + 1)));
+        }
+        return out;
+    }
+
+    private static String escapeField(String v) {
+        if (v == null) return "";
+        return v.replace("\\", "\\\\")
+            .replace("\u001f", "\\u001f")
+            .replace("\n", "\\n");
+    }
+
+    private static String unescapeField(String v) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '\\' && i + 1 < v.length()) {
+                char n = v.charAt(i + 1);
+                if (n == 'n') { sb.append('\n'); i++; continue; }
+                if (n == '\\') { sb.append('\\'); i++; continue; }
+                if (n == 'u' && i + 5 < v.length()
+                        && v.substring(i + 2, i + 6).equals("001f")) {
+                    sb.append('\u001f'); i += 5; continue;
+                }
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /** A restored current job was interrupted by process death:
+     *  it goes to failed with honest diagnostics, never silently
+     *  re-run (that could duplicate output) and never lost. */
+    public static final String INTERRUPTED_JOB_ERROR =
+        "Interrupted when the app closed. Nothing was saved. "
+        + "Tap Retry to run it again with the same settings.";
 }

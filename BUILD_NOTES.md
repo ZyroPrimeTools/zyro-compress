@@ -1219,3 +1219,20 @@ NOT TESTED on device: Smart Scan, Files, Home screens on user
 phone dark/light, update banner. Nothing called perfect.
 Publish order: Release v1.5.3 with APK first, then
 README/update.json exact size 3108202 versionCode 18, verify live.
+
+## v1.6.0 Ultimate Upgrade (2026-12-29)
+
+ChatGPT ultimate prompt par kaam. Correction: v1.5.3/vc18 pehle
+publish thi, is liye target v1.6.0/vc19, versionCode reuse nahi.
+minSdk 29 se 24 (Android 7), legacy storage route API 24-28,
+PNG launcher icons, Smart Scan 100 cap khatam (all volumes,
+dedupe, honest incomplete, cancel, paged render, own executor,
+Android 14 limited access), durable queue (persist commit,
+interrupted job failed+Retry, no duplicate Batch retry, cap
+500), picker ACTION_OPEN_DOCUMENT durable grants, stale temp
+sweep gif_ samet. Reports: ULTIMATE_AUDIT_v1.6.md,
+COMPATIBILITY_v1.6.md. FFmpeg nahi ghusaya, size/licensing
+faisla owner ka. Tests 872/872. APK 3,166,388 bytes, SHA-256
+571f61e5b3182e893d6978f56eb1cde7e60dd2ddfd020e27d32b0e57240a72e1,
+signing cert v1.5.3 wala hi. Device/emulator NOT TESTED, owner
+verdict pending. Publish parent karega, README/update.json roke.

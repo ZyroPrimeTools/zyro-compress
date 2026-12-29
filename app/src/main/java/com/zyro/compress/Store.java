@@ -289,30 +289,110 @@ public final class Store {
         }
     }
 
-    /** Copy a finished temp file into shared storage. Returns its Uri. */
-    public static Uri saveToGallery(Context context, File file, String displayName,
-                                    String folder, boolean audio) {
-        Uri collection = audio
-            ? MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            : MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        String relative;
-        if (audio) relative = Environment.DIRECTORY_MUSIC + "/ZyroCompress";
-        else if ("DCIM".equals(folder)) relative = Environment.DIRECTORY_DCIM + "/ZyroCompress";
-        else if ("Download".equals(folder)) relative = Environment.DIRECTORY_DOWNLOADS + "/ZyroCompress";
-        else relative = Environment.DIRECTORY_MOVIES + "/ZyroCompress";
+    /** MediaStore collection that exists on this Android version.
+     *  VOLUME_EXTERNAL_PRIMARY is API 29+; older versions use the
+     *  classic external content URI. Referencing the constant is
+     *  inlined by the compiler, but getContentUri(String) itself
+     *  only exists from API 29, so it stays behind the guard. */
+    private static Uri videoCollection() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            return MediaStore.Video.Media.getContentUri(
+                MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        }
+        return MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+    }
+
+    private static Uri audioCollection() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            return MediaStore.Audio.Media.getContentUri(
+                MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        }
+        return MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+    }
+
+    private static Uri imageCollection() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            return MediaStore.Images.Media.getContentUri(
+                MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        }
+        return MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+    }
+
+    private static boolean copyFile(File from, OutputStream out)
+            throws Exception {
+        try (InputStream in = new FileInputStream(from)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
+        return true;
+    }
+
+    /** Android 7-9 save: real file in the public folder, then a
+     *  MediaStore row so gallery apps see it. Needs
+     *  WRITE_EXTERNAL_STORAGE (maxSdk 28 in the manifest). */
+    private static Uri saveLegacy(Context context, File file,
+                                  String displayName, String relativeDir,
+                                  String mime, Uri collection) {
+        try {
+            File dir = new File(
+                Environment.getExternalStoragePublicDirectory(
+                    relativeDir.substring(0,
+                        relativeDir.indexOf('/'))),
+                relativeDir.substring(relativeDir.indexOf('/') + 1));
+            if (!dir.exists() && !dir.mkdirs()) return null;
+            File dest = new File(dir, displayName);
+            int suffix = 1;
+            String base = displayName;
+            String ext = "";
+            int dot = displayName.lastIndexOf('.');
+            if (dot > 0) {
+                base = displayName.substring(0, dot);
+                ext = displayName.substring(dot);
+            }
+            while (dest.exists()) {
+                dest = new File(dir, base + " (" + suffix++ + ")" + ext);
+            }
+            try (OutputStream out = new FileOutputStream(dest)) {
+                copyFile(file, out);
+            }
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME,
+                dest.getName());
+            values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            values.put(MediaStore.MediaColumns.DATA,
+                dest.getAbsolutePath());
+            values.put(MediaStore.MediaColumns.SIZE, dest.length());
+            Uri uri = context.getContentResolver().insert(
+                collection, values);
+            if (uri == null) {
+                // File is saved; ask the media scanner so it still
+                // appears in gallery apps.
+                android.media.MediaScannerConnection.scanFile(
+                    context, new String[]{dest.getAbsolutePath()},
+                    new String[]{mime}, null);
+                return Uri.fromFile(dest);
+            }
+            return uri;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Uri saveModern(Context context, File file,
+                                  String displayName, String relative,
+                                  String mime, Uri collection) {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, audio ? "audio/mp4" : "video/mp4");
+        values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, relative);
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri uri = context.getContentResolver().insert(collection, values);
         if (uri == null) return null;
-        try (OutputStream out = context.getContentResolver().openOutputStream(uri);
-             InputStream in = new FileInputStream(file)) {
-            if (out == null) return null;
-            byte[] buf = new byte[64 * 1024];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        try (OutputStream out =
+                 context.getContentResolver().openOutputStream(uri)) {
+            if (out == null) throw new Exception("no stream");
+            copyFile(file, out);
         } catch (Exception e) {
             try { context.getContentResolver().delete(uri, null, null); }
             catch (Exception ignored) {}
@@ -324,34 +404,34 @@ public final class Store {
         return uri;
     }
 
+    /** Copy a finished temp file into shared storage. Returns its Uri. */
+    public static Uri saveToGallery(Context context, File file, String displayName,
+                                    String folder, boolean audio) {
+        String relative;
+        if (audio) relative = Environment.DIRECTORY_MUSIC + "/ZyroCompress";
+        else if ("DCIM".equals(folder)) relative = Environment.DIRECTORY_DCIM + "/ZyroCompress";
+        else if ("Download".equals(folder)) relative = Environment.DIRECTORY_DOWNLOADS + "/ZyroCompress";
+        else relative = Environment.DIRECTORY_MOVIES + "/ZyroCompress";
+        Uri collection = audio ? audioCollection() : videoCollection();
+        String mime = audio ? "audio/mp4" : "video/mp4";
+        if (Build.VERSION.SDK_INT >= 29) {
+            return saveModern(context, file, displayName, relative,
+                mime, collection);
+        }
+        return saveLegacy(context, file, displayName, relative, mime,
+            collection);
+    }
+
     /** Save a GIF into Pictures/ZyroCompress. */
     public static Uri saveGifToGallery(Context context, File file,
                                        String displayName) {
-        Uri collection = MediaStore.Images.Media
-            .getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, "image/gif");
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-            Environment.DIRECTORY_PICTURES + "/ZyroCompress");
-        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-        Uri uri = context.getContentResolver().insert(collection, values);
-        if (uri == null) return null;
-        try (OutputStream out = context.getContentResolver().openOutputStream(uri);
-             InputStream in = new FileInputStream(file)) {
-            if (out == null) return null;
-            byte[] buf = new byte[64 * 1024];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        } catch (Exception e) {
-            try { context.getContentResolver().delete(uri, null, null); }
-            catch (Exception ignored) {}
-            return null;
+        String relative = Environment.DIRECTORY_PICTURES + "/ZyroCompress";
+        if (Build.VERSION.SDK_INT >= 29) {
+            return saveModern(context, file, displayName, relative,
+                "image/gif", imageCollection());
         }
-        values.clear();
-        values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-        context.getContentResolver().update(uri, values, null, null);
-        return uri;
+        return saveLegacy(context, file, displayName, relative,
+            "image/gif", imageCollection());
     }
 
     /** One frame at a time position, scaled to fit maxWidth. */
@@ -399,44 +479,119 @@ public final class Store {
         return uri;
     }
 
-    public static List<VideoInfo> scanLargeVideos(Context context, int limit) {
-        List<VideoInfo> out = new ArrayList<>();
-        Uri collection = MediaStore.Video.Media
-            .getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        String[] projection = {
-            MediaStore.Video.Media._ID,
-            MediaStore.Video.Media.DISPLAY_NAME,
-            MediaStore.Video.Media.SIZE,
-            MediaStore.Video.Media.DURATION,
-            MediaStore.Video.Media.WIDTH,
-            MediaStore.Video.Media.HEIGHT,
-            MediaStore.Video.Media.DATE_MODIFIED,
-        };
-        try (Cursor c = context.getContentResolver().query(
-                collection, projection, null, null,
-                MediaStore.Video.Media.SIZE + " DESC")) {
-            if (c == null) return out;
-            int idI = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID);
-            int nameI = c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME);
-            int sizeI = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE);
-            int durI = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION);
-            int wI = c.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH);
-            int hI = c.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT);
-            int dateI = c.getColumnIndex(
-                MediaStore.Video.Media.DATE_MODIFIED);
-            while (c.moveToNext() && out.size() < limit) {
-                long size = c.getLong(sizeI);
-                if (size <= 0) continue;
-                String name = c.getString(nameI);
-                out.add(new VideoInfo(
-                    ContentUris.withAppendedId(collection, c.getLong(idI)),
-                    name == null ? "video.mp4" : name,
-                    size, c.getLong(durI), c.getInt(wI), c.getInt(hI), 0,
-                    0, null, null,
-                    dateI >= 0 ? c.getLong(dateI) * 1000L : 0));
+    /** Result of a full Smart Scan: every video found, honest
+     *  totals, and whether the scan finished or was cancelled.
+     *  An incomplete scan is never reported as complete. */
+    public static final class ScanResult {
+        public final List<VideoInfo> videos = new ArrayList<>();
+        public long totalBytes = 0;
+        public boolean complete = false;
+        public boolean cancelled = false;
+    }
+
+    /** Every video on every external volume, biggest first.
+     *  No arbitrary ceiling: pagination is the cursor itself,
+     *  rows stream in and the caller renders incrementally.
+     *  Duplicate URIs across volumes are dropped, zero-size and
+     *  deleted rows are skipped, and a cancelled scan says so. */
+    public static ScanResult scanAllVideos(Context context,
+            java.util.concurrent.atomic.AtomicBoolean cancelled) {
+        ScanResult result = new ScanResult();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        boolean volumeFailed = false;
+        List<Uri> collections = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                for (String volume :
+                        MediaStore.getExternalVolumeNames(context)) {
+                    collections.add(MediaStore.Video.Media
+                        .getContentUri(volume));
+                }
+            } catch (Exception ignored) {}
+            if (collections.isEmpty()) collections.add(videoCollection());
+        } else {
+            collections.add(MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
+        }
+        // DURATION / WIDTH / HEIGHT columns exist from API 29 in
+        // MediaStore.Video; older versions get 0 and the setup
+        // screen reads real values from the file itself.
+        boolean rich = Build.VERSION.SDK_INT >= 29;
+        String[] projection = rich
+            ? new String[]{
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DISPLAY_NAME,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.DURATION,
+                MediaStore.Video.Media.WIDTH,
+                MediaStore.Video.Media.HEIGHT,
+                MediaStore.Video.Media.DATE_MODIFIED}
+            : new String[]{
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DISPLAY_NAME,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.DATE_MODIFIED};
+        for (Uri collection : collections) {
+            if (cancelled != null && cancelled.get()) {
+                result.cancelled = true;
+                return result;
             }
-        } catch (Exception ignored) {}
-        return out;
+            try (Cursor c = context.getContentResolver().query(
+                    collection, projection, null, null,
+                    MediaStore.Video.Media.SIZE + " DESC")) {
+                if (c == null) { volumeFailed = true; continue; }
+                int idI = c.getColumnIndexOrThrow(
+                    MediaStore.Video.Media._ID);
+                int nameI = c.getColumnIndexOrThrow(
+                    MediaStore.Video.Media.DISPLAY_NAME);
+                int sizeI = c.getColumnIndexOrThrow(
+                    MediaStore.Video.Media.SIZE);
+                int durI = rich ? c.getColumnIndex(
+                    MediaStore.Video.Media.DURATION) : -1;
+                int wI = rich ? c.getColumnIndex(
+                    MediaStore.Video.Media.WIDTH) : -1;
+                int hI = rich ? c.getColumnIndex(
+                    MediaStore.Video.Media.HEIGHT) : -1;
+                int dateI = c.getColumnIndex(
+                    MediaStore.Video.Media.DATE_MODIFIED);
+                while (c.moveToNext()) {
+                    if (cancelled != null && cancelled.get()) {
+                        result.cancelled = true;
+                        return result;
+                    }
+                    long size = c.getLong(sizeI);
+                    if (size <= 0) continue;
+                    Uri uri = ContentUris.withAppendedId(
+                        collection, c.getLong(idI));
+                    if (!seen.add(uri.toString())) continue;
+                    String name = c.getString(nameI);
+                    result.videos.add(new VideoInfo(uri,
+                        name == null ? "video.mp4" : name, size,
+                        durI >= 0 ? c.getLong(durI) : 0,
+                        wI >= 0 ? c.getInt(wI) : 0,
+                        hI >= 0 ? c.getInt(hI) : 0, 0, 0, null, null,
+                        dateI >= 0 ? c.getLong(dateI) * 1000L : 0));
+                    result.totalBytes += size;
+                }
+            } catch (Exception ignored) {
+                // One unreadable volume must not hide the others,
+                // but the scan is then not complete.
+                volumeFailed = true;
+                continue;
+            }
+        }
+        result.videos.sort((x, y) ->
+            Long.compare(y.sizeBytes, x.sizeBytes));
+        result.complete = !result.cancelled && !volumeFailed;
+        return result;
+    }
+
+    /** Kept for compatibility; limit <= 0 means no ceiling. */
+    public static List<VideoInfo> scanLargeVideos(Context context, int limit) {
+        ScanResult r = scanAllVideos(context, null);
+        if (limit > 0 && r.videos.size() > limit) {
+            return new ArrayList<>(r.videos.subList(0, limit));
+        }
+        return r.videos;
     }
 
     public static List<HistoryEntry> loadHistory(Context context) {

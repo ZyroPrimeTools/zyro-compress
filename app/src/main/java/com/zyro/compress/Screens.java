@@ -852,7 +852,8 @@ final class Screens {
         LinearLayout page = Ui.column(a);
         page.addView(a.header(""));
         LinearLayout col = padded(a, Ui.column(a));
-        boolean hasWork = a.jobRunning || !a.jobQueue.isEmpty()
+        boolean hasWork = a.jobRunning || a.currentJob != null
+            || !a.jobQueue.isEmpty()
             || !a.failedJobs.isEmpty();
         if (a.jobRunning) {
             col.addView(jobCard(a, () -> a.showMain("Activity")));
@@ -5259,6 +5260,12 @@ final class Screens {
         final java.util.Set<String> selected = new java.util.HashSet<>();
         String tier = "All sizes";
         String sort = "Biggest";
+        long totalBytes = 0;
+        boolean complete = true;
+        boolean cancelled = false;
+        // Rows render in pages so a 1,000 video library never
+        // builds 1,000 cards at once. The scan itself has no cap.
+        int shownLimit = Logic.SCAN_PAGE_SIZE;
     }
 
     static void scan(MainActivity a) {
@@ -5310,10 +5317,28 @@ final class Screens {
         col.addView(spinRow);
 
         ScanState state = new ScanState();
-        a.executor.execute(() -> {
-            List<Store.VideoInfo> videos = Store.scanLargeVideos(a, 100);
+        java.util.concurrent.atomic.AtomicBoolean scanCancelled =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+        TextView cancelScan = Ui.tonalButton(a, a.palette,
+            "Cancel scan", v -> {
+                scanCancelled.set(true);
+                a.toast("Scan cancelled.");
+                a.showMain("Compress");
+            });
+        LinearLayout cancelRow = Ui.row(a);
+        cancelRow.setGravity(Gravity.CENTER);
+        cancelRow.addView(cancelScan);
+        col.addView(Ui.spacer(a, 16));
+        col.addView(cancelRow);
+        a.scanExecutor.execute(() -> {
+            Store.ScanResult result =
+                Store.scanAllVideos(a, scanCancelled);
             a.main.post(() -> {
-                state.videos = videos;
+                if (scanCancelled.get()) return;
+                state.videos = result.videos;
+                state.totalBytes = result.totalBytes;
+                state.complete = result.complete;
+                state.cancelled = result.cancelled;
                 renderScan(a, col, state);
             });
         });
@@ -5340,7 +5365,9 @@ final class Screens {
                 });
         }
         if (state.videos.isEmpty()) {
-            TextView t = Ui.text(a, "No videos found on this phone",
+            TextView t = Ui.text(a, state.complete
+                ? "No videos found on this phone"
+                : "Some storage could not be read",
                 16, a.palette.text, true);
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, Ui.dp(a, 70), 0, 0);
@@ -5357,6 +5384,11 @@ final class Screens {
             "Tick videos to compress together, or tap one to "
                 + "compress it alone.",
             12.5f, a.palette.muted, false));
+        col.addView(Ui.spacer(a, 6));
+        col.addView(Ui.text(a,
+            Logic.scanSummaryLine(state.videos.size(),
+                state.totalBytes, state.complete),
+            12.5f, a.palette.muted, true));
         col.addView(Ui.spacer(a, 12));
         col.addView(Ui.sectionLabel(a, a.palette, "Size"));
         LinearLayout tierRow = Ui.row(a);
@@ -5364,6 +5396,7 @@ final class Screens {
             tierRow.addView(Ui.chip(a, a.palette, tier,
                 tier.equals(state.tier), v -> {
                     state.tier = tier;
+                    state.shownLimit = Logic.SCAN_PAGE_SIZE;
                     rebuild.run();
                 }));
         }
@@ -5374,6 +5407,7 @@ final class Screens {
             sortRow.addView(Ui.chip(a, a.palette, sort,
                 sort.equals(state.sort), v -> {
                     state.sort = sort;
+                    state.shownLimit = Logic.SCAN_PAGE_SIZE;
                     rebuild.run();
                 }));
         }
@@ -5432,12 +5466,18 @@ final class Screens {
             0, Ui.dp(a, Logic.DIALOG_BUTTON_HEIGHT_DP), 1f));
         selectionActions.addView(compressSelected);
         selectionActions.addView(Ui.hSpacer(a, 12));
+        boolean everyShownSelected = !shown.isEmpty();
+        for (Store.VideoInfo info : shown) {
+            if (!state.selected.contains(info.uri.toString())) {
+                everyShownSelected = false;
+                break;
+            }
+        }
+        final boolean allShownSelected = everyShownSelected;
         TextView selectAll = Ui.tonalButton(a, a.palette,
-            state.selected.size() >= shown.size() && !shown.isEmpty()
-                ? "Clear" : "Select shown",
+            allShownSelected ? "Clear" : "Select shown",
             v -> {
-                boolean allShown = state.selected.size()
-                    >= shown.size() && !shown.isEmpty();
+                boolean allShown = allShownSelected;
                 if (allShown) {
                     state.selected.clear();
                 } else {
@@ -5460,7 +5500,9 @@ final class Screens {
                 13, a.palette.muted, false));
             return;
         }
-        for (Store.VideoInfo info : shown) {
+        int renderCount = Math.min(shown.size(), state.shownLimit);
+        for (int rowIndex = 0; rowIndex < renderCount; rowIndex++) {
+            Store.VideoInfo info = shown.get(rowIndex);
             boolean checked = state.selected.contains(
                 info.uri.toString());
             LinearLayout card = Ui.card(a, a.palette);
@@ -5508,6 +5550,19 @@ final class Screens {
             });
             col.addView(card);
             col.addView(Ui.spacer(a, 10));
+        }
+        if (shown.size() > renderCount) {
+            TextView more = Ui.tonalButton(a, a.palette,
+                "Show more (" + (shown.size() - renderCount)
+                    + " more)", v -> {
+                    state.shownLimit += Logic.SCAN_PAGE_SIZE;
+                    rebuild.run();
+                });
+            LinearLayout moreRow = Ui.row(a);
+            moreRow.setGravity(Gravity.CENTER);
+            moreRow.addView(more);
+            col.addView(moreRow);
+            col.addView(Ui.spacer(a, 12));
         }
     }
 

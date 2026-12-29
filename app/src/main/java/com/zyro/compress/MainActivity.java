@@ -46,6 +46,10 @@ public class MainActivity extends Activity {
     final Handler main = new Handler(Looper.getMainLooper());
     final ExecutorService executor = Executors.newSingleThreadExecutor();
     final ExecutorService thumbExecutor = Executors.newFixedThreadPool(3);
+    // Scan never waits behind an encode, and an encode never
+    // waits behind a scan.
+    final ExecutorService scanExecutor =
+        Executors.newSingleThreadExecutor();
 
     Ui.Backdrop root;
     View currentContent;
@@ -415,6 +419,8 @@ public class MainActivity extends Activity {
         pendingUpdateAction = updateActionFrom(getIntent());
         pendingShareUris = shareUrisFrom(getIntent());
         registerPredictiveBack();
+        restoreDurableQueue();
+        cleanupStaleTempFiles();
         // Single splash: the branded system splash shows while the
         // app loads, then Home at once. No custom delay screen.
         showMain("Home");
@@ -690,7 +696,7 @@ public class MainActivity extends Activity {
         pickerOpen = true;
         pickCallback = callback;
         jobError = null;
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("video/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -703,7 +709,7 @@ public class MainActivity extends Activity {
         if (pickerOpen) return;
         pickerOpen = true;
         pickManyCallback = callback;
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("video/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
@@ -780,6 +786,14 @@ public class MainActivity extends Activity {
     }
 
     boolean hasScanPermission() {
+        if (Build.VERSION.SDK_INT >= 34
+                && checkSelfPermission(
+                    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    == PackageManager.PERMISSION_GRANTED) {
+            // Android 14 limited access: scan sees the videos the
+            // user picked, which is honest partial access.
+            return true;
+        }
         String perm = Build.VERSION.SDK_INT >= 33
             ? Manifest.permission.READ_MEDIA_VIDEO
             : Manifest.permission.READ_EXTERNAL_STORAGE;
@@ -788,10 +802,41 @@ public class MainActivity extends Activity {
 
     void requestScanPermission(Runnable after) {
         scanPermissionCallback = after;
-        String perm = Build.VERSION.SDK_INT >= 33
-            ? Manifest.permission.READ_MEDIA_VIDEO
-            : Manifest.permission.READ_EXTERNAL_STORAGE;
-        requestPermissions(new String[]{perm}, REQ_SCAN_PERMISSION);
+        if (Build.VERSION.SDK_INT >= 34) {
+            requestPermissions(new String[]{
+                Manifest.permission.READ_MEDIA_VIDEO,
+                "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"},
+                REQ_SCAN_PERMISSION);
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(new String[]{
+                Manifest.permission.READ_MEDIA_VIDEO},
+                REQ_SCAN_PERMISSION);
+        } else if (Logic.needsLegacyWritePermission(
+                Build.VERSION.SDK_INT)) {
+            // Android 7-9: reading the library and saving to the
+            // public Movies folder are two classic permissions.
+            requestPermissions(new String[]{
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                REQ_SCAN_PERMISSION);
+        } else {
+            requestPermissions(new String[]{
+                Manifest.permission.READ_EXTERNAL_STORAGE},
+                REQ_SCAN_PERMISSION);
+        }
+    }
+
+    /** Android 7-9 save permission, asked when a job starts. */
+    void ensureLegacyWritePermission() {
+        if (!Logic.needsLegacyWritePermission(
+                Build.VERSION.SDK_INT)) return;
+        if (checkSelfPermission(
+                Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED) return;
+        try {
+            requestPermissions(new String[]{
+                Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1005);
+        } catch (Exception ignored) {}
     }
 
     // ------------------------------------------------------------ job runner
@@ -815,6 +860,7 @@ public class MainActivity extends Activity {
             waiting = new ArrayList<>(jobQueue);
             jobQueue.clear();
         }
+        persistDurableQueue();
         cancelJob();
         for (QueuedJob q : waiting) {
             if (q.callback != null) {
@@ -829,6 +875,7 @@ public class MainActivity extends Activity {
     /** Remove one waiting job from Activity. */
     void removeQueuedJob(QueuedJob q) {
         if (jobQueue.remove(q)) {
+            persistDurableQueue();
             if (q.callback != null) {
                 main.post(() -> q.callback.onError(
                     "Removed from the queue."));
@@ -841,6 +888,7 @@ public class MainActivity extends Activity {
     /** Retry a failed job with its exact original settings. */
     void retryFailedJob(QueuedJob q) {
         failedJobs.remove(q);
+        persistDurableQueue();
         q.error = null;
         jobError = null;
         enqueueJob(q);
@@ -848,6 +896,7 @@ public class MainActivity extends Activity {
 
     void dismissFailedJob(QueuedJob q) {
         failedJobs.remove(q);
+        persistDurableQueue();
         notifyJobUi();
     }
 
@@ -872,6 +921,7 @@ public class MainActivity extends Activity {
         }
         if (decision == Logic.QUEUE_WAIT) {
             jobQueue.add(q);
+            persistDurableQueue();
             toast("Added to queue \u00b7 position "
                 + jobQueue.size() + ". It starts on its own.");
             notifyJobUi();
@@ -883,6 +933,7 @@ public class MainActivity extends Activity {
 
     private void startQueuedJob(QueuedJob q) {
         currentJob = q;
+        persistDurableQueue();
         cancelRequested = false;
         jobEtaMs = -1;
         jobStartedMs = System.currentTimeMillis();
@@ -902,6 +953,7 @@ public class MainActivity extends Activity {
                     Manifest.permission.POST_NOTIFICATIONS}, 1004);
             } catch (Exception ignored) {}
         }
+        ensureLegacyWritePermission();
         JobService.start(this,
             Logic.jobNotificationTitle(q.toolLabel, 0),
             q.info.name + " \u00b7 "
@@ -922,6 +974,7 @@ public class MainActivity extends Activity {
     void onJobSettled(boolean success, String errorMessage) {
         QueuedJob settled = currentJob;
         currentJob = null;
+        persistDurableQueueSoon();
         if (!success && settled != null && !cancelRequested) {
             settled.error = errorMessage;
             failedJobs.add(0, settled);
@@ -996,6 +1049,268 @@ public class MainActivity extends Activity {
     String activityQueueSig() {
         return jobRunning + "|" + jobQueue.size() + "|"
             + failedJobs.size() + "|" + jobError;
+    }
+
+
+    // ------------------------------------------------ durable queue
+    // Waiting and failed jobs persist with exact settings, so
+    // process death or an app restart never loses the queue.
+    // A job that was running when the process died is restored
+    // as failed with honest diagnostics, never silently re-run
+    // (that could duplicate output) and never lost.
+
+    private void persistDurableQueueSoon() {
+        // Settled state includes the failed list mutation that
+        // happens right after this call, so persist next frame.
+        main.post(this::persistDurableQueue);
+    }
+
+    void persistDurableQueue() {
+        try {
+            org.json.JSONArray waiting = new org.json.JSONArray();
+            synchronized (jobQueue) {
+                for (QueuedJob q : jobQueue) {
+                    waiting.put(Logic.encodeJobRecord(jobFields(q)));
+                }
+            }
+            org.json.JSONArray failed = new org.json.JSONArray();
+            synchronized (failedJobs) {
+                for (QueuedJob q : failedJobs) {
+                    failed.put(Logic.encodeJobRecord(jobFields(q)));
+                }
+            }
+            String current = currentJob == null ? ""
+                : Logic.encodeJobRecord(jobFields(currentJob));
+            getSharedPreferences("zyro_queue", MODE_PRIVATE).edit()
+                .putString("waiting", waiting.toString())
+                .putString("failed", failed.toString())
+                .putString("current", current)
+                .commit();
+        } catch (Exception ignored) {}
+    }
+
+    private java.util.Map<String, String> jobFields(QueuedJob q) {
+        java.util.Map<String, String> f =
+            new java.util.LinkedHashMap<>();
+        Engine.JobSpec sp = q.spec;
+        f.put("uri", q.info.uri.toString());
+        f.put("name", q.info.name);
+        f.put("size", String.valueOf(q.info.sizeBytes));
+        f.put("duration", String.valueOf(q.info.durationMs));
+        f.put("width", String.valueOf(q.info.width));
+        f.put("height", String.valueOf(q.info.height));
+        f.put("bitrate", String.valueOf(q.info.bitrate));
+        f.put("fps", String.valueOf(q.info.fps));
+        f.put("codec", q.info.codec == null ? "" : q.info.codec);
+        f.put("audioCodec",
+            q.info.audioCodec == null ? "" : q.info.audioCodec);
+        f.put("tool", q.toolLabel);
+        f.put("outputName", q.outputName);
+        f.put("limit", q.limitBytes == null ? ""
+            : String.valueOf(q.limitBytes));
+        f.put("audio", String.valueOf(q.audio));
+        f.put("gif", String.valueOf(q.gif));
+        f.put("gifStart", String.valueOf(q.gifStartMs));
+        f.put("gifEnd", String.valueOf(q.gifEndMs));
+        f.put("gifDur", String.valueOf(q.gifDurationSec));
+        f.put("gifFps", String.valueOf(q.gifFps));
+        f.put("gifWidth", String.valueOf(q.gifWidth));
+        f.put("gifColors", String.valueOf(q.gifColors));
+        f.put("gifDither", String.valueOf(q.gifDither));
+        f.put("gifTarget", String.valueOf(q.gifTargetBytes));
+        f.put("error", q.error == null ? "" : q.error);
+        f.put("queuedAt", String.valueOf(q.queuedAtMs));
+        if (sp != null) {
+            f.put("s_input", sp.input == null ? ""
+                : sp.input.toString());
+            f.put("s_vb", String.valueOf(sp.videoBitrate));
+            f.put("s_ab", String.valueOf(sp.audioBitrate));
+            f.put("s_h265", String.valueOf(sp.h265));
+            f.put("s_th", String.valueOf(sp.targetHeight));
+            f.put("s_tw", String.valueOf(sp.targetWidth));
+            f.put("s_cap", String.valueOf(sp.capShortSide));
+            f.put("s_sw", String.valueOf(sp.sourceWidth));
+            f.put("s_sh", String.valueOf(sp.sourceHeight));
+            f.put("s_fr", String.valueOf(sp.frameRate));
+            f.put("s_mute", String.valueOf(sp.mute));
+            f.put("s_removeVideo", String.valueOf(sp.removeVideo));
+            f.put("s_trimStart", String.valueOf(sp.trimStartMs));
+            f.put("s_trimEnd", String.valueOf(sp.trimEndMs));
+            f.put("s_speed", String.valueOf(sp.speed));
+            f.put("s_volume", String.valueOf(sp.volumePercent));
+            f.put("s_crop", String.valueOf(sp.cropToFit));
+            f.put("s_aspect", String.valueOf(sp.aspect));
+            f.put("s_fit", String.valueOf(sp.fitMode));
+            f.put("s_panX", String.valueOf(sp.panX));
+            f.put("s_panY", String.valueOf(sp.panY));
+            f.put("s_lossless", String.valueOf(sp.losslessTrim));
+            f.put("s_remux", String.valueOf(sp.remux));
+            f.put("s_audioCopy", String.valueOf(sp.audioCopy));
+            f.put("s_software", String.valueOf(sp.softwareCodec));
+            f.put("s_hdr", String.valueOf(sp.hdrSdr));
+            f.put("s_platform",
+                sp.platformName == null ? "" : sp.platformName);
+            f.put("s_neverBigger", String.valueOf(sp.neverBigger));
+        }
+        return f;
+    }
+
+    private QueuedJob jobFromFields(
+            java.util.Map<String, String> f) {
+        try {
+            String uriText = f.get("uri");
+            if (uriText == null || uriText.isEmpty()) return null;
+            QueuedJob q = new QueuedJob();
+            q.info = new Store.VideoInfo(Uri.parse(uriText),
+                f.getOrDefault("name", "video.mp4"),
+                parseLong(f.get("size")), parseLong(f.get("duration")),
+                (int) parseLong(f.get("width")),
+                (int) parseLong(f.get("height")),
+                (int) parseLong(f.get("bitrate")),
+                (int) parseLong(f.get("fps")),
+                emptyToNull(f.get("codec")),
+                emptyToNull(f.get("audioCodec")), 0);
+            q.toolLabel = f.getOrDefault("tool", "Compress");
+            q.outputName = f.getOrDefault("outputName", "video.mp4");
+            String limit = f.get("limit");
+            q.limitBytes = limit == null || limit.isEmpty()
+                ? null : parseLong(limit);
+            q.audio = Boolean.parseBoolean(f.get("audio"));
+            q.gif = Boolean.parseBoolean(f.get("gif"));
+            q.gifStartMs = parseLong(f.get("gifStart"));
+            q.gifEndMs = parseLong(f.get("gifEnd"));
+            q.gifDurationSec = (int) parseLong(f.get("gifDur"));
+            q.gifFps = (int) parseLong(f.get("gifFps"));
+            q.gifWidth = (int) parseLong(f.get("gifWidth"));
+            q.gifColors = (int) parseLong(f.get("gifColors"));
+            if (q.gifColors <= 0) q.gifColors = 256;
+            q.gifDither = Boolean.parseBoolean(f.get("gifDither"));
+            q.gifTargetBytes = parseLong(f.get("gifTarget"));
+            q.error = emptyToNull(f.get("error"));
+            q.queuedAtMs = parseLong(f.get("queuedAt"));
+            Engine.JobSpec sp = new Engine.JobSpec();
+            String input = f.get("s_input");
+            sp.input = input == null || input.isEmpty()
+                ? q.info.uri : Uri.parse(input);
+            sp.videoBitrate = (int) parseLong(f.get("s_vb"));
+            sp.audioBitrate = (int) parseLong(f.get("s_ab"));
+            if (sp.audioBitrate <= 0) sp.audioBitrate = 128_000;
+            sp.h265 = Boolean.parseBoolean(f.get("s_h265"));
+            sp.targetHeight = (int) parseLong(f.get("s_th"));
+            sp.targetWidth = (int) parseLong(f.get("s_tw"));
+            sp.capShortSide = (int) parseLong(f.get("s_cap"));
+            sp.sourceWidth = (int) parseLong(f.get("s_sw"));
+            sp.sourceHeight = (int) parseLong(f.get("s_sh"));
+            sp.frameRate = (int) parseLong(f.get("s_fr"));
+            sp.mute = Boolean.parseBoolean(f.get("s_mute"));
+            sp.removeVideo = Boolean.parseBoolean(f.get("s_removeVideo"));
+            sp.trimStartMs = parseLong(f.get("s_trimStart"));
+            sp.trimEndMs = parseLong(f.get("s_trimEnd"));
+            try {
+                sp.speed = Float.parseFloat(
+                    f.getOrDefault("s_speed", "1"));
+            } catch (Exception ignored) { sp.speed = 1f; }
+            sp.volumePercent = (int) parseLong(f.get("s_volume"));
+            if (sp.volumePercent <= 0) sp.volumePercent = 100;
+            sp.cropToFit = Boolean.parseBoolean(f.get("s_crop"));
+            sp.aspect = (int) parseLong(f.get("s_aspect"));
+            sp.fitMode = (int) parseLong(f.get("s_fit"));
+            try {
+                sp.panX = Float.parseFloat(f.getOrDefault("s_panX", "0"));
+                sp.panY = Float.parseFloat(f.getOrDefault("s_panY", "0"));
+            } catch (Exception ignored) {}
+            sp.losslessTrim = Boolean.parseBoolean(f.get("s_lossless"));
+            sp.remux = Boolean.parseBoolean(f.get("s_remux"));
+            sp.audioCopy = Boolean.parseBoolean(f.get("s_audioCopy"));
+            sp.softwareCodec = Boolean.parseBoolean(f.get("s_software"));
+            sp.hdrSdr = Boolean.parseBoolean(f.get("s_hdr"));
+            sp.platformName = emptyToNull(f.get("s_platform"));
+            sp.neverBigger = Boolean.parseBoolean(f.get("s_neverBigger"));
+            q.spec = sp;
+            q.callback = null;
+            return q;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static long parseLong(String v) {
+        try { return v == null ? 0 : Long.parseLong(v); }
+        catch (Exception e) { return 0; }
+    }
+
+    private static String emptyToNull(String v) {
+        return v == null || v.isEmpty() ? null : v;
+    }
+
+    void restoreDurableQueue() {
+        try {
+            android.content.SharedPreferences sp =
+                getSharedPreferences("zyro_queue", MODE_PRIVATE);
+            String current = sp.getString("current", "");
+            if (current != null && !current.isEmpty()) {
+                QueuedJob interrupted = jobFromFields(
+                    Logic.decodeJobRecord(current));
+                if (interrupted != null) {
+                    interrupted.error = Logic.INTERRUPTED_JOB_ERROR;
+                    failedJobs.add(interrupted);
+                }
+            }
+            org.json.JSONArray failed = new org.json.JSONArray(
+                sp.getString("failed", "[]"));
+            for (int i = 0; i < failed.length(); i++) {
+                QueuedJob q = jobFromFields(Logic.decodeJobRecord(
+                    failed.optString(i)));
+                if (q != null && failedJobs.size() < 10) {
+                    failedJobs.add(q);
+                }
+            }
+            org.json.JSONArray waiting = new org.json.JSONArray(
+                sp.getString("waiting", "[]"));
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < waiting.length(); i++) {
+                String record = waiting.optString(i);
+                if (!seen.add(record)) continue;
+                QueuedJob q = jobFromFields(
+                    Logic.decodeJobRecord(record));
+                if (q != null
+                        && jobQueue.size() < Logic.MAX_QUEUED_JOBS) {
+                    jobQueue.add(q);
+                }
+            }
+            persistDurableQueue();
+            if (!jobQueue.isEmpty()) {
+                toast(jobQueue.size()
+                    + " queued job(s) restored. They run on their own.");
+                drainQueueIfIdle();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** Old job/sample temp files from a killed process. Only our
+     *  own cache prefixes, only older than a day, never results
+     *  the user may still save from this session. */
+    void cleanupStaleTempFiles() {
+        executor.execute(() -> {
+            try {
+                File[] files = getCacheDir().listFiles();
+                if (files == null) return;
+                long cutoff = System.currentTimeMillis()
+                    - 24L * 3600 * 1000;
+                for (File f : files) {
+                    String n = f.getName();
+                    if ((n.startsWith("job_")
+                            || n.startsWith("job_retry_")
+                            || n.startsWith("sample_")
+                            || n.startsWith("copy_")
+                            || n.startsWith("gif_"))
+                            && f.lastModified() < cutoff) {
+                        //noinspection ResultOfMethodCallIgnored
+                        f.delete();
+                    }
+                }
+            } catch (Exception ignored) {}
+        });
     }
 
     /**
@@ -1380,7 +1695,7 @@ public class MainActivity extends Activity {
                 onJobSettled(true, null);
                 main.post(() -> {
                     hapticSuccess();
-                    callback.onDone(data);
+                    if (callback != null) callback.onDone(data);
                 });
             } catch (Exception e) {
                 jobRunning = false;
@@ -1396,7 +1711,7 @@ public class MainActivity extends Activity {
                 onJobSettled(false, msg);
                 main.post(() -> {
                     if (!cancelRequested) hapticError();
-                    callback.onError(msg);
+                    if (callback != null) callback.onError(msg);
                 });
             } finally {
                 //noinspection ResultOfMethodCallIgnored
@@ -1642,7 +1957,7 @@ public class MainActivity extends Activity {
                 onJobSettled(true, null);
                 main.post(() -> {
                     hapticSuccess();
-                    callback.onDone(data);
+                    if (callback != null) callback.onDone(data);
                 });
             } catch (Exception e) {
                 jobRunning = false;
@@ -1658,7 +1973,7 @@ public class MainActivity extends Activity {
                 onJobSettled(false, msg);
                 main.post(() -> {
                     if (!cancelRequested) hapticError();
-                    callback.onError(msg);
+                    if (callback != null) callback.onError(msg);
                 });
             } finally {
                 //noinspection ResultOfMethodCallIgnored

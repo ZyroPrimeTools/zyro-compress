@@ -306,7 +306,7 @@ public final class Fix150CTest {
             && Logic.PRIVACY_URL.contains("github.com"),
             "privacy hosted link");
         check(Logic.CHANGELOG_LINES.length >= 5
-            && Logic.CHANGELOG_LINES[0].contains("v1.5.3"),
+            && Logic.CHANGELOG_LINES[0].contains("v1.6.0"),
             "about changelog lines");
         check(Logic.LICENSE_LINES.length >= 4
             && Logic.LICENSE_LINES[0].contains("Media3"),

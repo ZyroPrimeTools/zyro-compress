@@ -69,7 +69,7 @@ echo "== aapt2 link =="
 "$BT/aapt2" link -o "$OUT/apk/unsigned.apk" -I "$ANDROID_JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$OUT/apk/gen" \
   --extra-packages "$EXTRA_PACKAGES" \
-  --min-sdk-version 29 --target-sdk-version 34 \
+  --min-sdk-version 24 --target-sdk-version 34 \
   "$OUT/apk/res.zip" $RES_ZIPS
 
 echo "== javac =="
@@ -91,7 +91,7 @@ done
 for jar in deps/*.jar; do
   DEX_INPUTS="$DEX_INPUTS $jar"
 done
-"$BT/d8" --min-api 29 --lib "$ANDROID_JAR" \
+"$BT/d8" --min-api 24 --lib "$ANDROID_JAR" \
   --output "$OUT/apk/dex" $DEX_INPUTS
 ls "$OUT/apk/dex"
 
