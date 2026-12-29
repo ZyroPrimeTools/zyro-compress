@@ -3244,6 +3244,10 @@ final class Screens {
         smartCard.addView(Ui.spacer(a, 6));
         smartCard.addView(Ui.text(a, best.reason, 12.5f,
             a.palette.muted, false));
+        smartCard.addView(Ui.text(a,
+            "Device-aware encoder tuning is applied during export when "
+                + "Media3 has a chipset profile.",
+            11.5f, a.palette.muted, false));
         smartCard.addView(Ui.spacer(a, 4));
         smartCard.addView(Ui.text(a,
             Engine.encoderCapabilitySummary(best.h265, info.width,
