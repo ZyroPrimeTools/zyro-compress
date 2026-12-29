@@ -19,6 +19,7 @@ public final class Ui174Test {
         check(ui.contains("0x20FFFFFF, 0x55FFFFFF"), "dark glass has visible border");
         check(ui.contains("float a = 0.035f + 0.025f * darkMix"), "ambient glows are restrained");
         String main = read("app/src/main/java/com/zyro/compress/MainActivity.java");
+        String screens = read("app/src/main/java/com/zyro/compress/Screens.java");
         check(main.contains("item.setPadding(Ui.dp(this, 6), Ui.dp(this, 8)"), "tab items fit equal width");
         check(main.contains("label.setSingleLine(true)"), "tab labels cannot wrap");
         check(main.contains("setAutoSizeTextTypeUniformWithConfiguration(9, 11, 1"), "tab labels adapt to width and font scale");
@@ -28,7 +29,7 @@ public final class Ui174Test {
         check(main.contains("0xFFF7F9FE"), "tab bar surface matches light palette");
         check(ui.contains("d.setColor(p.chip);"), "tonal controls share palette chip token");
         check(ui.contains("setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF52627A)"), "light card shadow is neutral");
-        check(sc.contains("a.palette.cardBorder"), "checkbox outline follows theme border");
+        check(screens.contains("a.palette.cardBorder"), "checkbox outline follows theme border");
         System.out.println("Ui174Test: " + passed + " passed");
     }
 }
