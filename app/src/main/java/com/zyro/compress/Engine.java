@@ -325,7 +325,7 @@ public final class Engine {
                     done.set(true);
                     String chain = flattenChain(exception);
                     failure.set(new Exception(Logic.exportErrorMessage(
-                        exception.getErrorCodeName(), chain)));
+                        exception.getErrorCodeName(), chain), exception));
                     latch.countDown();
                 }
             })
@@ -371,8 +371,32 @@ public final class Engine {
             for (MediaCodecInfo info : available) {
                 if (info.softwareOnly) software.add(info);
             }
+            if (software.isEmpty()) {
+                // No software decoder exists for this mime type.
+                // For audio, keep the default decoder so a video
+                // software retry is not killed by the audio track;
+                // for video stay strict and fail honestly.
+                return mimeType != null && mimeType.startsWith("video/")
+                    ? software : available;
+            }
+            // Prefer canonical Codec2 software decoders
+            // (c2.android.*) over legacy OMX.google.* aliases.
+            // On emulators the legacy alias can be selected first
+            // and fail in Transformer's surface path while the
+            // canonical decoder works; decoder fallback only
+            // retries init failures, not mid-stream ones.
+            software.sort((a, b) -> Integer.compare(
+                softwareDecoderRank(a.name),
+                softwareDecoderRank(b.name)));
             return software;
         };
+    }
+
+    private static int softwareDecoderRank(String name) {
+        if (name == null) return 2;
+        if (name.startsWith("c2.android.")) return 0;
+        if (name.startsWith("OMX.google.")) return 2;
+        return 1;
     }
 
     /** Clamp bitrate into this phone encoder's real supported
