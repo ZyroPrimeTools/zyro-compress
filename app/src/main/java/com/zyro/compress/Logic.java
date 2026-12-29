@@ -352,7 +352,7 @@ public final class Logic {
         // rejects at 1080x2340 failed every attempt identically.
         public final int audioBitrate;
         public final boolean mute;
-        public final boolean softwareCodec;
+        public final boolean softwareDecoder;
         public final boolean hdrSdr;
         public final boolean clearEffects;
         FallbackStep(boolean h265, int cap, int fps, int volume,
@@ -362,18 +362,18 @@ public final class Logic {
         }
         FallbackStep(boolean h265, int cap, int fps, int volume,
                      String label, int audioBitrate, boolean mute,
-                     boolean softwareCodec, boolean hdrSdr,
+                     boolean softwareDecoder, boolean hdrSdr,
                      boolean clearEffects) {
             this.h265 = h265; this.capShortSide = cap;
             this.frameRate = fps; this.volumePercent = volume;
             this.label = label; this.audioBitrate = audioBitrate;
-            this.mute = mute; this.softwareCodec = softwareCodec;
+            this.mute = mute; this.softwareDecoder = softwareDecoder;
             this.hdrSdr = hdrSdr; this.clearEffects = clearEffects;
         }
         String key() {
             return h265 + "/" + capShortSide + "/" + frameRate
                 + "/" + volumePercent + "/" + audioBitrate + "/" + mute
-                + "/" + softwareCodec + "/" + hdrSdr + "/" + clearEffects;
+                + "/" + softwareDecoder + "/" + hdrSdr + "/" + clearEffects;
         }
     }
 
