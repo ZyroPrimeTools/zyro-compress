@@ -201,7 +201,7 @@ public final class Ui {
         l.setElevation(dp(c, p.dark ? 8 : 7));
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             l.setOutlineAmbientShadowColor(p.dark ? 0xFF000000 : 0xFF52627A);
-            l.setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF4A4A8A);
+            l.setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF52627A);
         }
         pressable(l);
         return l;

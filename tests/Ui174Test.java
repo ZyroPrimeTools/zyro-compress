@@ -26,6 +26,7 @@ public final class Ui174Test {
         check(main.contains("0x6A2F7BFF"), "light selected tab has balanced gradient");
         check(main.contains("0xFFF7F9FE"), "tab bar surface matches light palette");
         check(ui.contains("d.setColor(p.chip);"), "tonal controls share palette chip token");
+        check(ui.contains("setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF52627A)"), "light card shadow is neutral");
         check(sc.contains("a.palette.cardBorder"), "checkbox outline follows theme border");
         System.out.println("Ui174Test: " + passed + " passed");
     }
