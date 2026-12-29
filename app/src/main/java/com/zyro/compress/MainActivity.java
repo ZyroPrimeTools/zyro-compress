@@ -2275,8 +2275,8 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable barBg =
             new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                palette.dark ? new int[]{0xF21C1C3A, 0xF2121228}
-                             : new int[]{0xFFFFFFFF, 0xFFF0F1FA});
+                palette.dark ? new int[]{0xF21A2438, 0xF2101727}
+                             : new int[]{0xFFFFFFFF, 0xFFF7F9FE});
         barBg.setCornerRadius(Ui.dp(this, 24));
         barBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.cardBorder);
         bar.setBackground(barBg);
@@ -2302,7 +2302,7 @@ public class MainActivity extends Activity {
                             .Orientation.TL_BR,
                         palette.dark ? new int[]{0x552F7BFF, 0x557C5CFF, 0x55E84FA3} : new int[]{0x6A2F7BFF, 0x6A7C5CFF, 0x6AE84FA3});
                 selBg.setCornerRadius(Ui.dp(this, 18));
-                selBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.dark ? 0x40FFFFFF : 0x667C5CFF);
+                selBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.dark ? 0x38FFFFFF : 0x557C5CFF);
                 item.setBackground(selBg);
             }
             // Keep all four destinations inside their equal-width slots on

@@ -200,7 +200,7 @@ public final class Ui {
         l.setLayoutParams(matchWrap());
         l.setElevation(dp(c, p.dark ? 8 : 7));
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            l.setOutlineAmbientShadowColor(p.dark ? 0xFF000000 : 0xFF4A4A8A);
+            l.setOutlineAmbientShadowColor(p.dark ? 0xFF000000 : 0xFF52627A);
             l.setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF4A4A8A);
         }
         pressable(l);
@@ -246,7 +246,7 @@ public final class Ui {
         TextView b = text(c, label, 13.5f, p.text, true);
         b.setGravity(Gravity.CENTER);
         GradientDrawable d = new GradientDrawable();
-        d.setColor(p.dark ? p.chip : 0xFFE1E4F6);
+        d.setColor(p.chip);
         d.setCornerRadius(dp(c, 14));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         b.setBackground(slimSurface(c, d, Logic.TONAL_VISUAL_INSET_DP));

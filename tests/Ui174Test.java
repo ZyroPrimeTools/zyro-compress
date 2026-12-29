@@ -22,6 +22,9 @@ public final class Ui174Test {
         check(main.contains("item.setPadding(Ui.dp(this, 6), Ui.dp(this, 8)"), "tab items fit equal width");
         check(main.contains("label.setSingleLine(true)"), "tab labels cannot wrap");
         check(main.contains("0x6A2F7BFF"), "light selected tab has balanced gradient");
+        check(main.contains("0xFFF7F9FE"), "tab bar surface matches light palette");
+        check(ui.contains("d.setColor(p.chip);"), "tonal controls share palette chip token");
+        check(sc.contains("a.palette.cardBorder"), "checkbox outline follows theme border");
         System.out.println("Ui174Test: " + passed + " passed");
     }
 }
