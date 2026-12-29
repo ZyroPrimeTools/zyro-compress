@@ -26,8 +26,10 @@ public final class Audit162Test {
         check(Logic.platformByName("TikTok").truthLine().contains("NOT VERIFIED"), "truth line");
         String line = Logic.platformStatusLine(true, false, Logic.platformByName("X"));
         check(line.contains("SIZE PASS") && line.contains("FORMAT") && line.contains("RESTRICTIONS"), "status separate");
+        check(line.contains("broad compatibility"), "H.264 compatibility disclosed");
         String un = Logic.platformStatusLine(true, true, Logic.platformByName("TikTok"));
         check(un.contains("NOT VERIFIED") && !un.contains("SIZE PASS"), "unverified no pass claim");
+        check(un.contains("compatibility varies"), "H.265 compatibility caveat disclosed");
         check(Logic.capabilityNote(true, 3840, 2160, 60, 100, 40000, true).contains("3840x2160"), "capability note");
         check(Logic.capabilityNote(false, 0, 0, 0, 0, 0, false).contains("not reported"), "capability honest");
         java.util.List<Logic.FallbackStep> fallback =
