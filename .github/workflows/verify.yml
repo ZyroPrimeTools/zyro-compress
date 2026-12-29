@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: zyro-compress-v1.7.0-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   java-regression:
     name: Pure-Java regression suite
