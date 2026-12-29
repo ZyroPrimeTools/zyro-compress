@@ -367,36 +367,39 @@ public final class Engine {
             java.util.List<MediaCodecInfo> available =
                 MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType,
                     requiresSecureDecoder, requiresTunnelingDecoder);
-            java.util.List<MediaCodecInfo> software = new ArrayList<>();
+            boolean video = mimeType != null
+                && mimeType.startsWith("video/");
+            if (!video) {
+                // Software retry is about the video decoder. Keep
+                // the default audio decoder so an audio software
+                // decoder quirk cannot kill the whole job.
+                return available;
+            }
+            // Only canonical Codec2 software decoders. Media3
+            // re-sorts the selector list by format support, so
+            // merely ranking c2.android.* first does not stop the
+            // legacy OMX.google.* alias being picked first on
+            // emulators, where it fails in Transformer's surface
+            // path mid-stream and decoder fallback (init only)
+            // never reaches the canonical decoder. Excluding the
+            // alias is the only way the strict retry really runs
+            // on c2.android.*. If no canonical software decoder
+            // exists, fall back to any software decoder, never
+            // hardware.
+            java.util.List<MediaCodecInfo> canonical =
+                new ArrayList<>();
+            java.util.List<MediaCodecInfo> software =
+                new ArrayList<>();
             for (MediaCodecInfo info : available) {
-                if (info.softwareOnly) software.add(info);
+                if (!info.softwareOnly) continue;
+                software.add(info);
+                if (info.name != null
+                        && info.name.startsWith("c2.android.")) {
+                    canonical.add(info);
+                }
             }
-            if (software.isEmpty()) {
-                // No software decoder exists for this mime type.
-                // For audio, keep the default decoder so a video
-                // software retry is not killed by the audio track;
-                // for video stay strict and fail honestly.
-                return mimeType != null && mimeType.startsWith("video/")
-                    ? software : available;
-            }
-            // Prefer canonical Codec2 software decoders
-            // (c2.android.*) over legacy OMX.google.* aliases.
-            // On emulators the legacy alias can be selected first
-            // and fail in Transformer's surface path while the
-            // canonical decoder works; decoder fallback only
-            // retries init failures, not mid-stream ones.
-            software.sort((a, b) -> Integer.compare(
-                softwareDecoderRank(a.name),
-                softwareDecoderRank(b.name)));
-            return software;
+            return !canonical.isEmpty() ? canonical : software;
         };
-    }
-
-    private static int softwareDecoderRank(String name) {
-        if (name == null) return 2;
-        if (name.startsWith("c2.android.")) return 0;
-        if (name.startsWith("OMX.google.")) return 2;
-        return 1;
     }
 
     /** Clamp bitrate into this phone encoder's real supported
