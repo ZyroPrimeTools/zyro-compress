@@ -21,9 +21,9 @@ public final class Ui173Test {
         check(!Logic.showFilesSummary(9), "summary never shows");
         check(Logic.PAGE_BOTTOM_PAD_DP == 28, "no falto bottom blank");
         String ui = read("app/src/main/java/com/zyro/compress/Ui.java");
-        check(ui.contains("0xFFD9DDF3"), "light bg deep contrast");
+        check(ui.contains("0xFFF4F6FC, 0xFFE9EDF8"), "neutral light background");
         check(ui.contains("0x5C14142E"), "light border strong");
-        check(ui.contains("0x24FFFFFF, 0x45FFFFFF"), "dark card contrast");
+        check(ui.contains("0x20FFFFFF, 0x55FFFFFF"), "dark card contrast");
         check(ui.contains("centerPlay"), "player centre play");
         check(ui.contains("setSplitTrack(false)"), "seek no teal split");
         check(ui.contains("0xE605050F"), "player scrim opaque bottom");

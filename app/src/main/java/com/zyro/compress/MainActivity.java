@@ -2300,13 +2300,15 @@ public class MainActivity extends Activity {
                     new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable
                             .Orientation.TL_BR,
-                        palette.dark ? new int[]{0x592F7BFF, 0x597C5CFF, 0x59E84FA3} : new int[]{0x8C2F7BFF, 0x8C7C5CFF, 0x8CE84FA3});
+                        palette.dark ? new int[]{0x552F7BFF, 0x557C5CFF, 0x55E84FA3} : new int[]{0x6A2F7BFF, 0x6A7C5CFF, 0x6AE84FA3});
                 selBg.setCornerRadius(Ui.dp(this, 18));
                 selBg.setStroke(Math.max(1, Ui.dp(this, 1)), palette.dark ? 0x40FFFFFF : 0x667C5CFF);
                 item.setBackground(selBg);
             }
-            item.setPadding(Ui.dp(this, 18), Ui.dp(this, 8),
-                Ui.dp(this, 18), Ui.dp(this, 8));
+            // Keep all four destinations inside their equal-width slots on
+            // compact phones and larger display/font scales.
+            item.setPadding(Ui.dp(this, 6), Ui.dp(this, 8),
+                Ui.dp(this, 6), Ui.dp(this, 8));
             item.setMinimumHeight(Ui.dp(this, Ui.TOUCH_MIN));
             item.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -2315,6 +2317,8 @@ public class MainActivity extends Activity {
             TextView label = Ui.text(this, tab, 10.5f,
                 sel ? palette.text : palette.muted, true);
             label.setGravity(Gravity.CENTER);
+            label.setSingleLine(true);
+            label.setIncludeFontPadding(false);
             item.addView(label);
             item.setContentDescription(tab + (sel ? ", selected" : ""));
             item.setSelected(sel);
