@@ -390,8 +390,9 @@ public final class Logic {
      * (1080x2340 is the known case), so later steps also switch to
      * the software decoder while keeping encoder selection independent,
      * cap frame rate, normalise audio, then mute, clear crop and speed
-     * effects, and force
-     * HDR input to SDR. Duplicates are removed.
+     * effects, and force HDR input to SDR. The final low-resolution
+     * attempt returns to Media3's default hardware-first decoder list.
+     * Duplicates are removed.
      */
     public static java.util.List<FallbackStep> fallbackSteps(
             boolean h265, int capShortSide, int frameRate,
