@@ -55,13 +55,18 @@ public final class Audit162Test {
         check(!finalAudio.softwareDecoder
                 && finalAudio.label.contains("Default audio decoder"),
             "audio extraction returns to default decoder for final retry");
-        String engineNote = Logic.fallbackEngineNote(true, true, true, false);
+        String engineNote =
+            Logic.fallbackEngineNote(true, true, true, false,
+                128_000, 96_000);
         String defaultDecoderNote =
-            Logic.fallbackEngineNote(false, true, true, true);
+            Logic.fallbackEngineNote(false, true, true, true,
+                128_000, 64_000);
         check(engineNote.contains("video encoder remains automatic"),
             "software decoder does not imply software encoder");
         check(engineNote.contains("HDR input interpreted as SDR"),
             "HDR fallback reported");
+        check(engineNote.contains("128 to 96 kbps"),
+            "audio bitrate fallback reported");
         check(engineNote.contains("visual effects removed"),
             "cleared effects reported");
         check(defaultDecoderNote.contains("hardware-first decoder selection"),
