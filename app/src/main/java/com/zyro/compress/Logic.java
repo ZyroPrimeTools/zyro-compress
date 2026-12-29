@@ -1800,8 +1800,9 @@ public final class Logic {
                 : "SIZE OVER TARGET, NOT VERIFIED")
             : (sizePass ? "SIZE PASS" : "SIZE OVER LIMIT");
         String line = size
-            + " \u00b7 FORMAT " + (h265 ? "H.265/AAC MP4"
-                : "H.264/AAC MP4");
+            + " \u00b7 FORMAT " + (h265
+                ? "H.265/AAC MP4 (compatibility varies)"
+                : "H.264/AAC MP4 (broad compatibility)");
         if (platform != null && !platform.restriction.isEmpty()) {
             line += " \u00b7 RESTRICTIONS: " + platform.restriction;
         }
