@@ -594,7 +594,10 @@ public final class Logic {
             note.append("Software decoder used; video encoder remains automatic. ");
         }
         if (hdrSdr) note.append("HDR input interpreted as SDR. ");
-        if (clearEffects) note.append("Crop and visual effects removed. ");
+        if (clearEffects) {
+            note.append("Crop and visual effects removed; speed reset to "
+                + "1x and volume restored to 100% if those effects were active. ");
+        }
         return note.toString();
     }
 
