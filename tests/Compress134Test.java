@@ -34,8 +34,10 @@ public final class Compress134Test {
         check(clear, "effects cleared on safest steps");
         Logic.FallbackStep last = steps.get(steps.size() - 1);
         check(!last.h265 && last.capShortSide == 360 && last.mute
-                && last.softwareCodec && last.frameRate <= 30,
-            "last step H.264 360p mute software");
+                && !last.softwareDecoder
+                && last.label.contains("default decoder")
+                && last.frameRate <= 30,
+            "last step H.264 360p mute default decoder");
         for (int i = 0; i < steps.size(); i++) {
             for (int j = i + 1; j < steps.size(); j++) {
                 check(!steps.get(i).key().equals(steps.get(j).key()),
@@ -47,15 +49,21 @@ public final class Compress134Test {
         // retries, because the decoder can reject the source itself.
         List<Logic.FallbackStep> safe = Logic.fallbackSteps(
             false, 360, 0, 100, 640, 360, false);
-        check(safe.size() >= 3, "safe choice still has retries");
-        check(safe.get(safe.size() - 1).softwareCodec,
-            "safe choice ends at software codec");
+        check(safe.size() >= 4, "safe choice still has retries");
+        check(safe.stream().anyMatch(st -> st.softwareDecoder),
+            "safe choice includes software decoder retry");
+        check(!safe.get(safe.size() - 1).softwareDecoder,
+            "safe choice ends at default decoder retry");
 
-        // Audio-only jobs fall back to software decoding too.
+        // Audio-only jobs try software decoding, then restore the
+        // default decoder as a final low-bitrate fallback.
         List<Logic.FallbackStep> audio = Logic.fallbackSteps(
             true, 0, 0, 150, 1080, 2340, true);
-        check(audio.size() == 3, "audio chain three steps");
-        check(audio.get(2).softwareCodec, "audio software decoder");
+        check(audio.size() == 4, "audio chain four steps");
+        check(audio.get(2).softwareDecoder, "audio software decoder");
+        check(!audio.get(3).softwareDecoder
+                && audio.get(3).label.contains("Default audio decoder"),
+            "audio final default decoder");
 
         // Bitrate clamps: floor for resolution, ceiling for pixels.
         check(Logic.clampVideoBitrate(80_000, 1080, 2340, 30)
