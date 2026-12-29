@@ -114,9 +114,9 @@ jobs:
             echo "Starting Media3 instrumentation tests"
             timeout --signal=INT --kill-after=30s 8m gradle --no-daemon connectedDebugAndroidTest || (adb logcat -d -t 6000 | grep -E 'ZyroEngine|ExportException|MediaCodec|ACodec|CCodec' | tail -n 250; exit 1)
             echo "Media3 instrumentation tests completed"
-            adb shell ls -la /sdcard/Android/data/com.zyro.compress/files/theme-qa
+            adb shell ls -la /storage/emulated/0/Android/data/com.zyro.compress/files/theme-qa
             adb logcat -d -s ZyroThemeQA:I | tee build/theme-qa-log.txt
-            mkdir -p build/theme-qa && adb pull /sdcard/Android/data/com.zyro.compress/files/theme-qa/. build/theme-qa/ && ls -la build/theme-qa && test "$(find build/theme-qa -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 6
+            mkdir -p build/theme-qa && adb pull /storage/emulated/0/Android/data/com.zyro.compress/files/theme-qa/. build/theme-qa/ && ls -la build/theme-qa && test "$(find build/theme-qa -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 6
             test -s build/theme-qa/light-home.png
             test -s build/theme-qa/light-compress.png
             test -s build/theme-qa/light-settings.png
