@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import androidx.media3.common.Effect;
 import androidx.media3.common.MediaItem;
@@ -43,6 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Hardware transcoding through Jetpack Media3 Transformer. */
 public final class Engine {
+    private static final String TAG = "ZyroEngine";
 
     public static final class JobSpec {
         public Uri input;
@@ -324,6 +326,14 @@ public final class Engine {
                                     ExportException exception) {
                     done.set(true);
                     String chain = flattenChain(exception);
+                    // Never hide the real cause: full code, codec info
+                    // and cause chain go to logcat so CI/device logs
+                    // show exactly which codec failed and why.
+                    Log.e(TAG, "Export failed code="
+                        + exception.getErrorCodeName()
+                        + " codecInfo=" + exception.codecInfo
+                        + " softwareDecoder=" + spec.softwareDecoder
+                        + " chain=" + chain, exception);
                     failure.set(new Exception(Logic.exportErrorMessage(
                         exception.getErrorCodeName(), chain), exception));
                     latch.countDown();
@@ -333,6 +343,10 @@ public final class Engine {
                 context,
                 new DefaultDecoderFactory.Builder(context)
                     .setEnableDecoderFallback(true)
+                    .setListener((codecName, initExceptions) ->
+                        Log.i(TAG, "Decoder initialized: " + codecName
+                            + " softwareDecoder=" + spec.softwareDecoder
+                            + " initExceptions=" + initExceptions))
                     .setMediaCodecSelector(spec.softwareDecoder
                         ? softwareDecoderSelector()
                         : MediaCodecSelector.DEFAULT)
@@ -375,18 +389,20 @@ public final class Engine {
                 // decoder quirk cannot kill the whole job.
                 return available;
             }
-            // Only canonical Codec2 software decoders. Media3
-            // re-sorts the selector list by format support, so
-            // merely ranking c2.android.* first does not stop the
-            // legacy OMX.google.* alias being picked first on
-            // emulators, where it fails in Transformer's surface
-            // path mid-stream and decoder fallback (init only)
-            // never reaches the canonical decoder. Excluding the
-            // alias is the only way the strict retry really runs
-            // on c2.android.*. If no canonical software decoder
-            // exists, fall back to any software decoder, never
-            // hardware.
-            java.util.List<MediaCodecInfo> canonical =
+            // Prefer the OMX.google.* software decoder. It is the
+            // same platform software component as c2.android.*,
+            // reached through the OMX wrapper, whose surface path
+            // is the one the default selector already proves works
+            // in Transformer (default-decoder test passes on the
+            // emulator). Forcing the direct c2.android.* name
+            // failed mid-stream there even though it is the same
+            // decoder, and Media3 decoder fallback only retries
+            // on init failure, never mid-stream. Media3 also
+            // re-sorts by format support, so merely ranking is
+            // not enough: return only the OMX wrapper when it
+            // exists. If it does not, any software decoder,
+            // never hardware: the strict rule stays strict.
+            java.util.List<MediaCodecInfo> omxWrapper =
                 new ArrayList<>();
             java.util.List<MediaCodecInfo> software =
                 new ArrayList<>();
@@ -394,11 +410,11 @@ public final class Engine {
                 if (!info.softwareOnly) continue;
                 software.add(info);
                 if (info.name != null
-                        && info.name.startsWith("c2.android.")) {
-                    canonical.add(info);
+                        && info.name.startsWith("OMX.google.")) {
+                    omxWrapper.add(info);
                 }
             }
-            return !canonical.isEmpty() ? canonical : software;
+            return !omxWrapper.isEmpty() ? omxWrapper : software;
         };
     }
 
