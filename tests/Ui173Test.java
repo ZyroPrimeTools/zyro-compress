@@ -29,7 +29,7 @@ public final class Ui173Test {
         check(ui.contains("0xE605050F"), "player scrim opaque bottom");
         check(screens.contains("Ui.iconTile2(a, a.palette, icon, 40)"), "tool icons in tiles");
         String main = read("app/src/main/java/com/zyro/compress/MainActivity.java");
-        check(main.contains("0xFFFFFFFF, 0xFFF0F1FA"), "tab bar opaque light");
+        check(main.contains("0xFFFFFFFF, 0xFFF7F9FE"), "tab bar opaque light");
         System.out.println("Ui173Test: " + passed + " passed");
     }
 }
