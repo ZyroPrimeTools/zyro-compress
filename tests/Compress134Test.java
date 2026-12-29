@@ -70,10 +70,10 @@ public final class Compress134Test {
                 == 1_500_000, "sane bitrate untouched");
         check(Logic.clampVideoBitrate(0, 720, 1560, 30) >= 400_000,
             "default bitrate sane");
-        check(Logic.clampAudioBitrate(320_000) == 192_000,
-            "audio capped at 192k");
-        check(Logic.clampAudioBitrate(32_000) == 64_000,
-            "audio raised to 64k floor");
+        check(Logic.clampAudioBitrate(320_000) == 320_000,
+            "audio 320k is real, not silently capped");
+        check(Logic.clampAudioBitrate(32_000) == 32_000,
+            "audio 32k floor honoured for target plans");
         check(Logic.clampAudioBitrate(0) == 128_000,
             "audio default 128k");
 

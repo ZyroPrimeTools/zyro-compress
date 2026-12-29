@@ -1,5 +1,9 @@
 # Zyro Compress Privacy Policy
 
+Last updated: 29 December 2026
+
+Hosted copy: https://github.com/ZyroPrimeTools/zyro-compress/blob/main/PRIVACY.md
+
 Your videos never leave this phone. Zyro Compress works on-device,
 and this page explains exactly what the app does with data.
 

@@ -15,22 +15,29 @@ public final class Logic {
         public Platform(String name, double limitMb) {
             this.name = name; this.limitMb = limitMb;
         }
-        public long limitBytes() { return Math.round(limitMb * 1024 * 1024); }
+        // Decimal MB, the way platforms count: 16 MB is exactly
+        // 16,000,000 bytes. The old MiB maths made a "16 MB" file
+        // 16.78 MB in platform bytes, so PASS could still reject.
+        public long limitBytes() { return Math.round(limitMb * 1_000_000); }
         public String label() {
-            if (limitMb >= 1024) return name + " " + trimNum(limitMb / 1024) + " GB";
+            if (limitMb >= 1000) return name + " " + trimNum(limitMb / 1000) + " GB";
             return name + " " + trimNum(limitMb) + " MB";
         }
     }
 
+    // Discord tiers checked 2026-12-29 against Discord help
+    // reporting: free 20 MB, Nitro Basic 50 MB, Nitro 1 GB.
     public static final Platform[] PLATFORMS = {
         new Platform("WhatsApp", 16),
         new Platform("Discord", 20),
+        new Platform("Discord Nitro Basic", 50),
+        new Platform("Discord Nitro", 1000),
         new Platform("Email", 25),
         new Platform("TikTok", 72),
         new Platform("YT Shorts", 256),
         new Platform("X", 512),
         new Platform("Instagram", 650),
-        new Platform("Telegram", 2048),
+        new Platform("Telegram", 2000),
     };
 
     /**
@@ -41,7 +48,9 @@ public final class Logic {
     public static Platform[] socialPlatforms() {
         java.util.List<Platform> out = new java.util.ArrayList<>();
         for (Platform p : PLATFORMS) {
-            if (!"Email".equals(p.name)) out.add(p);
+            // One Discord icon in the hero; tiers live in setup.
+            if (!"Email".equals(p.name)
+                    && !p.name.startsWith("Discord Nitro")) out.add(p);
         }
         return out.toArray(new Platform[0]);
     }
@@ -378,8 +387,11 @@ public final class Logic {
     public static int clampVideoBitrate(int bitrate, int width,
                                         int height, int fps) {
         int side = shortSide(width, height);
-        int floor = side >= 720 ? 400_000
-            : side >= 480 ? 250_000 : 150_000;
+        int floor = side >= 2160 ? 1_200_000
+            : side >= 1440 ? 700_000
+            : side >= 720 ? 400_000
+            : side >= 480 ? 250_000
+            : side >= 360 ? 150_000 : 100_000;
         int rate = fps > 0 ? Math.min(fps, 60) : 30;
         long pixels = Math.max(1L, (long) width * height);
         long ceiling = Math.max(floor, pixels * rate / 4);
@@ -388,10 +400,39 @@ public final class Logic {
         return (int) Math.max(floor, Math.min(ceiling, bitrate));
     }
 
-    /** AAC bitrate band every phone encoder accepts. */
+    /**
+     * AAC bitrate band. 320k stereo AAC is a real encoder setting,
+     * so the old silent 192k cap made the 320/256k chips fake.
+     * The floor is 32k so a target plan that lowers audio to fit
+     * is not silently raised back over the limit by the encoder.
+     */
+    public static final int MAX_AUDIO_BITRATE = 320_000;
     public static int clampAudioBitrate(int bitrate) {
-        if (bitrate <= 0) return 128_000;
-        return Math.max(64_000, Math.min(192_000, bitrate));
+        return clampAudioBitrate(bitrate, MAX_AUDIO_BITRATE);
+    }
+    /** Clamp to what this phone encoder truly supports. */
+    public static int clampAudioBitrate(int bitrate, int maxSupported) {
+        int cap = maxSupported > 0
+            ? Math.min(MAX_AUDIO_BITRATE, maxSupported)
+            : MAX_AUDIO_BITRATE;
+        if (bitrate <= 0) return Math.min(128_000, cap);
+        return Math.max(Math.min(32_000, cap), Math.min(cap, bitrate));
+    }
+    /**
+     * Audio chips this phone can truly deliver. A chip above the
+     * encoder cap is removed, never shown and silently capped.
+     */
+    public static int[] audioChipsKbps(int maxSupportedKbps) {
+        int cap = maxSupportedKbps > 0
+            ? Math.min(320, maxSupportedKbps) : 320;
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        for (int kb : new int[]{320, 256, 192, 128, 96}) {
+            if (kb <= cap) out.add(kb);
+        }
+        if (out.isEmpty() || out.get(0) < cap) out.add(0, cap);
+        int[] result = new int[out.size()];
+        for (int i = 0; i < out.size(); i++) result[i] = out.get(i);
+        return result;
     }
 
     /**
@@ -462,7 +503,7 @@ public final class Logic {
             + "with a lower resolution, or pick the video again.";
     }
 
-    private static String trimNum(double v) {
+    public static String trimNum(double v) {
         if (v == Math.round(v)) return String.valueOf(Math.round(v));
         return String.format(Locale.US, "%.1f", v);
     }
@@ -520,16 +561,17 @@ public final class Logic {
         return 0;
     }
 
+    /** Decimal units, matching platform limits: 1 MB = 1,000,000 B. */
     public static String formatBytes(long bytes) {
         if (bytes <= 0) return "0 B";
-        double kb = bytes / 1024.0;
-        if (kb < 1024) return String.format(Locale.US, "%.0f KB", kb);
-        double mb = kb / 1024;
-        if (mb < 1024) {
+        double kb = bytes / 1000.0;
+        if (kb < 1000) return String.format(Locale.US, "%.0f KB", kb);
+        double mb = kb / 1000;
+        if (mb < 1000) {
             return mb < 100 ? String.format(Locale.US, "%.1f MB", mb)
                            : String.format(Locale.US, "%.0f MB", mb);
         }
-        double gb = mb / 1024;
+        double gb = mb / 1000;
         return gb < 10 ? String.format(Locale.US, "%.2f GB", gb)
                        : String.format(Locale.US, "%.1f GB", gb);
     }
@@ -589,15 +631,27 @@ public final class Logic {
             this.sizePercent = sizePercent; this.audioKbps = audioKbps;
         }
         public String encode() {
-            return name + "|" + height + "|" + fps + "|" + sizePercent
-                + "|" + audioKbps;
+            return sanitizePresetName(name) + "|" + height + "|" + fps
+                + "|" + sizePercent + "|" + audioKbps;
         }
         public static QualityPreset decode(String raw) {
             try {
+                // Parse the four numbers from the right so an old
+                // name containing a pipe still recovers whole.
                 String[] p = raw.split("\\|", -1);
-                return new QualityPreset(p[0], Integer.parseInt(p[1]),
-                    Integer.parseInt(p[2]), Integer.parseInt(p[3]),
-                    Integer.parseInt(p[4]));
+                int n = p.length;
+                if (n < 5) return null;
+                StringBuilder name = new StringBuilder();
+                for (int i = 0; i < n - 4; i++) {
+                    if (i > 0) name.append(' ');
+                    name.append(p[i]);
+                }
+                return new QualityPreset(
+                    sanitizePresetName(name.toString()),
+                    Integer.parseInt(p[n - 4]),
+                    Integer.parseInt(p[n - 3]),
+                    Integer.parseInt(p[n - 2]),
+                    Integer.parseInt(p[n - 1]));
             } catch (Exception e) { return null; }
         }
         public String summary() {
@@ -622,17 +676,20 @@ public final class Logic {
         public TargetPreset(String name, double sizeMb) {
             this.name = name; this.sizeMb = sizeMb;
         }
-        public long bytes() { return Math.round(sizeMb * 1024 * 1024); }
-        public String encode() { return name + "|" + sizeMb; }
+        public long bytes() { return Math.round(sizeMb * 1_000_000); }
+        public String encode() {
+            return sanitizePresetName(name) + "|" + sizeMb;
+        }
         public static TargetPreset decode(String raw) {
             try {
                 int i = raw.lastIndexOf('|');
-                return new TargetPreset(raw.substring(0, i),
+                return new TargetPreset(
+                    sanitizePresetName(raw.substring(0, i)),
                     Double.parseDouble(raw.substring(i + 1)));
             } catch (Exception e) { return null; }
         }
         public String sizeLabel() {
-            if (sizeMb >= 1024) return trimNum(sizeMb / 1024) + " GB";
+            if (sizeMb >= 1000) return trimNum(sizeMb / 1000) + " GB";
             return trimNum(sizeMb) + " MB";
         }
     }
@@ -644,11 +701,11 @@ public final class Logic {
             new TargetPreset("Email", 25),
             new TargetPreset("Stories / Nitro Basic", 50),
             new TargetPreset("Messenger / BlueSky", 100),
-            new TargetPreset("Nitro / Reels", 500),
+            new TargetPreset("Nitro / Reels", 1000),
             new TargetPreset("Twitter / X", 512),
-            new TargetPreset("WhatsApp / Telegram", 2048),
-            new TargetPreset("TG Premium / Feed", 4096),
-            new TargetPreset("X Premium", 8192),
+            new TargetPreset("WhatsApp / Telegram", 2000),
+            new TargetPreset("TG Premium / Feed", 4000),
+            new TargetPreset("X Premium", 8000),
         };
     }
 
@@ -816,7 +873,7 @@ public final class Logic {
     /** Size in the user's chosen unit style for display options. */
     public static String formatBytesUnit(long bytes, String unit) {
         if ("MB".equals(unit)) {
-            return String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
+            return String.format(Locale.US, "%.1f MB", bytes / 1_000_000.0);
         }
         if ("MiB".equals(unit)) {
             return String.format(Locale.US, "%.1f MiB", bytes / 1048576.0);
@@ -927,6 +984,13 @@ public final class Logic {
         public boolean audioLowered;
         public long estimateBytes;
         public long minEstimateBytes;
+        // v1.5: the resolution the plan will truly encode at, the
+        // effective (clamped) bitrate, and why it stepped down.
+        public int capShortSide;
+        public int outWidth;
+        public int outHeight;
+        public boolean steppedDown;
+        public double bitsPerPixel;
     }
 
     public static TargetPlan targetPlan(long targetBytes, long durationMs,
@@ -944,8 +1008,8 @@ public final class Logic {
         }
         int[] audioSteps = muted
             ? new int[]{0}
-            : new int[]{chosenAudioBps, 128_000, 96_000, 64_000,
-                        32_000, 0};
+            : new int[]{chosenAudioBps, 256_000, 192_000, 128_000,
+                        96_000, 64_000, 32_000, 0};
         for (int audio : audioSteps) {
             if (audio > chosenAudioBps && !muted) continue;
             double totalBps = targetBytes * 8.0 * SAFE_MARGIN
@@ -970,6 +1034,94 @@ public final class Logic {
         return plan;
     }
 
+
+    /** Bits per pixel: the honest quality density of an encode. */
+    public static double bitsPerPixel(int videoBitrate, int width,
+                                      int height, int fps) {
+        long pixels = (long) Math.max(1, width) * Math.max(1, height);
+        int rate = fps > 0 ? fps : 30;
+        return videoBitrate / (pixels * (double) rate);
+    }
+
+    /** Watchable floor: below this, step resolution down first. */
+    public static double minBitsPerPixel(boolean h265) {
+        return h265 ? 0.045 : 0.065;
+    }
+
+    public static final int[] RESOLUTION_LADDER =
+        {2160, 1440, 1080, 720, 480, 360, 240};
+
+    /** Next ladder step below a short side, 0 when none. */
+    public static int nextLowerCap(int shortSide) {
+        for (int cap : RESOLUTION_LADDER) {
+            if (cap < shortSide) return cap;
+        }
+        return 0;
+    }
+
+    /**
+     * Full target plan with resolution step-down. The old plan
+     * ignored the encoder bitrate floor: a 720p+ encode was
+     * clamped up to at least 400 kbps, so a long video with a
+     * small target came out several times the estimate and the
+     * retry stuck at the same floor. Now the plan steps the
+     * resolution down until both the encoder floor and the
+     * bits-per-pixel floor fit the target bitrate, and the
+     * estimate is computed from the effective clamped bitrate
+     * that will truly be encoded.
+     */
+    public static TargetPlan planEncode(long targetBytes, long durationMs,
+                                        int chosenAudioBps, boolean muted,
+                                        int srcWidth, int srcHeight,
+                                        int chosenCap, int fps,
+                                        boolean h265) {
+        TargetPlan plan = targetPlan(targetBytes, durationMs,
+            chosenAudioBps, muted);
+        int srcSide = shortSide(srcWidth, srcHeight);
+        int startSide = chosenCap > 0 && srcSide > 0
+            ? Math.min(chosenCap, srcSide)
+            : (srcSide > 0 ? srcSide : 720);
+        int rate = fps > 0 ? fps : 30;
+        // Candidate sides: the starting side, then ladder below it.
+        java.util.List<Integer> sides = new java.util.ArrayList<>();
+        sides.add(startSide);
+        for (int cap : RESOLUTION_LADDER) {
+            if (cap < startSide) sides.add(cap);
+        }
+        int chosenSide = sides.get(sides.size() - 1);
+        for (int side : sides) {
+            int[] size = encodeSize(srcWidth, srcHeight,
+                side < srcSide ? side : 0);
+            int effective = clampVideoBitrate(plan.videoBitrate,
+                size[0], size[1], rate);
+            boolean floorFits = effective <= plan.videoBitrate * 1.02;
+            boolean densityFits = bitsPerPixel(plan.videoBitrate,
+                size[0], size[1], rate) >= minBitsPerPixel(h265);
+            chosenSide = side;
+            if (floorFits && densityFits) break;
+        }
+        int[] size = encodeSize(srcWidth, srcHeight,
+            chosenSide < srcSide ? chosenSide : 0);
+        plan.capShortSide = chosenSide < srcSide ? chosenSide : 0;
+        plan.outWidth = size[0];
+        plan.outHeight = size[1];
+        plan.steppedDown = chosenSide < startSide;
+        plan.videoBitrate = clampVideoBitrate(plan.videoBitrate,
+            size[0], size[1], rate);
+        plan.bitsPerPixel = bitsPerPixel(plan.videoBitrate,
+            size[0], size[1], rate);
+        plan.estimateBytes = estimateBytes(plan.videoBitrate,
+            plan.audioBitrate, durationMs);
+        plan.minEstimateBytes = estimateBytes(
+            clampVideoBitrate(MIN_VIDEO_BITRATE, size[0], size[1], rate),
+            0, durationMs);
+        // Feasible only when the effective encode truly fits.
+        if (targetBytes > 0 && durationMs > 0) {
+            plan.feasible = plan.estimateBytes <= targetBytes;
+        }
+        return plan;
+    }
+
     // -------------------------------------------------- v1.3 foundation
 
     /** Sheets are always opaque. Alpha 255, never glass-through. */
@@ -987,23 +1139,31 @@ public final class Logic {
         return (int) Math.round((inputBytes - outputBytes) * 100.0 / inputBytes);
     }
 
+    /** Width/height ratio for an aspect code, 0 for original. */
+    public static double aspectRatio(int aspect) {
+        switch (aspect) {
+            case 169: return 16.0 / 9.0;
+            case 916: return 9.0 / 16.0;
+            case 11: return 1.0;
+            case 45: return 4.0 / 5.0;
+            case 43: return 4.0 / 3.0;
+            case 219: return 21.0 / 9.0;
+            default: return 0;
+        }
+    }
+
     /**
      * Exact even output size for an aspect choice, cropped from the
-     * source, never upscaled. aspect: 0 original, 169, 916, 11, 45.
-     * Returns {width, height}; original aspect keeps encodeSize result.
+     * source, never upscaled. aspect: 0 original, 169, 916, 11, 45,
+     * 43, 219. Returns {width, height}; original aspect keeps
+     * encodeSize result.
      */
     public static int[] aspectSize(int srcW, int srcH, int capShortSide,
                                    int aspect) {
         int[] base = encodeSize(srcW, srcH, capShortSide);
         if (aspect == 0 || srcW <= 0 || srcH <= 0) return base;
-        double ratio;
-        switch (aspect) {
-            case 169: ratio = 16.0 / 9.0; break;
-            case 916: ratio = 9.0 / 16.0; break;
-            case 11: ratio = 1.0; break;
-            case 45: ratio = 4.0 / 5.0; break;
-            default: return base;
-        }
+        double ratio = aspectRatio(aspect);
+        if (ratio <= 0) return base;
         int w = base[0], h = base[1];
         if (w / (double) h > ratio) w = (int) Math.round(h * ratio);
         else h = (int) Math.round(w / ratio);
@@ -1018,6 +1178,8 @@ public final class Logic {
             case 916: return "9:16";
             case 11: return "1:1";
             case 45: return "4:5";
+            case 43: return "4:3";
+            case 219: return "21:9";
             default: return "Original";
         }
     }
@@ -1028,27 +1190,151 @@ public final class Logic {
         public int capShortSide;
         public int fps;
         public int audioKbps;
+        public int bitrateKbps; // 0 = auto
         public String quality;
         public String reason;
+        public boolean alreadyEfficient;
+        public int sourceBitrate;
+        public long estimatedBytes;
     }
 
     public static SmartBest smartBest(int width, int height, int fps,
                                       long sizeBytes, long durationMs) {
+        return smartBest(width, height, fps, sizeBytes, durationMs,
+            0, null, true);
+    }
+
+    /**
+     * Smart Best from the real video: actual frame rate, source
+     * bitrate from size and duration, source codec and whether
+     * this phone truly has an H.265 encoder. A video that is
+     * already efficient is told so instead of being squeezed
+     * into a bigger or worse file.
+     */
+    public static SmartBest smartBest(int width, int height, int fps,
+                                      long sizeBytes, long durationMs,
+                                      int sourceBitrate, String codec,
+                                      boolean h265EncoderAvailable) {
         SmartBest b = new SmartBest();
         int side = shortSide(width, height);
+        int rate = fps > 0 ? fps : 30;
+        int totalBps = sourceBitrate > 0 ? sourceBitrate
+            : (sizeBytes > 0 && durationMs > 0
+                ? (int) Math.min(Integer.MAX_VALUE,
+                    sizeBytes * 8000L / durationMs) : 0);
+        b.sourceBitrate = totalBps;
+        double sourceBpp = totalBps > 0
+            ? bitsPerPixel(Math.max(0, totalBps - 128_000),
+                width, height, rate) : 0;
+        boolean sourceH265 = codec != null
+            && (codec.contains("hevc") || codec.contains("h265")
+                || codec.contains("265"));
+        b.h265 = h265EncoderAvailable;
+        b.audioKbps = 128;
+        b.fps = fps > 30 ? 30 : 0;
+        int outRate = b.fps > 0 ? b.fps : rate;
         if (side > 1080) { b.capShortSide = 1080; b.quality = "Balanced"; }
         else if (side > 720) { b.capShortSide = 0; b.quality = "Balanced"; }
         else { b.capShortSide = 0; b.quality = "High"; }
-        b.fps = fps > 30 ? 30 : 0;
-        b.audioKbps = 128;
-        b.h265 = true;
-        b.reason = (side > 1080
-                ? resolutionLabel(width, height) + " detected. 1080p keeps "
-                    + "the picture sharp and cuts the size hard."
-                : resolutionLabel(width, height) + " detected. Keeping the "
-                    + "original size, squeezing with H.265.")
-            + (fps > 30 ? " Frame rate capped at 30fps." : "");
+        int[] outSize = encodeSize(width, height, b.capShortSide);
+        int suggested = suggestedBitrate(shortSide(outSize[0], outSize[1]),
+            outRate, b.h265, b.quality);
+        // Already efficient: low density already, or source bitrate
+        // at or under what we would encode at anyway.
+        b.alreadyEfficient = totalBps > 0
+            && (sourceBpp > 0 && sourceBpp <= 0.05
+                || totalBps <= suggested + 128_000);
+        if (b.alreadyEfficient) {
+            b.capShortSide = 0;
+            b.quality = "High";
+            b.fps = 0;
+            int gentle = Math.max(MIN_VIDEO_BITRATE,
+                (int) (totalBps * 0.85) - 128_000);
+            b.bitrateKbps = gentle / 1000;
+            b.estimatedBytes = estimateBytes(gentle, 128_000, durationMs);
+            b.reason = resolutionLabel(width, height)
+                + " video is already efficient at about "
+                + Math.max(1, totalBps / 1000) + " kbps"
+                + (fps > 0 ? ", " + fps + "fps" : "")
+                + (sourceH265 ? ", H.265" : "")
+                + ". Compressing may save little. Keep the original, "
+                + "or use Platform Pass when a limit needs it.";
+            return b;
+        }
+        if (totalBps > 0) {
+            // Never plan above the source: cap at 85 percent of it.
+            int cap = Math.max(MIN_VIDEO_BITRATE,
+                (int) (totalBps * 0.85) - 128_000);
+            if (suggested > cap) {
+                suggested = cap;
+                b.bitrateKbps = suggested / 1000;
+            }
+        }
+        b.estimatedBytes = estimateBytes(suggested, 128_000, durationMs);
+        StringBuilder reason = new StringBuilder();
+        reason.append(resolutionLabel(width, height)).append(" detected");
+        if (fps > 0) reason.append(", ").append(fps).append("fps");
+        if (totalBps > 0) {
+            reason.append(", about ").append(totalBps / 1000)
+                .append(" kbps");
+        }
+        reason.append(". ");
+        if (b.capShortSide > 0) {
+            reason.append(b.capShortSide)
+                .append("p keeps the picture sharp and cuts size hard. ");
+        } else {
+            reason.append("Keeping the original size. ");
+        }
+        reason.append(b.h265 ? "H.265 squeeze."
+            : "H.264, this phone has no H.265 encoder.");
+        if (b.fps > 0) reason.append(" Frame rate capped at 30fps.");
+        if (b.estimatedBytes > 0 && sizeBytes > 0) {
+            reason.append(" About ").append(formatBytes(b.estimatedBytes))
+                .append(" expected.");
+        }
+        b.reason = reason.toString();
         return b;
+    }
+
+    /** One Smart Best suggestion chip with its honest estimate. */
+    public static final class SmartSuggestion {
+        public String label;
+        public String quality;
+        public int capShortSide;
+        public long estimatedBytes;
+    }
+
+    public static SmartSuggestion[] smartSuggestions(
+            int width, int height, int fps, long sizeBytes,
+            long durationMs, int sourceBitrate, boolean h265) {
+        int side = shortSide(width, height);
+        int rate = fps > 30 ? 30 : (fps > 0 ? fps : 30);
+        int totalBps = sourceBitrate > 0 ? sourceBitrate
+            : (sizeBytes > 0 && durationMs > 0
+                ? (int) Math.min(Integer.MAX_VALUE,
+                    sizeBytes * 8000L / durationMs) : 0);
+        String[] labels = {"Keep quality", "Balanced", "Smallest"};
+        String[] qualities = {"High", "Balanced", "Smallest"};
+        int[] caps = {0, side > 1080 ? 1080 : 0, side > 720 ? 720 : 0};
+        SmartSuggestion[] out = new SmartSuggestion[3];
+        for (int i = 0; i < 3; i++) {
+            SmartSuggestion s = new SmartSuggestion();
+            s.label = labels[i];
+            s.quality = qualities[i];
+            s.capShortSide = caps[i];
+            int[] size = encodeSize(width, height, caps[i]);
+            int bitrate = suggestedBitrate(
+                shortSide(size[0], size[1]), rate, h265, qualities[i]);
+            if (totalBps > 0) {
+                int cap = Math.max(MIN_VIDEO_BITRATE,
+                    (int) (totalBps * (i == 0 ? 0.9 : 0.85)) - 128_000);
+                bitrate = Math.min(bitrate, cap);
+            }
+            bitrate = clampVideoBitrate(bitrate, size[0], size[1], rate);
+            s.estimatedBytes = estimateBytes(bitrate, 128_000, durationMs);
+            out[i] = s;
+        }
+        return out;
     }
 
     /** Quality Guard verdicts, checked before any job starts. */
@@ -1056,22 +1342,63 @@ public final class Logic {
         public boolean biggerThanInput;
         public boolean upscale;
         public boolean veryLowBitrate;
+        public boolean lowDensity;
+        public double bitsPerPixel;
+        public int fixCapShortSide; // 0 = no resolution fix
+        public String fixLabel;     // one-tap fix, null when clean
         public String warning; // null when clean
     }
 
     public static Guard qualityGuard(long inputBytes, long estimateBytes,
                                      int srcShortSide, int outShortSide,
                                      int videoBitrate) {
+        return qualityGuard(inputBytes, estimateBytes, srcShortSide,
+            outShortSide, videoBitrate, 0, 0, 30, true, outShortSide);
+    }
+
+    /**
+     * Bits-per-pixel guard. The old flat 250 kbps line called a
+     * starved 1080p encode fine and a healthy 360p encode bad,
+     * and the upscale warning could never fire because the
+     * caller capped the height first; the chosen height is now
+     * checked too. Every warning carries a one-tap fix.
+     */
+    public static Guard qualityGuard(long inputBytes, long estimateBytes,
+                                     int srcShortSide, int outShortSide,
+                                     int videoBitrate, int outWidth,
+                                     int outHeight, int fps, boolean h265,
+                                     int chosenShortSide) {
         Guard g = new Guard();
         g.biggerThanInput = inputBytes > 0 && estimateBytes >= inputBytes;
-        g.upscale = srcShortSide > 0 && outShortSide > srcShortSide;
-        g.veryLowBitrate = videoBitrate > 0 && videoBitrate < 250_000;
+        g.upscale = srcShortSide > 0
+            && (outShortSide > srcShortSide
+                || chosenShortSide > srcShortSide);
+        int w = outWidth > 0 ? outWidth : outShortSide * 16 / 9;
+        int h = outHeight > 0 ? outHeight : outShortSide;
+        g.bitsPerPixel = videoBitrate > 0
+            ? bitsPerPixel(videoBitrate, w, h, fps) : 0;
+        double floor = minBitsPerPixel(h265);
+        g.lowDensity = videoBitrate > 0 && g.bitsPerPixel < floor;
+        g.veryLowBitrate = g.lowDensity
+            || (videoBitrate > 0 && videoBitrate < 150_000);
         if (g.upscale) {
-            g.warning = "Quality Guard: output would be larger than the "
-                + "original picture. Upscaling is blocked.";
+            g.warning = "Quality Guard: chosen resolution is larger "
+                + "than the original picture. Upscaling adds size, "
+                + "never detail.";
+            g.fixLabel = "Fix: original resolution";
+            g.fixCapShortSide = 0;
         } else if (g.biggerThanInput) {
-            g.warning = "Quality Guard: this estimate is not smaller than "
-                + "the original. Pick a smaller quality or a target size.";
+            g.warning = "Quality Guard: this estimate is not smaller "
+                + "than the original. The original copy is better.";
+            g.fixLabel = "Fix: smallest quality";
+        } else if (g.lowDensity) {
+            int fix = nextLowerCap(outShortSide);
+            g.fixCapShortSide = fix;
+            g.warning = "Quality Guard: bitrate is very low for "
+                + outShortSide + "p, quality will drop a lot."
+                + (fix > 0 ? " " + fix + "p will look sharper "
+                    + "at this size." : "");
+            g.fixLabel = fix > 0 ? "Fix: use " + fix + "p" : null;
         } else if (g.veryLowBitrate) {
             g.warning = "Quality Guard: bitrate is very low for this "
                 + "length, quality will drop a lot.";
@@ -1098,7 +1425,7 @@ public final class Logic {
 
     // ---- v1.4 top audit helpers ----
     public static final int TOUCH_MIN_DP = 48;
-    public static final int CHIP_HEIGHT_DP = 44;
+    public static final int CHIP_HEIGHT_DP = 48;
 
     /** History search: every word must match name or tool. */
     public static boolean matchesQuery(String name, String tool,
@@ -1135,4 +1462,1148 @@ public final class Logic {
     public static boolean isVideoMime(String mime) {
         return mime != null && mime.startsWith("video/");
     }
+
+    // -------------------------------------------------- v1.5 phase A
+
+    /** Preset name safe for pipe and newline storage. */
+    public static String sanitizePresetName(String name) {
+        if (name == null) return "";
+        return name.replace('|', ' ').replace('\n', ' ')
+            .replace('\r', ' ').replaceAll("\\s+", " ").trim();
+    }
+
+    /**
+     * Why a preset name cannot be saved, or null when it can.
+     * Duplicate names are rejected case-insensitively, ignoring
+     * the preset being edited itself.
+     */
+    public static String presetNameError(String name,
+                                         java.util.List<String> existing,
+                                         int selfIndex) {
+        String clean = sanitizePresetName(name);
+        if (clean.isEmpty()) return "Give the preset a name first.";
+        if (existing != null) {
+            for (int i = 0; i < existing.size(); i++) {
+                if (i == selfIndex) continue;
+                if (clean.equalsIgnoreCase(
+                        sanitizePresetName(existing.get(i)))) {
+                    return "A preset named \"" + clean
+                        + "\" already exists. Pick another name.";
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Advanced bitrate is only honoured outside target mode. */
+    public static boolean advancedBitrateEnabled(boolean targetMode) {
+        return !targetMode;
+    }
+
+    /** Effective bitrate line, always the number truly encoded. */
+    public static String effectiveBitrateLine(int effectiveKbps,
+                                              boolean targetMode,
+                                              int chosenKbps) {
+        if (targetMode) {
+            return "Effective bitrate: " + effectiveKbps
+                + " kbps, set by the target size. Advanced bitrate "
+                + "is off in target mode.";
+        }
+        if (chosenKbps > 0 && chosenKbps != effectiveKbps) {
+            return "Effective bitrate: " + effectiveKbps
+                + " kbps. The encoder floor for this resolution "
+                + "raised your " + chosenKbps + " kbps choice.";
+        }
+        return "Effective bitrate: " + effectiveKbps + " kbps.";
+    }
+
+    /**
+     * Where inline playback resumes after fullscreen. The old
+     * code sought back to the position from before fullscreen,
+     * so everything watched fullscreen was replayed.
+     */
+    public static int fullscreenReturnPosition(int inlinePosMs,
+                                               int fullscreenPosMs,
+                                               int durationMs) {
+        int pos = fullscreenPosMs > 0 ? fullscreenPosMs : inlinePosMs;
+        if (pos < 0) pos = 0;
+        if (durationMs > 0 && pos > durationMs) pos = durationMs;
+        return pos;
+    }
+
+    /** Fallback retries never reset the chosen speed. */
+    public static float fallbackSpeed(float chosenSpeed,
+                                      boolean clearEffects) {
+        return chosenSpeed > 0 ? chosenSpeed : 1f;
+    }
+
+    /** Exact MB typing debounce before the estimate rebuilds. */
+    public static final long EXACT_DEBOUNCE_MS = 600;
+    public static boolean exactDebounceDue(long typedAtMs, long nowMs) {
+        return nowMs - typedAtMs >= EXACT_DEBOUNCE_MS;
+    }
+
+    /** Decimal MB text to bytes, -1 when not a usable number. */
+    public static long exactMbToBytes(String text) {
+        try {
+            double mb = Double.parseDouble(
+                text == null ? "" : text.trim());
+            if (mb <= 0 || mb > 100_000) return -1;
+            return Math.round(mb * 1_000_000);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Sample window: a real 3-5s slice from a quarter in. */
+    public static long[] sampleWindow(long durationMs) {
+        long length = Math.min(4000, Math.max(1000, durationMs));
+        long start = Math.max(0, Math.min(durationMs - length,
+            durationMs / 4));
+        return new long[]{start, start + length, length};
+    }
+
+    /** Full-size estimate scaled from a measured sample encode. */
+    public static long sampleEstimateBytes(long sampleBytes,
+                                           long sampleMs,
+                                           long durationMs) {
+        if (sampleBytes <= 0 || sampleMs <= 0 || durationMs <= 0) {
+            return 0;
+        }
+        return Math.round(sampleBytes * (double) durationMs / sampleMs);
+    }
+
+    /** Plain quality word for a bits-per-pixel density. */
+    public static String qualityDensityLabel(double bpp, boolean h265) {
+        double floor = minBitsPerPixel(h265);
+        if (bpp >= floor * 2.4) return "sharp";
+        if (bpp >= floor * 1.4) return "good";
+        if (bpp >= floor) return "watchable";
+        return "soft, expect visible loss";
+    }
+
+    /** Send Ready line naming the platform and its real limit. */
+    public static String sendReadyLine(String platformName,
+                                       long limitBytes,
+                                       long outputBytes,
+                                       Boolean pass) {
+        if (platformName == null || platformName.isEmpty()
+                || limitBytes <= 0) {
+            return "Real output " + formatBytes(outputBytes)
+                + ", measured after encoding.";
+        }
+        return platformName + " limit " + formatBytes(limitBytes)
+            + ": " + (Boolean.TRUE.equals(pass) ? "PASS" : "over limit")
+            + " at " + formatBytes(outputBytes) + " measured.";
+    }
+
+    /** Output spec row for the Send Ready report. */
+    public static String specLine(int width, int height, boolean h265,
+                                  int fps, int videoKbps,
+                                  int audioKbps, boolean muted) {
+        StringBuilder sb = new StringBuilder();
+        if (width > 0 && height > 0) {
+            sb.append(width).append('x').append(height).append(" · ");
+        }
+        sb.append(h265 ? "H.265" : "H.264");
+        if (fps > 0) sb.append(" · ").append(fps).append("fps");
+        if (videoKbps > 0) {
+            sb.append(" · ").append(videoKbps).append(" kbps video");
+        }
+        sb.append(muted || audioKbps <= 0 ? " · no audio"
+            : " · " + audioKbps + "k audio");
+        return sb.toString();
+    }
+
+    /**
+     * Quick Compress bitrate from the source itself: the ratio
+     * target, the quality suggestion and 85 percent of the
+     * source bitrate all compete, the smallest wins, so an
+     * already-efficient video is never planned bigger.
+     */
+    public static int quickVideoBitrate(long sourceBytes,
+                                        long durationMs,
+                                        int sourceBitrate,
+                                        int audioBps, int ratioPercent,
+                                        int qualityBitrate) {
+        int best = qualityBitrate > 0 ? qualityBitrate
+            : Integer.MAX_VALUE;
+        if (sourceBytes > 0 && durationMs > 0 && ratioPercent > 0) {
+            long ratioTarget = sourceBytes * ratioPercent / 100;
+            best = Math.min(best, targetVideoBitrate(ratioTarget,
+                durationMs, audioBps));
+        }
+        int totalBps = sourceBitrate > 0 ? sourceBitrate
+            : (sourceBytes > 0 && durationMs > 0
+                ? (int) Math.min(Integer.MAX_VALUE,
+                    sourceBytes * 8000L / durationMs) : 0);
+        if (totalBps > 0) {
+            int cap = Math.max(MIN_VIDEO_BITRATE,
+                (int) (totalBps * 0.85) - audioBps);
+            best = Math.min(best, cap);
+        }
+        if (best == Integer.MAX_VALUE) best = MIN_VIDEO_BITRATE;
+        return Math.max(MIN_VIDEO_BITRATE, best);
+    }
+
+    public static final int NEVER_BIGGER_KEEP = 0;
+    public static final int NEVER_BIGGER_COPY_ORIGINAL = 1;
+
+    /**
+     * Never-bigger guard verdict. The original is copied back
+     * only when its container matches the output name, so a
+     * renamed file never lies about its format.
+     */
+    public static int neverBiggerAction(long actualBytes,
+                                        long inputBytes,
+                                        String originalName,
+                                        String outputExtension) {
+        if (inputBytes <= 0 || actualBytes < inputBytes) {
+            return NEVER_BIGGER_KEEP;
+        }
+        String name = originalName == null ? ""
+            : originalName.toLowerCase(Locale.US);
+        String ext = outputExtension == null ? ""
+            : outputExtension.toLowerCase(Locale.US);
+        if (name.endsWith("." + ext)
+                || ("mp4".equals(ext) && name.endsWith(".m4v"))) {
+            return NEVER_BIGGER_COPY_ORIGINAL;
+        }
+        return NEVER_BIGGER_KEEP;
+    }
+
+    // -------------------------------------------------- v1.5 phase B
+
+    // ---- Activity queue + ETA ----
+
+    /** Waiting jobs cap, so a queue can never grow without bound. */
+    public static final int MAX_QUEUED_JOBS = 20;
+    public static final int QUEUE_START_NOW = 0;
+    public static final int QUEUE_WAIT = 1;
+    public static final int QUEUE_FULL = 2;
+
+    /**
+     * A second job is queued, never rejected, while a job runs.
+     * Only a truly full queue (20 waiting) refuses, with a reason.
+     */
+    public static int queueDecision(boolean running, int queuedCount) {
+        if (!running && queuedCount <= 0) return QUEUE_START_NOW;
+        if (queuedCount >= MAX_QUEUED_JOBS) return QUEUE_FULL;
+        return QUEUE_WAIT;
+    }
+
+    /** 1-based place in line, as shown to the user. */
+    public static String queuePositionLabel(int indexZeroBased) {
+        return "Waiting · position " + (indexZeroBased + 1);
+    }
+
+    /**
+     * Milliseconds left from real progress speed: elapsed time for
+     * the percent already done, scaled to the percent remaining.
+     * -1 while there is not enough real progress to estimate from,
+     * so the UI says Estimating instead of inventing a number.
+     */
+    public static long etaMs(long elapsedMs, int progressPercent) {
+        if (elapsedMs < 1500 || progressPercent < 2) return -1;
+        if (progressPercent >= 100) return 0;
+        double perPercent = elapsedMs / (double) progressPercent;
+        return Math.round(perPercent * (100 - progressPercent));
+    }
+
+    /**
+     * ETA from the recent speed between two progress samples, which
+     * reacts when the encoder speeds up or slows down mid-job.
+     * -1 when the samples cannot support an estimate.
+     */
+    public static long etaFromSamples(int fromPercent, long fromMs,
+                                      int toPercent, long toMs) {
+        int gained = toPercent - fromPercent;
+        long spent = toMs - fromMs;
+        if (gained < 2 || spent < 1000) return -1;
+        if (toPercent >= 100) return 0;
+        double perPercent = spent / (double) gained;
+        return Math.round(perPercent * (100 - toPercent));
+    }
+
+    /** Smooth a fresh ETA into the shown one, no jumpy numbers. */
+    public static long smoothEta(long shownMs, long freshMs) {
+        if (freshMs < 0) return shownMs;
+        if (shownMs < 0) return freshMs;
+        return Math.round(shownMs * 0.6 + freshMs * 0.4);
+    }
+
+    /** Plain ETA words: About 1:20 left, or Estimating. */
+    public static String etaLabel(long etaMs) {
+        if (etaMs < 0) return "Estimating time left...";
+        if (etaMs < 1000) return "Almost done";
+        long s = Math.round(etaMs / 1000.0);
+        if (s < 60) return "About " + s + "s left";
+        return "About " + playerTime(s * 1000) + " left";
+    }
+
+    /** Foreground notification body: progress, ETA and queue truth. */
+    public static String jobForegroundBody(int progress, long etaMs,
+                                           int queuedCount) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(Math.max(0, Math.min(100, progress))).append("% done");
+        if (etaMs >= 0) sb.append(" · ").append(etaLabel(etaMs));
+        if (queuedCount > 0) {
+            sb.append(" · ").append(queuedCount)
+                .append(queuedCount == 1 ? " job waiting"
+                                          : " jobs waiting");
+        }
+        return sb.toString();
+    }
+
+    /** Pause is never claimed: Media3 Transformer cannot pause. */
+    public static final String PAUSE_HONEST_NOTE =
+        "Pause is not supported by the encoder, so a job runs to "
+            + "finish or cancel. Queued jobs start on their own.";
+
+    // ---- Before / after wipe ----
+
+    /** Divider fraction from a touch x, clamped inside the frame. */
+    public static float wipeFraction(float touchX, float width) {
+        if (width <= 0) return 0.5f;
+        float f = touchX / width;
+        if (f < 0.02f) return 0.02f;
+        if (f > 0.98f) return 0.98f;
+        return f;
+    }
+
+    /** Same moment in both files for a fair wipe frame. */
+    public static long wipeFrameMs(long inputDurationMs,
+                                   long outputDurationMs) {
+        long shortest = inputDurationMs > 0 && outputDurationMs > 0
+            ? Math.min(inputDurationMs, outputDurationMs)
+            : Math.max(inputDurationMs, outputDurationMs);
+        if (shortest <= 0) return 0;
+        return shortest / 2;
+    }
+
+    /** Wipe side label with measured size and real resolution. */
+    public static String wipeLabel(String side, long bytes,
+                                   int width, int height) {
+        StringBuilder sb = new StringBuilder(side);
+        if (bytes > 0) sb.append(" · ").append(formatBytes(bytes));
+        if (width > 0 && height > 0) {
+            sb.append(" · ").append(width).append('x').append(height);
+        }
+        return sb.toString();
+    }
+
+    // ---- Trim handles, manual time, loop, lossless honesty ----
+
+    public static final long MIN_TRIM_MS = 1000;
+
+    /**
+     * Clamp a trim selection inside the video with a real minimum
+     * length. Returns {startMs, endMs}.
+     */
+    public static long[] clampTrim(long startMs, long endMs,
+                                   long durationMs) {
+        long dur = Math.max(MIN_TRIM_MS, durationMs);
+        long start = Math.max(0, Math.min(startMs, dur - MIN_TRIM_MS));
+        long end = Math.max(start + MIN_TRIM_MS, Math.min(endMs, dur));
+        if (end - start < MIN_TRIM_MS) {
+            start = Math.max(0, end - MIN_TRIM_MS);
+        }
+        return new long[]{start, end};
+    }
+
+    /** Which handle a filmstrip touch grabs: 0 start, 1 end, -1 none. */
+    public static int trimHandleAt(float touchFraction,
+                                   float startFraction,
+                                   float endFraction) {
+        float grab = 0.09f;
+        float dStart = Math.abs(touchFraction - startFraction);
+        float dEnd = Math.abs(touchFraction - endFraction);
+        if (dStart <= grab && dStart <= dEnd) return 0;
+        if (dEnd <= grab) return 1;
+        return -1;
+    }
+
+    /**
+     * Manual time input: "83", "1:23", "1:02:03", decimals allowed
+     * on the last part. Milliseconds, or -1 when not a real time.
+     */
+    public static long parseTimeInput(String text) {
+        if (text == null) return -1;
+        String t = text.trim();
+        if (t.isEmpty()) return -1;
+        String[] parts = t.split(":");
+        if (parts.length > 3) return -1;
+        try {
+            double totalSec = 0;
+            for (int i = 0; i < parts.length; i++) {
+                String p = parts[i].trim();
+                if (p.isEmpty()) return -1;
+                double v = Double.parseDouble(p);
+                if (v < 0) return -1;
+                if (i < parts.length - 1 && v != Math.floor(v)) return -1;
+                if (parts.length > 1 && i > 0 && v >= 60) return -1;
+                totalSec = totalSec * 60 + v;
+            }
+            return Math.round(totalSec * 1000);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Editable time text for the manual fields, m:ss. */
+    public static String timeInputText(long ms) {
+        return playerTime(Math.max(0, ms));
+    }
+
+    /** Play-selection loop: restart once playback passes the end. */
+    public static boolean trimLoopRestart(long positionMs, long startMs,
+                                          long endMs) {
+        return endMs > startMs && positionMs >= endMs;
+    }
+
+    /**
+     * Stream copy (lossless trim) is only possible for MP4-family
+     * video and AAC audio tracks. Anything else must re-encode,
+     * and the result says so. Never a fake lossless label.
+     */
+    public static boolean losslessTrimMimeOk(String videoMime,
+                                             String audioMime) {
+        boolean videoOk = "video/avc".equals(videoMime)
+            || "video/hevc".equals(videoMime)
+            || "video/mp4v-es".equals(videoMime);
+        boolean audioOk = audioMime == null
+            || "audio/mp4a-latm".equals(audioMime);
+        return videoOk && audioOk;
+    }
+
+    public static final String LOSSLESS_TRIM_NOTE =
+        "Lossless copy copies the original stream without "
+            + "re-encoding when this file allows it. The start "
+            + "snaps to the nearest keyframe, so the clip may "
+            + "begin a little earlier. If copy is not possible, "
+            + "Zyro re-encodes and the result says so.";
+
+    public static final String LOSSLESS_DONE_NOTE =
+        "Lossless trim: copied without re-encoding, start snapped "
+            + "to the nearest keyframe.";
+    public static final String LOSSLESS_FALLBACK_NOTE =
+        "Lossless copy was not possible for this file, so it was "
+            + "re-encoded instead.";
+
+    // ---- Aspect crop pan and fit modes ----
+
+    public static final int FIT_CROP = 0;
+    public static final int FIT_BLUR = 1;
+    public static final int FIT_MATTE = 2;
+
+    public static String fitLabel(int fitMode) {
+        switch (fitMode) {
+            case FIT_BLUR: return "Blur";
+            case FIT_MATTE: return "Matte";
+            default: return "Crop";
+        }
+    }
+
+    /**
+     * Crop rectangle in source pixels for an aspect choice, moved
+     * by pan -1..1 on each axis (0 is centre). Returns {x,y,w,h}
+     * with even size, always inside the source.
+     */
+    public static int[] cropRect(int srcW, int srcH, int aspect,
+                                 float panX, float panY) {
+        if (srcW <= 0 || srcH <= 0) return new int[]{0, 0, 0, 0};
+        double ratio = aspectRatio(aspect);
+        if (ratio <= 0) return new int[]{0, 0, srcW, srcH};
+        int w, h;
+        if (srcW / (double) srcH > ratio) {
+            h = srcH;
+            w = (int) Math.round(h * ratio);
+        } else {
+            w = srcW;
+            h = (int) Math.round(w / ratio);
+        }
+        w = Math.max(2, Math.min(srcW, evenDown(w)));
+        h = Math.max(2, Math.min(srcH, evenDown(h)));
+        float px = Math.max(-1f, Math.min(1f, panX));
+        float py = Math.max(-1f, Math.min(1f, panY));
+        int x = Math.round((srcW - w) * (0.5f + px / 2f));
+        int y = Math.round((srcH - h) * (0.5f + py / 2f));
+        x = Math.max(0, Math.min(srcW - w, x));
+        y = Math.max(0, Math.min(srcH - h, y));
+        return new int[]{x, y, w, h};
+    }
+
+    /** Pan after a drag, in crop-rectangle travel units, clamped. */
+    public static float panAfterDrag(float pan, float dragPx,
+                                     float travelPx) {
+        if (travelPx <= 0) return pan;
+        float next = pan + dragPx / travelPx * 2f;
+        return Math.max(-1f, Math.min(1f, next));
+    }
+
+    /**
+     * Sharp-frame scale for Blur fit: the whole source stays
+     * visible over a blurred fill of itself. 1 when aspects match.
+     */
+    public static float blurOverlayScale(int srcW, int srcH,
+                                         int aspect) {
+        double ratio = aspectRatio(aspect);
+        if (ratio <= 0 || srcW <= 0 || srcH <= 0) return 1f;
+        double source = srcW / (double) srcH;
+        double scale = Math.min(ratio / source, source / ratio);
+        return (float) Math.max(0.05, Math.min(1.0, scale));
+    }
+
+    /**
+     * Where the sharp frame lands inside the target frame for
+     * Blur and Matte fit, as fractions {left, top, right, bottom}.
+     */
+    public static float[] fitInnerRect(int srcW, int srcH, int aspect) {
+        double ratio = aspectRatio(aspect);
+        if (ratio <= 0 || srcW <= 0 || srcH <= 0) {
+            return new float[]{0f, 0f, 1f, 1f};
+        }
+        double source = srcW / (double) srcH;
+        float w, h;
+        if (source > ratio) { w = 1f; h = (float) (ratio / source); }
+        else { h = 1f; w = (float) (source / ratio); }
+        float left = (1f - w) / 2f;
+        float top = (1f - h) / 2f;
+        return new float[]{left, top, left + w, top + h};
+    }
+
+    // ---- Compare sync ----
+
+    /** Drift past this is corrected by seeking the follower. */
+    public static final int COMPARE_DRIFT_MS = 350;
+
+    /**
+     * Follower seek target when drift is real, else -1 (leave it
+     * playing). The original is the master clock.
+     */
+    public static int compareDriftSeek(int masterPosMs,
+                                       int followerPosMs) {
+        if (Math.abs(masterPosMs - followerPosMs) <= COMPARE_DRIFT_MS) {
+            return -1;
+        }
+        return Math.max(0, masterPosMs);
+    }
+
+    /** Shared seek: one fraction, each video seeks its own length. */
+    public static int sharedSeekMs(float fraction, int durationMs) {
+        if (durationMs <= 0) return 0;
+        float f = Math.max(0f, Math.min(1f, fraction));
+        return Math.round(f * durationMs);
+    }
+
+    public static final int COMPARE_SOUND_ORIGINAL = 0;
+    public static final int COMPARE_SOUND_COMPRESSED = 1;
+    public static final int COMPARE_SOUND_MUTE = 2;
+
+    /** One side muted by default, never both tracks at once. */
+    public static boolean compareSideMuted(int soundMode,
+                                           boolean originalSide) {
+        if (soundMode == COMPARE_SOUND_MUTE) return true;
+        return originalSide
+            ? soundMode != COMPARE_SOUND_ORIGINAL
+            : soundMode != COMPARE_SOUND_COMPRESSED;
+    }
+
+    /** Compare chip: measured size, resolution and length. */
+    public static String compareChip(long bytes, int width, int height,
+                                     long durationMs) {
+        StringBuilder sb = new StringBuilder();
+        if (bytes > 0) sb.append(formatBytes(bytes));
+        if (width > 0 && height > 0) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(width).append('x').append(height);
+        }
+        if (durationMs > 0) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(playerTime(durationMs));
+        }
+        return sb.length() == 0 ? "Reading file..." : sb.toString();
+    }
+
+    // ---- Player speed, double tap, auto-hide, buffering ----
+
+    public static final float[] PLAYER_SPEEDS =
+        {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+
+    /** Next speed chip value, wrapping back to the slowest. */
+    public static float nextPlayerSpeed(float current) {
+        for (int i = 0; i < PLAYER_SPEEDS.length; i++) {
+            if (Math.abs(PLAYER_SPEEDS[i] - current) < 0.01f) {
+                return PLAYER_SPEEDS[(i + 1) % PLAYER_SPEEDS.length];
+            }
+        }
+        return 1f;
+    }
+
+    public static String playerSpeedLabel(float speed) {
+        if (speed == Math.floor(speed)) return (int) speed + "x";
+        String text = String.format(Locale.US, "%.2f", speed);
+        while (text.endsWith("0")) {
+            text = text.substring(0, text.length() - 1);
+        }
+        if (text.endsWith(".")) {
+            text = text.substring(0, text.length() - 1);
+        }
+        return text + "x";
+    }
+
+    /** Double tap zone: -10000 left, +10000 right, 0 centre. */
+    public static int doubleTapSkipMs(float touchX, float width) {
+        if (width <= 0) return 0;
+        float f = touchX / width;
+        if (f < 0.35f) return -10_000;
+        if (f > 0.65f) return 10_000;
+        return 0;
+    }
+
+    /** Controls hide only while playing, after a quiet delay. */
+    public static final long CONTROLS_HIDE_MS = 3000;
+    public static boolean controlsHideDue(boolean playing,
+                                          long lastTouchMs, long nowMs) {
+        return playing && nowMs - lastTouchMs >= CONTROLS_HIDE_MS;
+    }
+
+    /** MediaPlayer info codes mapped to a buffering verdict. */
+    public static boolean bufferingFromInfo(int what, boolean current) {
+        if (what == 701) return true;   // MEDIA_INFO_BUFFERING_START
+        if (what == 702) return false;  // MEDIA_INFO_BUFFERING_END
+        if (what == 3) return false;    // VIDEO_RENDERING_START
+        return current;
+    }
+
+    // -------------------------------------------------- v1.5 phase C
+
+    // ---- GIF: colours, dithering, exact end, target size ----
+
+    /** GIF colour counts the encoder truly writes. */
+    public static final int[] GIF_COLORS = {32, 64, 128, 256};
+    public static final int[] GIF_FPS = {8, 12, 15, 24};
+
+    public static int normalizeGifColors(int colors) {
+        int best = 256;
+        for (int c : GIF_COLORS) {
+            if (colors <= c) { best = c; break; }
+        }
+        return best;
+    }
+
+    /** Snap a GIF trim time to a tenth of a second, inside range. */
+    public static float snapGifTimeSec(float sec, float maxSec) {
+        float snapped = Math.round(sec * 10f) / 10f;
+        return Math.max(0f, Math.min(Math.max(0f, maxSec), snapped));
+    }
+
+    /**
+     * Frame times for an exact start to end trim. The frame count
+     * is floor(length x fps), so the last frame plus its delay
+     * lands on the chosen end, never past it.
+     */
+    public static long[] gifFrameTimesRange(long startMs, long endMs,
+                                            int fps) {
+        int rate = Math.max(1, Math.min(30, fps));
+        long lengthMs = Math.max(100, endMs - startMs);
+        int frames = Math.max(1,
+            (int) Math.floor(lengthMs * rate / 1000.0));
+        long[] times = new long[frames];
+        for (int i = 0; i < frames; i++) {
+            times[i] = startMs + Math.round(i * 1000.0 / rate);
+        }
+        return times;
+    }
+
+    /**
+     * Honest GIF size estimate from pixels, frames and colours.
+     * Dithering adds detail the LZW stage cannot squeeze as well,
+     * so it is estimated larger, never hidden.
+     */
+    public static long gifEstimateBytes(int width, int height,
+                                        int frames, int colors,
+                                        boolean dither) {
+        if (width <= 0 || height <= 0 || frames <= 0) return 0;
+        int palette = normalizeGifColors(colors);
+        double bytesPerPixel = palette >= 256 ? 0.55
+            : palette >= 128 ? 0.45
+            : palette >= 64 ? 0.36 : 0.28;
+        if (dither) bytesPerPixel *= 1.15;
+        long perFrame = Math.round(width * (double) height
+            * bytesPerPixel) + palette * 3L + 64;
+        return 64 + perFrame * frames;
+    }
+
+    /**
+     * Auto plan for a target size: keep the chosen settings when
+     * the estimate fits, otherwise step colours, width, then fps
+     * down until it fits or the smallest honest plan is reached.
+     * Returns {fps, width, colors}.
+     */
+    public static int[] gifPlanForTarget(long targetBytes,
+                                         long startMs, long endMs,
+                                         int fps, int width,
+                                         int colors, boolean dither,
+                                         int srcW, int srcH) {
+        int rate = Math.max(1, fps);
+        int w = Math.max(160, width);
+        int palette = normalizeGifColors(colors);
+        if (targetBytes <= 0) return new int[]{rate, w, palette};
+        for (int guard = 0; guard < 24; guard++) {
+            int[] size = gifSize(srcW, srcH, w);
+            int frames = gifFrameTimesRange(startMs, endMs, rate).length;
+            long estimate = gifEstimateBytes(size[0], size[1],
+                frames, palette, dither);
+            if (estimate <= targetBytes) break;
+            int[] next = gifNextSmallerPlan(rate, w, palette);
+            if (next[0] == rate && next[1] == w && next[2] == palette) {
+                break;
+            }
+            rate = next[0]; w = next[1]; palette = next[2];
+        }
+        return new int[]{rate, w, palette};
+    }
+
+    /** One step smaller GIF plan, colours first, then width, fps. */
+    public static int[] gifNextSmallerPlan(int fps, int width,
+                                           int colors) {
+        int palette = normalizeGifColors(colors);
+        if (palette > 32) {
+            return new int[]{fps, width, palette / 2};
+        }
+        if (width > 240) {
+            return new int[]{fps, Math.max(240, width * 3 / 4), palette};
+        }
+        if (fps > 8) {
+            int next = fps > 15 ? 15 : fps > 12 ? 12 : 8;
+            return new int[]{next, width, palette};
+        }
+        return new int[]{fps, width, palette};
+    }
+
+    public static String gifPlanLabel(int fps, int width, int colors,
+                                      boolean dither) {
+        return fps + "fps · " + width + "px · " + colors
+            + " colours" + (dither ? " · dithering on" : "");
+    }
+
+    // ---- Convert and Extract honesty ----
+
+    /** Only formats this phone encoder can truly write. */
+    public static final String CONVERT_FORMATS_NOTE =
+        "Only MP4 with H.264 or H.265 is offered, because that is "
+        + "what this phone encoder can truly write. MKV, WebM and "
+        + "AVI are not shown as fake options.";
+
+    public static final String EXTRACT_TAGS_NOTE =
+        "Title and artist tags are not written, because the Android "
+        + "M4A muxer has no tag API. The file name carries the title.";
+
+    /** AAC source audio can be copied without re-encoding. */
+    public static boolean audioCopyPossible(String audioCodec) {
+        return "audio/mp4a-latm".equals(audioCodec);
+    }
+
+    /**
+     * Stream-copy remux is possible only when the chosen codec is
+     * already the source codec, size stays original, quality is
+     * Original, and audio is AAC or absent.
+     */
+    public static boolean remuxPossible(String sourceCodec,
+                                        boolean chosenH265,
+                                        String audioCodec,
+                                        boolean originalSize,
+                                        boolean originalQuality) {
+        if (!originalSize || !originalQuality) return false;
+        String wanted = chosenH265 ? "video/hevc" : "video/avc";
+        if (!wanted.equals(sourceCodec)) return false;
+        return audioCodec == null || audioCopyPossible(audioCodec);
+    }
+
+    public static final String REMUX_DONE_NOTE =
+        "Stream copy remux: video and audio were copied without "
+        + "re-encoding, so quality is unchanged.";
+    public static final String REMUX_FALLBACK_NOTE =
+        "Stream copy was not possible for this file, so it was "
+        + "re-encoded instead.";
+
+    /**
+     * Result note naming exactly what a safer fallback changed,
+     * so a codec, size, fps or mute change is never silent.
+     */
+    public static String fallbackChangeNote(boolean chosenH265,
+                                            boolean actualH265,
+                                            int chosenW, int chosenH,
+                                            int actualW, int actualH,
+                                            boolean chosenMute,
+                                            boolean actualMute,
+                                            int chosenFps,
+                                            int actualFps) {
+        StringBuilder sb = new StringBuilder();
+        if (chosenH265 != actualH265) {
+            sb.append("codec ").append(chosenH265 ? "H.265" : "H.264")
+                .append(" to ").append(actualH265 ? "H.265" : "H.264");
+        }
+        if (actualW > 0 && actualH > 0
+                && (actualW != chosenW || actualH != chosenH)) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append("size ").append(chosenW).append('x')
+                .append(chosenH).append(" to ").append(actualW)
+                .append('x').append(actualH);
+        }
+        if (chosenMute != actualMute) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(actualMute ? "audio removed for safety"
+                                 : "audio kept");
+        }
+        if (actualFps > 0 && actualFps != chosenFps) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append("framerate to ").append(actualFps).append("fps");
+        }
+        if (sb.length() == 0) {
+            return "Finished with safer encoder settings. ";
+        }
+        return "Finished with safer encoder settings. Changed: "
+            + sb + ". ";
+    }
+
+    // ---- Files sort, type filter, selection ----
+
+    public static final String[] HISTORY_SORTS =
+        {"Newest", "Oldest", "Biggest", "Most saved"};
+    public static final String[] HISTORY_TYPES =
+        {"All types", "Video", "Audio", "GIF"};
+
+    /** Output type from the real file extension. */
+    public static String historyType(String title) {
+        String name = title == null ? "" : title.toLowerCase(Locale.US);
+        if (name.endsWith(".gif")) return "GIF";
+        if (name.endsWith(".m4a") || name.endsWith(".mp3")
+                || name.endsWith(".aac")) return "Audio";
+        return "Video";
+    }
+
+    public static boolean historyTypeMatches(String title,
+                                             String typeFilter) {
+        return typeFilter == null || "All types".equals(typeFilter)
+            || historyType(title).equals(typeFilter);
+    }
+
+    /**
+     * Comparator for Files sorting. Biggest means biggest output,
+     * Most saved means largest input minus output.
+     */
+    public static int historySortCompare(String sort,
+                                         long aTime, long aIn,
+                                         long aOut,
+                                         long bTime, long bIn,
+                                         long bOut) {
+        if ("Oldest".equals(sort)) return Long.compare(aTime, bTime);
+        if ("Biggest".equals(sort)) return Long.compare(bOut, aOut);
+        if ("Most saved".equals(sort)) {
+            return Long.compare(Math.max(0, bIn - bOut),
+                Math.max(0, aIn - aOut));
+        }
+        return Long.compare(bTime, aTime);
+    }
+
+    /** Share mime for a selection: one type, or mixed wildcard. */
+    public static String selectionShareMime(java.util.List<String> titles) {
+        String type = null;
+        if (titles != null) {
+            for (String title : titles) {
+                String t = historyType(title);
+                if (type == null) type = t;
+                else if (!type.equals(t)) return "*/*";
+            }
+        }
+        if ("GIF".equals(type)) return "image/gif";
+        if ("Audio".equals(type)) return "audio/mp4";
+        return "video/mp4";
+    }
+
+    // ---- Smart Scan tiers, sort, selection ----
+
+    public static final String[] SCAN_TIERS =
+        {"All sizes", "Over 500 MB", "100 to 500 MB",
+         "25 to 100 MB", "Under 25 MB"};
+    public static final String[] SCAN_SORTS =
+        {"Biggest", "Smallest", "Longest", "Name"};
+
+    public static String scanTier(long sizeBytes) {
+        if (sizeBytes > 500_000_000L) return "Over 500 MB";
+        if (sizeBytes >= 100_000_000L) return "100 to 500 MB";
+        if (sizeBytes >= 25_000_000L) return "25 to 100 MB";
+        return "Under 25 MB";
+    }
+
+    public static boolean scanTierMatches(long sizeBytes, String tier) {
+        return tier == null || "All sizes".equals(tier)
+            || scanTier(sizeBytes).equals(tier);
+    }
+
+    public static int scanSortCompare(String sort,
+                                      long aSize, long aDuration,
+                                      String aName,
+                                      long bSize, long bDuration,
+                                      String bName) {
+        if ("Smallest".equals(sort)) return Long.compare(aSize, bSize);
+        if ("Longest".equals(sort)) {
+            return Long.compare(bDuration, aDuration);
+        }
+        if ("Name".equals(sort)) {
+            String x = aName == null ? "" : aName;
+            String y = bName == null ? "" : bName;
+            return x.compareToIgnoreCase(y);
+        }
+        return Long.compare(bSize, aSize);
+    }
+
+    // ---- Batch per-item estimate and reorder ----
+
+    /**
+     * Real per-item estimate from the same plan the job will use:
+     * platform target plan, or quality bitrate over real duration.
+     * Never a flat percentage of the input.
+     */
+    public static long batchItemEstimateBytes(long sizeBytes,
+                                              long durationMs,
+                                              int srcW, int srcH,
+                                              int fps,
+                                              boolean usePlatform,
+                                              long limitBytes,
+                                              String quality,
+                                              boolean h265,
+                                              int audioKbps,
+                                              boolean mute) {
+        int audioBps = mute ? 0 : Math.max(0, audioKbps) * 1000;
+        int side = shortSide(srcW, srcH);
+        int effH = effectiveHeight(qualityHeightCap(quality),
+            side > 0 ? side : 1080);
+        if (usePlatform && limitBytes > 0) {
+            TargetPlan plan = planEncode(limitBytes, durationMs,
+                audioBps, mute, srcW, srcH, effH,
+                fps > 0 ? fps : 30, h265);
+            return plan.estimateBytes;
+        }
+        int bitrate = suggestedBitrate(effH, fps > 0 ? fps : 30,
+            h265, quality);
+        long estimate = estimateBytes(bitrate, audioBps, durationMs);
+        // A quality encode planned bigger than the source is shown
+        // at source size, because that is the honest ceiling.
+        return sizeBytes > 0 ? Math.min(estimate, sizeBytes) : estimate;
+    }
+
+    /** Move one list item up or down. Returns the new index. */
+    public static <T> int moveInList(java.util.List<T> list,
+                                     int index, int delta) {
+        if (list == null || index < 0 || index >= list.size()) {
+            return index;
+        }
+        int target = Math.max(0,
+            Math.min(list.size() - 1, index + delta));
+        if (target != index) {
+            T item = list.remove(index);
+            list.add(target, item);
+        }
+        return target;
+    }
+
+    /** Batch item still needs work: waiting, queued or failed. */
+    public static boolean batchItemNeedsRun(String state) {
+        return state == null || "Waiting".equals(state)
+            || "Queued".equals(state) || "Failed".equals(state)
+            || "Cancelled".equals(state);
+    }
+
+    // ---- Speed and Resize ----
+
+    public static final float SPEED_MIN = 0.1f;
+    public static final float SPEED_MAX = 4f;
+
+    public static float clampSpeed(float speed) {
+        float snapped = Math.round(speed * 20f) / 20f;
+        return Math.max(SPEED_MIN, Math.min(SPEED_MAX, snapped));
+    }
+
+    public static String speedLabel(float speed) {
+        return playerSpeedLabel(clampSpeed(speed));
+    }
+
+    /** Exact output size for a percentage resize, never upscale. */
+    public static int[] resizePercentSize(int srcW, int srcH,
+                                          int percent) {
+        int pct = Math.max(5, Math.min(100, percent));
+        int w = srcW > 0 ? srcW : 1280;
+        int h = srcH > 0 ? srcH : 720;
+        return new int[]{evenDown(w * pct / 100.0),
+            evenDown(h * pct / 100.0)};
+    }
+
+    /**
+     * Custom exact size: even numbers, at least 144 on each side,
+     * never larger than the source on either side.
+     */
+    public static int[] customResizeSize(int srcW, int srcH,
+                                         int wantW, int wantH) {
+        int maxW = srcW > 0 ? srcW : 3840;
+        int maxH = srcH > 0 ? srcH : 2160;
+        int w = Math.max(Math.min(144, maxW),
+            Math.min(maxW, wantW));
+        int h = Math.max(Math.min(144, maxH),
+            Math.min(maxH, wantH));
+        return new int[]{evenDown(w), evenDown(h)};
+    }
+
+    public static String resizeExactLabel(int width, int height) {
+        return width + "x" + height;
+    }
+
+    // ---- Share into app ----
+
+    /**
+     * Accepted incoming actions: share one, share many, and
+     * open-with VIEW. A missing mime on VIEW is accepted here and
+     * verified by reading the video, never trusted blindly.
+     */
+    public static boolean shareActionAccepted(String action,
+                                              String mime,
+                                              boolean hasData) {
+        if (!hasData || action == null) return false;
+        if ("android.intent.action.VIEW".equals(action)) {
+            return mime == null || isVideoMime(mime);
+        }
+        if ("android.intent.action.SEND".equals(action)
+                || "android.intent.action.SEND_MULTIPLE"
+                    .equals(action)) {
+            return mime == null || isVideoMime(mime);
+        }
+        return false;
+    }
+
+    // ---- Splash, theme, touch, back preview, haptics ----
+
+    /** No custom splash delay: system splash, then Home at once. */
+    public static final long SPLASH_CUSTOM_DELAY_MS = 0;
+
+    /** Stored theme value Auto is shown as System. */
+    public static String themeDisplayLabel(String stored) {
+        if ("Light".equals(stored)) return "Light";
+        if ("Dark".equals(stored)) return "Dark";
+        return "System";
+    }
+
+    public static boolean themeIsDark(String stored,
+                                      boolean systemDark) {
+        if ("Light".equals(stored)) return false;
+        if ("Dark".equals(stored)) return true;
+        return systemDark;
+    }
+
+    public static final int CHIP_TOUCH_HEIGHT_DP = 48;
+    public static final int TOGGLE_TOUCH_WIDTH_DP = 60;
+    public static final int TOGGLE_TOUCH_HEIGHT_DP = 48;
+    public static final int SLIDER_TOUCH_HEIGHT_DP = 48;
+
+    /**
+     * Predictive back preview travel in dp. Edge 0 is left,
+     * edge 1 is right. Translation only, alpha never changes.
+     */
+    public static float backPreviewTranslationDp(float progress,
+                                                 int swipeEdge) {
+        float p = Math.max(0f, Math.min(1f, progress));
+        float travel = p * 28f;
+        return swipeEdge == 1 ? -travel : travel;
+    }
+
+    public static float backPreviewScale(float progress) {
+        float p = Math.max(0f, Math.min(1f, progress));
+        return 1f - 0.04f * p;
+    }
+
+    /** Distinct success and error haptic kinds. */
+    public static String hapticKindName(boolean success) {
+        return success ? "CONFIRM" : "REJECT";
+    }
+
+    /** Slider tick when the value crosses one detent step. */
+    public static boolean sliderTickDue(float lastTickValue,
+                                        float value, float step) {
+        if (step <= 0) return false;
+        return Math.abs(value - lastTickValue) >= step;
+    }
+
+    // ---- Settings summaries, updates, privacy, about ----
+
+    public static String videoSettingsSummary(boolean h265,
+                                              int height, int fps,
+                                              int targetRatio) {
+        return (h265 ? "H.265" : "H.264") + " · "
+            + (height == 0 ? "Original size" : height + "p")
+            + " · " + (fps == 0 ? "Original fps" : fps + "fps")
+            + " · " + targetRatio + "% target";
+    }
+
+    public static String audioSettingsSummary(int audioKbps,
+                                              boolean mute,
+                                              int volumePercent) {
+        if (mute) return audioKbps + "k · Muted by default";
+        return audioKbps + "k · Volume " + volumePercent + "%";
+    }
+
+    public static String appearanceSummary(String storedTheme,
+                                           boolean haptics,
+                                           boolean reduceMotion) {
+        return themeDisplayLabel(storedTheme) + " theme · Haptics "
+            + (haptics ? "on" : "off") + " · Motion "
+            + (reduceMotion ? "reduced" : "full");
+    }
+
+    /** Default audio aligns with the Medium preset and Extract. */
+    public static final int DEFAULT_AUDIO_KBPS = 192;
+
+    public static final String H265_TRADEOFF_NOTE =
+        "H.265 makes smaller files at the same quality, but encodes "
+        + "slower and some older players cannot play it. H.264 is "
+        + "faster and plays almost everywhere.";
+
+    public static String updateIntervalLine(boolean autoCheck) {
+        return autoCheck
+            ? "Auto check runs on app open and about every 15 "
+                + "minutes in the background. Nothing downloads "
+                + "without your tap."
+            : "Auto check is off. Use Check for updates any time. "
+                + "Nothing downloads without your tap.";
+    }
+
+    public static final String PRIVACY_UPDATED =
+        "Last updated: 29 December 2026";
+    public static final String PRIVACY_URL =
+        "https://github.com/ZyroPrimeTools/zyro-compress"
+        + "/blob/main/PRIVACY.md";
+
+    public static final String[] CHANGELOG_LINES = {
+        "v1.5.0: every tool fixed against top apps, queue, wipe, "
+            + "trim handles, honest sizes and bitrates.",
+        "v1.4.0: top audit fixes, 48dp targets, predictive back, "
+            + "share into app, Files search.",
+        "v1.3.6: back goes one level, readable toggles, equal "
+            + "dialog buttons, player icons.",
+        "v1.3.5: update feed freshness from both sources.",
+        "v1.3.4: Files redesign and safer encoder fallback.",
+        "v1.3.3: premium update banner, resume and notifications.",
+        "v1.3.0: foundation rework, Smart Best and Quality Guard.",
+        "v1.2.0: premium polish from device notes.",
+        "v1.1.0: design board rework, Logo A Liquid Glass.",
+        "v1.0.0: first release, Platform Pass and tools.",
+    };
+
+    public static final String[] LICENSE_LINES = {
+        "AndroidX Media3: Apache License 2.0",
+        "AndroidX Core and Lifecycle: Apache License 2.0",
+        "Guava: Apache License 2.0",
+        "Android platform: Apache License 2.0",
+        "Zyro Compress app code: Developer Z.A.K.",
+    };
 }

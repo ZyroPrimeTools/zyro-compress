@@ -12,7 +12,9 @@ import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.audio.BaseAudioProcessor;
 import androidx.media3.common.audio.SonicAudioProcessor;
+import androidx.media3.effect.Crop;
 import androidx.media3.effect.FrameDropEffect;
+import androidx.media3.effect.GaussianBlurWithFrameOverlaid;
 import androidx.media3.effect.Presentation;
 import androidx.media3.effect.SpeedChangeEffect;
 import androidx.media3.common.util.Clock;
@@ -61,8 +63,17 @@ public final class Engine {
         public float speed = 1f;
         public int volumePercent = 100;
         public boolean cropToFit = false; // aspect ratio crop
+        public int aspect = 0;            // aspect code, 0 original
+        public int fitMode = Logic.FIT_CROP; // crop, blur or matte
+        public float panX = 0f;           // crop pan -1..1
+        public float panY = 0f;
+        public boolean losslessTrim = false; // stream copy if possible
+        public boolean remux = false; // same-codec stream copy convert
+        public boolean audioCopy = false; // AAC extract stream copy
         public boolean softwareCodec = false; // software decoder+encoder
         public boolean hdrSdr = false;    // force HDR input to SDR
+        public String platformName;       // for the Send Ready report
+        public boolean neverBigger = false; // Quick guard
 
         public JobSpec copy() {
             JobSpec s = new JobSpec();
@@ -76,7 +87,12 @@ public final class Engine {
             s.trimStartMs = trimStartMs; s.trimEndMs = trimEndMs;
             s.speed = speed; s.volumePercent = volumePercent;
             s.cropToFit = cropToFit;
+            s.aspect = aspect; s.fitMode = fitMode;
+            s.panX = panX; s.panY = panY;
+            s.losslessTrim = losslessTrim;
+            s.remux = remux; s.audioCopy = audioCopy;
             s.softwareCodec = softwareCodec; s.hdrSdr = hdrSdr;
+            s.platformName = platformName; s.neverBigger = neverBigger;
             return s;
         }
     }
@@ -158,12 +174,62 @@ public final class Engine {
         List<Effect> videoEffects = new ArrayList<>();
         if (spec.targetWidth > 0 && spec.targetHeight > 0
                 && !spec.removeVideo) {
-            // Exact even size, aspect preserved by Logic.encodeSize.
-            videoEffects.add(Presentation.createForWidthAndHeight(
-                spec.targetWidth, spec.targetHeight,
-                spec.cropToFit
-                    ? Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
-                    : Presentation.LAYOUT_SCALE_TO_FIT));
+            if (spec.aspect != 0 && spec.cropToFit
+                    && spec.sourceWidth > 0 && spec.sourceHeight > 0) {
+                // Aspect fit, exactly as previewed on the player.
+                if (spec.fitMode == Logic.FIT_BLUR) {
+                    // Whole frame sharp over a blurred fill of
+                    // itself, then centre-cropped to the target.
+                    float scale = Logic.blurOverlayScale(
+                        spec.sourceWidth, spec.sourceHeight, spec.aspect);
+                    if (scale < 0.999f) {
+                        videoEffects.add(
+                            new GaussianBlurWithFrameOverlaid(
+                                4f, scale, scale));
+                    }
+                    videoEffects.add(Presentation
+                        .createForWidthAndHeight(spec.targetWidth,
+                            spec.targetHeight,
+                            Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+                } else if (spec.fitMode == Logic.FIT_MATTE) {
+                    // Whole frame inside matte bars, nothing cut.
+                    videoEffects.add(Presentation
+                        .createForWidthAndHeight(spec.targetWidth,
+                            spec.targetHeight,
+                            Presentation.LAYOUT_SCALE_TO_FIT));
+                } else {
+                    // Crop at the panned rectangle the user dragged,
+                    // then exact size. Crop uses normalised device
+                    // coordinates, -1..1, y up.
+                    int[] rect = Logic.cropRect(spec.sourceWidth,
+                        spec.sourceHeight, spec.aspect,
+                        spec.panX, spec.panY);
+                    if (rect[2] < spec.sourceWidth
+                            || rect[3] < spec.sourceHeight) {
+                        float left = -1f + 2f * rect[0]
+                            / spec.sourceWidth;
+                        float right = -1f + 2f * (rect[0] + rect[2])
+                            / spec.sourceWidth;
+                        float top = 1f - 2f * rect[1]
+                            / spec.sourceHeight;
+                        float bottom = 1f - 2f * (rect[1] + rect[3])
+                            / spec.sourceHeight;
+                        videoEffects.add(
+                            new Crop(left, right, bottom, top));
+                    }
+                    videoEffects.add(Presentation
+                        .createForWidthAndHeight(spec.targetWidth,
+                            spec.targetHeight,
+                            Presentation.LAYOUT_SCALE_TO_FIT));
+                }
+            } else {
+                // Exact even size, aspect preserved by encodeSize.
+                videoEffects.add(Presentation.createForWidthAndHeight(
+                    spec.targetWidth, spec.targetHeight,
+                    spec.cropToFit
+                        ? Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
+                        : Presentation.LAYOUT_SCALE_TO_FIT));
+            }
         }
         if (spec.frameRate > 0 && !spec.removeVideo) {
             // EditedMediaItem.setFrameRate is ignored for video inputs,
@@ -198,7 +264,8 @@ public final class Engine {
                 spec.targetHeight > 0 ? spec.targetHeight
                     : spec.sourceHeight,
                 spec.frameRate);
-        int safeAudioBitrate = Logic.clampAudioBitrate(spec.audioBitrate);
+        int safeAudioBitrate = Logic.clampAudioBitrate(spec.audioBitrate,
+            maxAacBitrate());
         DefaultEncoderFactory.Builder delegateBuilder =
             new DefaultEncoderFactory.Builder(context).setEnableFallback(true);
         if (safeVideoBitrate > 0 && !spec.removeVideo) {
@@ -332,6 +399,57 @@ public final class Engine {
         return name.startsWith("c2.android") || name.startsWith("OMX.google");
     }
 
+    private static int cachedMaxAac = -1;
+    private static Boolean cachedH265;
+
+    /**
+     * Highest AAC bitrate this phone encoder truly supports, so
+     * a 320k chip is only shown when 320k will really be encoded.
+     */
+    public static int maxAacBitrate() {
+        if (cachedMaxAac > 0) return cachedMaxAac;
+        int best = 192_000;
+        try {
+            android.media.MediaCodecList list = new android.media
+                .MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (!MimeTypes.AUDIO_AAC.equals(type)) continue;
+                    android.media.MediaCodecInfo.CodecCapabilities caps =
+                        info.getCapabilitiesForType(type);
+                    if (caps != null && caps.getAudioCapabilities() != null) {
+                        android.util.Range<Integer> range = caps
+                            .getAudioCapabilities().getBitrateRange();
+                        if (range != null) {
+                            best = Math.max(best, range.getUpper());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        cachedMaxAac = Math.min(Logic.MAX_AUDIO_BITRATE, best);
+        return cachedMaxAac;
+    }
+
+    /** True when this phone has a real H.265 encoder. */
+    public static boolean hasH265Encoder() {
+        if (cachedH265 != null) return cachedH265;
+        boolean found = false;
+        try {
+            android.media.MediaCodecList list = new android.media
+                .MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (MimeTypes.VIDEO_H265.equals(type)) found = true;
+                }
+            }
+        } catch (Exception ignored) {}
+        cachedH265 = found;
+        return found;
+    }
+
     /** Flattened cause chain so the real failing stage is visible. */
     static String flattenChain(Throwable t) {
         StringBuilder sb = new StringBuilder();
@@ -381,18 +499,177 @@ public final class Engine {
     }
 
     /**
+     * Lossless trim by stream copy: MediaExtractor samples written
+     * straight to MediaMuxer, no decode, no re-encode. Only for
+     * MP4-family video with AAC audio; anything else throws so the
+     * caller re-encodes and says so. The start snaps back to the
+     * nearest keyframe, which is the honest price of lossless.
+     * Blocking, call off the main thread.
+     */
+    public File runLosslessTrim(Uri input, long startMs, long endMs,
+                                File output,
+                                ProgressListener listener)
+            throws Exception {
+        return runStreamCopy(input, startMs, endMs, output, listener,
+            true);
+    }
+
+    /**
+     * Stream copy remux or audio extract: samples copied without
+     * decode or re-encode. includeVideo false copies AAC audio
+     * only into an M4A container. Anything the MP4 muxer cannot
+     * hold throws, so the caller re-encodes and says so.
+     */
+    public File runStreamCopy(Uri input, long startMs, long endMs,
+                              File output,
+                              ProgressListener listener,
+                              boolean includeVideo)
+            throws Exception {
+        cancelled = false;
+        if (output.exists() && !output.delete()) {
+            throw new Exception("Could not prepare output file.");
+        }
+        android.media.MediaExtractor extractor =
+            new android.media.MediaExtractor();
+        android.media.MediaMuxer muxer = null;
+        try {
+            extractor.setDataSource(context, input, null);
+            int videoTrack = -1, audioTrack = -1;
+            String videoMime = null, audioMime = null;
+            int rotation = 0;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                android.media.MediaFormat format =
+                    extractor.getTrackFormat(i);
+                String mime = format.getString(
+                    android.media.MediaFormat.KEY_MIME);
+                if (mime == null) continue;
+                if (mime.startsWith("video/") && videoTrack < 0) {
+                    videoTrack = i;
+                    videoMime = mime;
+                    if (format.containsKey(
+                            android.media.MediaFormat.KEY_ROTATION)) {
+                        rotation = format.getInteger(
+                            android.media.MediaFormat.KEY_ROTATION);
+                    }
+                } else if (mime.startsWith("audio/") && audioTrack < 0) {
+                    audioTrack = i;
+                    audioMime = mime;
+                }
+            }
+            if (includeVideo) {
+                if (videoTrack < 0
+                        || !Logic.losslessTrimMimeOk(videoMime,
+                            audioMime)) {
+                    throw new Exception(
+                        "Lossless copy is not possible for this file.");
+                }
+            } else if (audioTrack < 0
+                    || !Logic.audioCopyPossible(audioMime)) {
+                throw new Exception(
+                    "Audio copy is not possible for this file.");
+            }
+            if (includeVideo) extractor.selectTrack(videoTrack);
+            if (audioTrack >= 0) extractor.selectTrack(audioTrack);
+            muxer = new android.media.MediaMuxer(
+                output.getAbsolutePath(),
+                android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int outVideo = includeVideo ? muxer.addTrack(
+                extractor.getTrackFormat(videoTrack)) : -1;
+            int outAudio = audioTrack >= 0
+                ? muxer.addTrack(extractor.getTrackFormat(audioTrack))
+                : -1;
+            if (rotation != 0) muxer.setOrientationHint(rotation);
+            // Snap start back to the keyframe at or before it.
+            extractor.seekTo(startMs * 1000,
+                android.media.MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            muxer.start();
+            int bufferSize = 1024 * 1024;
+            for (int track : new int[]{videoTrack, audioTrack}) {
+                if (track < 0) continue;
+                android.media.MediaFormat format =
+                    extractor.getTrackFormat(track);
+                if (format.containsKey(
+                        android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                    bufferSize = Math.max(bufferSize, Math.min(
+                        8 * 1024 * 1024, format.getInteger(
+                            android.media.MediaFormat
+                                .KEY_MAX_INPUT_SIZE)));
+                }
+            }
+            java.nio.ByteBuffer buffer =
+                java.nio.ByteBuffer.allocate(bufferSize);
+            android.media.MediaCodec.BufferInfo info =
+                new android.media.MediaCodec.BufferInfo();
+            long offsetUs = -1;
+            long endUs = endMs > startMs ? endMs * 1000 : Long.MAX_VALUE;
+            long spanUs = Math.max(1, endUs - startMs * 1000);
+            boolean wroteVideo = false;
+            boolean wroteAudio = false;
+            while (!cancelled) {
+                int track = extractor.getSampleTrackIndex();
+                if (track < 0) break;
+                long ptsUs = extractor.getSampleTime();
+                if (ptsUs > endUs) break;
+                info.offset = 0;
+                info.size = extractor.readSampleData(buffer, 0);
+                if (info.size < 0) break;
+                if (offsetUs < 0) offsetUs = ptsUs;
+                info.presentationTimeUs = Math.max(0, ptsUs - offsetUs);
+                info.flags = extractor.getSampleFlags();
+                muxer.writeSampleData(
+                    track == videoTrack ? outVideo : outAudio,
+                    buffer, info);
+                if (track == videoTrack) wroteVideo = true;
+                if (track == audioTrack) wroteAudio = true;
+                if (listener != null && endUs != Long.MAX_VALUE) {
+                    int pct = (int) Math.max(0, Math.min(100,
+                        (ptsUs - startMs * 1000) * 100 / spanUs));
+                    listener.onProgress(pct);
+                }
+                extractor.advance();
+            }
+            if (cancelled) throw new Exception("Cancelled");
+            if ((includeVideo ? !wroteVideo : !wroteAudio)
+                    || output.length() <= 0) {
+                throw new Exception(
+                    "Stream copy produced no output.");
+            }
+            if (listener != null) listener.onProgress(100);
+            return output;
+        } finally {
+            try { if (muxer != null) muxer.stop(); }
+            catch (Exception ignored) {}
+            try { if (muxer != null) muxer.release(); }
+            catch (Exception ignored) {}
+            extractor.release();
+        }
+    }
+
+    /**
      * Genuine GIF creation: extract real frames from the video and
      * encode them with GifEncoder. Blocking, call off the main thread.
      */
     public File runGif(Uri input, long startMs, int durationSec, int fps,
                        int maxWidth, int srcW, int srcH, File output,
                        ProgressListener listener) throws Exception {
+        return runGif(input, startMs,
+            startMs + durationSec * 1000L, fps, maxWidth, srcW, srcH,
+            256, false, output, listener);
+    }
+
+    /** GIF with exact end trim, colour count and dithering. */
+    public File runGif(Uri input, long startMs, long endMs, int fps,
+                       int maxWidth, int srcW, int srcH, int colors,
+                       boolean dither, File output,
+                       ProgressListener listener) throws Exception {
         cancelled = false;
-        final long[] times = Logic.gifFrameTimes(startMs, durationSec, fps);
+        final long[] times = Logic.gifFrameTimesRange(startMs, endMs,
+            fps);
         final int[] size = Logic.gifSize(srcW, srcH, maxWidth);
         final int w = size[0], h = size[1];
         try (java.io.FileOutputStream out = new java.io.FileOutputStream(output)) {
-            GifEncoder.encode(out, w, h, times.length, Logic.gifDelayCs(fps),
+            GifEncoder.encode(out, w, h, times.length,
+                Logic.gifDelayCs(fps),
                 index -> {
                     if (cancelled) return null;
                     android.graphics.Bitmap frame =
@@ -418,7 +695,7 @@ public final class Engine {
                             (index + 1) * 100 / times.length);
                     }
                     return pixels;
-                });
+                }, colors, dither);
         }
         if (cancelled) throw new Exception("Cancelled");
         if (output.length() <= 0) throw new Exception("GIF came out empty.");

@@ -15,7 +15,7 @@ public class LogicTest {
     }
 
     public static void main(String[] args) {
-        long target16 = 16L * 1024 * 1024;
+        long target16 = 16_000_000L;
         int v = Logic.targetVideoBitrate(target16, 120_000, 128_000);
         long est = Logic.estimateBytes(v, 128_000, 120_000);
         check("whatsapp16mb estimate fits", est <= target16);
@@ -44,13 +44,13 @@ public class LogicTest {
         eq("platform label whatsapp", "WhatsApp 16 MB",
             Logic.PLATFORMS[0].label());
         eq("platform label telegram", "Telegram 2 GB",
-            Logic.PLATFORMS[7].label());
+            Logic.platformByName("Telegram").label());
         eq("platform bytes", target16, Logic.PLATFORMS[0].limitBytes());
 
         eq("format MB", "15.4 MB",
-            Logic.formatBytes((long) (15.4 * 1024 * 1024)));
+            Logic.formatBytes(15_400_000L));
         eq("format GB", "1.80 GB",
-            Logic.formatBytes((long) (1.8 * 1024 * 1024 * 1024)));
+            Logic.formatBytes(1_800_000_000L));
         eq("duration m:ss", "2:14", Logic.formatDuration(134_000));
         eq("duration h:mm:ss", "1:02:03", Logic.formatDuration(3_723_000));
         eq("saved percent", 94, Logic.savedPercent(248, 15));

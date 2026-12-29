@@ -31,13 +31,13 @@ public class ReworkTest {
         // Target presets default + round trip
         Logic.TargetPreset[] tp = Logic.defaultTargetPresets();
         check("target presets count", tp.length == 10);
-        check("github 10mb", tp[0].bytes() == 10L * 1024 * 1024);
+        check("github 10mb", tp[0].bytes() == 10_000_000L);
         Logic.TargetPreset td = Logic.TargetPreset.decode(
             new Logic.TargetPreset("My / App", 12.5).encode());
         check("target preset round trip", td != null
             && td.name.equals("My / App") && td.sizeMb == 12.5);
         check("target gb label",
-            new Logic.TargetPreset("X", 8192).sizeLabel().equals("8 GB"));
+            new Logic.TargetPreset("X", 8000).sizeLabel().equals("8 GB"));
 
         // Filename builder
         Logic.NameContext ctx = new Logic.NameContext();
@@ -131,9 +131,9 @@ public class ReworkTest {
             !Logic.matchesSearch("audio codec", "Audio bitrate mute"));
 
         // Units
-        check("units mb", Logic.formatBytesUnit(16L * 1024 * 1024, "MB")
+        check("units mb", Logic.formatBytesUnit(16_000_000L, "MB")
             .equals("16.0 MB"));
-        check("units auto", Logic.formatBytesUnit(16L * 1024 * 1024, "Auto")
+        check("units auto", Logic.formatBytesUnit(16_000_000L, "Auto")
             .contains("MB"));
 
         System.out.println("ReworkTest: " + passed + " passed, "

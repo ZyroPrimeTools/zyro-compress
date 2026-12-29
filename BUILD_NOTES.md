@@ -916,3 +916,181 @@ then push README.md + update.json (parent prepares feed exact size
 3050858, versionCode 14), verify live. Source without
 README/update.json pushed before release so installed builds never
 see a 404 update.
+
+## v1.5.0 Phase B (3-4): queue/FGS/ETA, wipe, trim, aspect, compare, player
+
+Not published, no version bump (still 1.4.0 / versionCode 14 in
+manifest and gradle). Phase A untouched.
+
+- Activity queue: a second job (compress, tools, GIF, batch items,
+  already-under copy) queues in order instead of being rejected;
+  cap 20 waiting with a plain reason. Queue list in Activity with
+  position, first waiting job shows starts-in from the running
+  job ETA, Remove per job, Cancel all. Failed jobs kept with
+  error, Retry with exact original settings, Dismiss. Batch items
+  all join the queue up front. ETA from real progress speed
+  (recent-sample speed, smoothed, Estimating until enough data)
+  in the job card and notification. Pause is not claimed:
+  Media3 Transformer cannot pause, note says so in Activity.
+- Foreground service JobService with progress notification and
+  Cancel / Cancel all actions (JobActionReceiver, not exported).
+  Android 14 rules at targetSdk 34: FOREGROUND_SERVICE plus
+  FOREGROUND_SERVICE_DATA_SYNC and foregroundServiceType dataSync.
+  The mediaProcessing type and its permission only exist from
+  API 35, so declaring them at compile/target 34 does not even
+  build; switch both when targetSdk reaches 35. Notification
+  permission asked in context when the first job starts.
+- Before/after is a real wipe: same-timestamp frames from both
+  files (half of the shorter duration), after frame clipped at a
+  draggable divider, Before/After labels with measured size and
+  real resolution, same-frame time line. Alpha blend removed.
+- Trim: draggable start/end handles on the filmstrip, player
+  seeks to the dragged handle (throttled), Play selection loops
+  the chosen range, manual m:ss start/end fields with validation,
+  Lossless copy (fast) or Exact re-encode mode. Lossless is a real
+  MediaExtractor to MediaMuxer stream copy for MP4-family video
+  with AAC audio; start snaps to the nearest keyframe and the UI
+  and result note say so. When copy is not possible it re-encodes
+  and the result says that instead. No fake lossless label.
+- Aspect: 4:3 and 21:9 added. Live frame overlay on the player,
+  drag to pan the crop (pan reaches the encoder as a Media3 Crop
+  rectangle), Blur fit (GaussianBlurWithFrameOverlaid sharp frame
+  over blurred fill) and Matte fit (whole frame in bars), output
+  size line. Fallback sizing keeps the previewed aspect size and
+  only scales down; clear-effects step clears aspect too.
+- Compare: drift correction ticker (original is master, follower
+  seeked past 350ms drift), shared seek bar, sound chips with
+  compressed muted by default (never both tracks), size /
+  resolution / length chips read from both files.
+- Player: speed chip 0.5x to 2x (kept in fullscreen), double-tap
+  left/right skip 10s and centre play/pause, single tap shows or
+  hides controls, controls auto-hide after 3s while playing
+  (instant visibility, no alpha fade), buffering spinner from
+  MediaPlayer info codes.
+
+Tests: Fix150BTest 104 new, full suite 636 passed (532 Phase A
+baseline + 104). Compile checked with aapt2 link plus javac
+against android-34 and Media3 deps; build-apk.sh not run so the
+dist v1.4.0 APK is untouched. NOT TESTED on device: foreground
+service survival and notification actions, lossless copy on the
+user's files (keyframe snap, B-frame muxer refusal falls back to
+re-encode), blur fit look, crop pan direction, wipe/trim/compare
+feel, player gestures. Nothing called perfect.
+
+## v1.5.0 Phase C (5-6): GIF/Convert/Files/Scan/Batch, splash/theme/touch
+
+Not published, no version bump (still 1.4.0 / versionCode 14 in
+manifest and gradle). Phase A+B untouched.
+
+- GIF: Floyd-Steinberg dithering toggle, 32/64/128/256 colours with
+  the real palette table size written per frame, exact start and
+  end trim (frame count lands playback on the chosen end), 24fps
+  added, target MB auto plan (colours, width, then fps step down;
+  measured over-target file re-encodes smaller up to 3 times and
+  the note says inside or still over), animated preview at up to
+  320px with same timing, colours and dithering.
+- Convert: only H.264/H.265 MP4 offered with the honest note that
+  MKV/WebM/AVI cannot be written here, no fake chips. Quality
+  Original/High/Balanced/Smallest, bitrate slider, resolution with
+  exact WxH, same-codec original-size AAC stream-copy remux where
+  possible, Convert more videos through the batch queue. Fallback
+  result note names exact codec, size, audio and fps changes.
+- Extract Audio: trim start/end, Fast copy (AAC stream copy) or
+  exact re-encode, tags honestly not written because the Android
+  M4A muxer has no tag API, filename carries the title.
+- Files: sort Newest/Oldest/Biggest/Most saved, type filter
+  Video/Audio/GIF, multi-select checkbox with Share selected
+  (SEND_MULTIPLE with ClipData), Delete selected and Clear, search
+  repaints only the list in place, no screen rebuild.
+- Smart Scan: multi-select checkbox, size tier chips, selected
+  count/total/estimate, Compress selected into Batch, sort
+  Biggest/Smallest/Longest/Name, scroll kept on selection.
+- Batch: Retry failed, Add more videos, Move up/down reorder,
+  real per-item estimate from the actual plan (no flat 55 percent),
+  run skips finished items so retry/add never redoes done work.
+- Splash single: branded system splash (Logo A icon, light and
+  night backgrounds, values-v31), custom splash and its delay
+  removed, Home immediately.
+- Theme default System (stored Auto) for new installs, existing
+  stored choice kept; running app reacts to system light/dark
+  change via onConfigurationChanged and rebuilds in the new
+  palette, tabs keep scroll.
+- 48dp touch targets: chips, toggle 60x48 hit area with 52x32
+  track centred, sliders and player seek, back, hero platform
+  circles, section actions, equal rows, preset tabs, sample and
+  compare buttons. Dialog buttons stay same size.
+- Predictive back preview on API 34 (translation and gentle scale
+  at full opacity, cancel restores), API 33 invoke fallback.
+  Haptic success CONFIRM and error REJECT are distinct, slider
+  detent tick with dedupe.
+- Speed 0.1x to 4x slider plus chips, preview player plays at the
+  chosen speed live. Resize exact WxH display, preset and
+  percentage sizes, custom W/H with exact canvas and no upscale.
+- Share open-with ACTION_VIEW for content and file schemes,
+  ClipData fallback for SEND/SEND_MULTIPLE/VIEW, tool chooser
+  sheet for a single video, multiple still go to Batch.
+- Home duplication removed (each tool once, Platform Pass hero
+  only), Recent tap opens directly and Share button shares, tab
+  scroll saved and restored per tab.
+- Privacy date 29 December 2026 in app and PRIVACY.md, hosted
+  GitHub PRIVACY.md link button. Settings section subtitles show
+  current values. Updates shows What's new from the pending
+  release notes and the exact auto-check interval line. About has
+  Changelog and Open source licenses. Settings Audio mute disables
+  volume with the reason, default bitrate aligned at 192k with
+  Medium preset and Extract. Video helper explains the H.265
+  tradeoff and missing-encoder fallback.
+
+Tests: Fix150CTest 119 new, full suite 755 passed (636 Phase A+B
+baseline + 119). Compile checked with aapt2 link plus javac
+against android-34 and Media3 deps; build-apk.sh not run so the
+dist v1.4.0 APK is untouched. NOT TESTED on device: GIF preview
+and target retry on real files, remux and audio copy on the
+user's files, predictive back feel, system theme switch while
+open, share open-with from gallery, multi-select share targets.
+Nothing called perfect.
+
+## v1.5.0 (versionCode 15): poori fix list ek ek karke
+
+User approved the full TOOL_COMPARE.md fix list. Done in three phases,
+one final APK. Phase A: truth bugs (Extract 320k real with encoder cap
+check, Custom clamp floor with planEncode resolution step-down,
+Advanced bitrate effective line and disabled-in-target with reason,
+decimal MB, fullscreen position resume, preset pipe sanitize and
+duplicate validation, Speed fallback keeps speed), Platform bpp
+step-down and Discord Nitro tiers, Smart Best real fps/source
+bitrate/already-efficient, Quality Guard bpp with one-tap fix, 4s
+sample preview real encode, Exact MB live debounce estimate, Send
+Ready platform and spec row, Quick one-tap and never-bigger original
+copy. Phase B: job queue with ETA, foreground service dataSync
+(mediaProcessing needs targetSdk 35, documented), notification
+Cancel, failed retry; real same-timestamp wipe; Trim handles, seek,
+loop, manual time, lossless stream-copy with honest snap note; Aspect
+overlay pan, Blur and Matte fit, 4:3 and 21:9; Compare drift, shared
+seek, mute; player speed, double-tap skip, auto-hide, buffering.
+Phase C: GIF dithering, colours, target MB, preview, exact end;
+Convert quality/bitrate/exact size/remux, honest formats only;
+Extract trim and fast copy (tags not possible with Android M4A muxer,
+honest note); Files sort, type filter, multi-select, in-place search;
+Smart Scan multi-select, tiers, sort; Batch retry, add, reorder, real
+estimates; single branded splash, System theme default with live
+react, 48dp targets, predictive back preview, success/error haptics,
+Speed 0.1-4x, Resize exact W x H and custom, ACTION_VIEW open-with
+with tool chooser, Home duplication removed, Recent direct open,
+Privacy date and hosted link, Settings value summaries, Updates
+whats-new and interval, About changelog and licenses.
+Not done by decision: FFmpeg full formats and AV1 (separate big
+decision), Extract tags (no muxer API).
+
+Tests: 755/755 (450 previous + Fix150A 82 + Fix150B 104 + Fix150C
+119). APK dist/Zyro-Compress-v1.5.0.apk 3108202 bytes, versionCode
+15, SHA-256 da2aa3ae138539078a0d81493a70834fb06353bc948690a229eea1a9609ce2c0,
+signing certificate identical to v1.3.6, zipalign OK, no em/en dash,
+no green/teal control, English only scan clean. New permissions:
+FOREGROUND_SERVICE and FOREGROUND_SERVICE_DATA_SYNC for the job queue.
+NOT TESTED on device: queue and foreground survival, sample encode,
+wipe/trim/aspect/compare feel, GIF target retry, remux on user files,
+predictive back, theme switch, open-with, core compress on user exact
+video, update banner. Nothing called perfect.
+Publish order: Release v1.5.0 with APK first, then README/update.json
+exact size 3108202 versionCode 15, verify live.

@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
     boolean backNext = false;
     long lastHapticMs = 0;
     String currentTab = "Home";
+    final java.util.Map<String, Integer> tabScroll =
+        new java.util.HashMap<>();
     boolean mainShown = false;
     java.util.List<Uri> pendingShareUris = null;
     long lastJobNotifyMs = 0;
@@ -96,8 +98,39 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Predictive back (Android 13+): same one-level route. */
+    /**
+     * Predictive back: same one-level route, with a real preview.
+     * While the gesture moves, the current screen travels and
+     * scales a little at full opacity, never an alpha ghost.
+     * Cancel restores it exactly; invoke runs the one-level route.
+     */
     void registerPredictiveBack() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                getOnBackInvokedDispatcher()
+                    .registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher
+                        .PRIORITY_DEFAULT,
+                    new android.window.OnBackAnimationCallback() {
+                        @Override public void onBackStarted(
+                                android.window.BackEvent event) {
+                            previewBack(event);
+                        }
+                        @Override public void onBackProgressed(
+                                android.window.BackEvent event) {
+                            previewBack(event);
+                        }
+                        @Override public void onBackCancelled() {
+                            resetBackPreview();
+                        }
+                        @Override public void onBackInvoked() {
+                            resetBackPreview();
+                            onBackPressed();
+                        }
+                    });
+                return;
+            } catch (Exception ignored) {}
+        }
         if (Build.VERSION.SDK_INT < 33) return;
         try {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -106,22 +139,85 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
-    /** Videos shared into Zyro from gallery or other apps. */
+    private void previewBack(android.window.BackEvent event) {
+        if (currentContent == null || backAction == null
+                || !motionEnabled()) return;
+        float progress = event.getProgress();
+        int edge = event.getSwipeEdge();
+        currentContent.setAlpha(Logic.CONTENT_ALPHA);
+        currentContent.setTranslationX(Ui.dp(this,
+            Logic.backPreviewTranslationDp(progress, edge)));
+        float scale = Logic.backPreviewScale(progress);
+        currentContent.setScaleX(scale);
+        currentContent.setScaleY(scale);
+    }
+
+    private void resetBackPreview() {
+        if (currentContent != null) Ui.resetView(currentContent);
+    }
+
+    /** System theme changed while running: react at once. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (prefs == null || !"Auto".equals(prefs.theme())) return;
+        boolean systemDark = (newConfig.uiMode
+            & Configuration.UI_MODE_NIGHT_MASK)
+            == Configuration.UI_MODE_NIGHT_YES;
+        boolean wasDark = palette != null && palette.dark;
+        if (systemDark == wasDark) return;
+        applyTheme();
+        if (!mainShown) return;
+        // Rebuild in the new palette. Tabs keep their scroll;
+        // a sub-screen returns one level, never a half-dark mix.
+        if ("Home".equals(currentRoute)
+                || "Compress".equals(currentRoute)
+                || "Files".equals(currentRoute)
+                || "Settings".equals(currentRoute)
+                || "Activity".equals(currentRoute)) {
+            showMain(currentTab, true);
+        } else if ("SettingsSub".equals(currentRoute)) {
+            showMain("Settings", true);
+        } else if ("Result".equals(currentRoute)) {
+            showMain("Files", true);
+        } else {
+            showMain("Compress", true);
+        }
+    }
+
+    /**
+     * Videos shared or opened into Zyro: SEND, SEND_MULTIPLE and
+     * open-with VIEW, with ClipData as fallback when EXTRA_STREAM
+     * is missing, which some gallery apps do.
+     */
     java.util.List<Uri> shareUrisFrom(Intent intent) {
         if (intent == null) return null;
         String action = intent.getAction();
-        if (!Intent.ACTION_SEND.equals(action)
-                && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return null;
-        if (!Logic.isVideoMime(intent.getType())) return null;
         java.util.List<Uri> out = new ArrayList<>();
-        if (Intent.ACTION_SEND.equals(action)) {
+        if (Intent.ACTION_VIEW.equals(action)) {
+            if (intent.getData() != null) out.add(intent.getData());
+        } else if (Intent.ACTION_SEND.equals(action)) {
             Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (u != null) out.add(u);
-        } else {
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
             java.util.ArrayList<Uri> list =
                 intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
             if (list != null) out.addAll(list);
+        } else {
+            return null;
         }
+        if (out.isEmpty() && intent.getClipData() != null) {
+            android.content.ClipData clip = intent.getClipData();
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri u = clip.getItemAt(i).getUri();
+                if (u != null && !out.contains(u)) out.add(u);
+            }
+        }
+        if (!Logic.shareActionAccepted(action, intent.getType(),
+                !out.isEmpty())) {
+            return null;
+        }
+        for (Uri u : out) persistReadAccess(u);
         return out.isEmpty() ? null : out;
     }
 
@@ -139,7 +235,7 @@ public class MainActivity extends Activity {
                 if (infos.isEmpty()) {
                     toast("That shared video could not be read.");
                 } else if (infos.size() == 1) {
-                    Screens.setup(this, infos.get(0), "Platform");
+                    Screens.toolChooser(this, infos.get(0));
                 } else {
                     Screens.batch(this, infos);
                 }
@@ -147,42 +243,32 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Compression progress and result notification, so a long job
-     *  is visible outside the app like top compressor apps. */
+    /**
+     * Compression progress and result notification, backed by the
+     * foreground service while jobs run or wait, with a real
+     * Cancel action. State 0 running, 1 done, 2 failed.
+     */
     void notifyJob(String tool, int state, long in, long out,
                    int progress) {
         try {
-            android.app.NotificationManager nm =
-                (android.app.NotificationManager)
-                    getSystemService(NOTIFICATION_SERVICE);
-            if (nm == null) return;
-            if (Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(
-                    new android.app.NotificationChannel("compression",
-                        "Compression",
-                        android.app.NotificationManager
-                            .IMPORTANCE_DEFAULT));
+            if (state == 0) {
+                JobService.update(this,
+                    Logic.jobNotificationTitle(tool, 0),
+                    (jobTitle == null || jobTitle.isEmpty() ? ""
+                        : jobTitle + " \u00b7 ")
+                        + Logic.jobForegroundBody(progress, jobEtaMs,
+                            jobQueue.size()),
+                    progress, jobQueue.size());
+            } else if (jobQueue.isEmpty()) {
+                JobService.stop(this);
+                JobService.notifyDone(this,
+                    Logic.jobNotificationTitle(tool, state),
+                    state == 1
+                        ? Logic.jobNotificationBody(in, out, 100)
+                        : "Open Zyro Compress to retry from Activity.");
             }
-            Intent open = new Intent(this, MainActivity.class);
-            open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            android.app.PendingIntent pi =
-                android.app.PendingIntent.getActivity(this, 77, open,
-                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
-                        | android.app.PendingIntent.FLAG_IMMUTABLE);
-            android.app.Notification.Builder b =
-                Build.VERSION.SDK_INT >= 26
-                    ? new android.app.Notification.Builder(this,
-                        "compression")
-                    : new android.app.Notification.Builder(this);
-            b.setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(Logic.jobNotificationTitle(tool, state))
-                .setContentText(Logic.jobNotificationBody(in, out,
-                    progress))
-                .setContentIntent(pi)
-                .setAutoCancel(state != 0)
-                .setOngoing(state == 0);
-            if (state == 0) b.setProgress(100, progress, progress <= 0);
-            nm.notify(7701, b.build());
+            // With jobs still waiting, the next job refreshes the
+            // foreground notification itself. No done flash between.
         } catch (Exception ignored) {}
     }
 
@@ -230,11 +316,45 @@ public class MainActivity extends Activity {
 
     // Job state, shown on setup screens and Activity tab.
     volatile boolean jobRunning = false;
+    volatile boolean sampleRunning = false;
     volatile String jobTitle = "";
     volatile String jobStatus = "";
     volatile int jobProgress = 0;
     volatile String jobError = null;
     volatile boolean cancelRequested = false;
+    // ETA from real progress speed, -1 while estimating.
+    volatile long jobEtaMs = -1;
+    volatile long jobStartedMs = 0;
+    private int etaSamplePercent = 0;
+    private long etaSampleMs = 0;
+    private boolean askedJobNotifPermission = false;
+    String lastActivityQueueSig = "";
+
+    /** One queued or failed job, kept whole so Retry is real. */
+    static final class QueuedJob {
+        Engine.JobSpec spec;
+        Store.VideoInfo info;
+        String toolLabel;
+        String outputName;
+        Long limitBytes;
+        boolean audio;
+        boolean gif;
+        long gifStartMs;
+        long gifEndMs;
+        int gifDurationSec, gifFps, gifWidth;
+        int gifColors = 256;
+        boolean gifDither = false;
+        long gifTargetBytes = 0;
+        JobCallback callback;
+        String error;
+        long queuedAtMs = System.currentTimeMillis();
+    }
+
+    final java.util.List<QueuedJob> jobQueue =
+        java.util.Collections.synchronizedList(new ArrayList<>());
+    final java.util.List<QueuedJob> failedJobs =
+        java.util.Collections.synchronizedList(new ArrayList<>());
+    volatile QueuedJob currentJob = null;
 
     interface JobUiListener { void onJobChanged(); }
     volatile JobUiListener jobUiListener;
@@ -260,6 +380,14 @@ public class MainActivity extends Activity {
         java.io.File tempFile;
         String outputName;
         boolean celebrated;
+        String platformName;
+        long limitBytes;
+        String specLine;
+    }
+
+    interface SampleCallback {
+        void onSample(java.io.File file, long sampleBytes,
+                      long sampleMs, String error);
     }
 
     interface JobCallback {
@@ -287,7 +415,9 @@ public class MainActivity extends Activity {
         pendingUpdateAction = updateActionFrom(getIntent());
         pendingShareUris = shareUrisFrom(getIntent());
         registerPredictiveBack();
-        showSplash();
+        // Single splash: the branded system splash shows while the
+        // app loads, then Home at once. No custom delay screen.
+        showMain("Home");
     }
 
     void applyTheme() {
@@ -375,6 +505,22 @@ public class MainActivity extends Activity {
 
     void hapticTick(View v) {
         emitHaptic(v, HapticFeedbackConstants.CLOCK_TICK);
+    }
+
+    /** Job done: one clear confirm answer, different from error. */
+    void hapticSuccess() {
+        int constant = Build.VERSION.SDK_INT >= 30
+            ? HapticFeedbackConstants.CONFIRM
+            : HapticFeedbackConstants.CONTEXT_CLICK;
+        emitHaptic(root, constant);
+    }
+
+    /** Job failed: one clear reject answer, different from done. */
+    void hapticError() {
+        int constant = Build.VERSION.SDK_INT >= 30
+            ? HapticFeedbackConstants.REJECT
+            : HapticFeedbackConstants.LONG_PRESS;
+        emitHaptic(root, constant);
     }
 
     private void emitHaptic(View v, int constant) {
@@ -662,6 +808,196 @@ public class MainActivity extends Activity {
         engine.cancel();
     }
 
+    /** Cancel every waiting job too; the running one stops now. */
+    void cancelAllJobs() {
+        java.util.List<QueuedJob> waiting;
+        synchronized (jobQueue) {
+            waiting = new ArrayList<>(jobQueue);
+            jobQueue.clear();
+        }
+        cancelJob();
+        for (QueuedJob q : waiting) {
+            if (q.callback != null) {
+                main.post(() -> q.callback.onError(
+                    "Cancelled. Nothing was saved."));
+            }
+        }
+        notifyJobUi();
+        refreshForegroundNotification();
+    }
+
+    /** Remove one waiting job from Activity. */
+    void removeQueuedJob(QueuedJob q) {
+        if (jobQueue.remove(q)) {
+            if (q.callback != null) {
+                main.post(() -> q.callback.onError(
+                    "Removed from the queue."));
+            }
+            notifyJobUi();
+            refreshForegroundNotification();
+        }
+    }
+
+    /** Retry a failed job with its exact original settings. */
+    void retryFailedJob(QueuedJob q) {
+        failedJobs.remove(q);
+        q.error = null;
+        jobError = null;
+        enqueueJob(q);
+    }
+
+    void dismissFailedJob(QueuedJob q) {
+        failedJobs.remove(q);
+        notifyJobUi();
+    }
+
+    /**
+     * Queue entry point: a second job waits its turn instead of
+     * being rejected. Jobs run one at a time, in order, under the
+     * foreground service. Pause is not offered because Media3
+     * Transformer cannot pause; cancel is the honest control.
+     */
+    void enqueueJob(QueuedJob q) {
+        int decision = Logic.queueDecision(
+            jobRunning || sampleRunning || currentJob != null,
+            jobQueue.size());
+        if (decision == Logic.QUEUE_FULL) {
+            toast("Queue is full with " + Logic.MAX_QUEUED_JOBS
+                + " waiting jobs.");
+            if (q.callback != null) {
+                main.post(() -> q.callback.onError(
+                    "Queue is full. Wait for jobs to finish."));
+            }
+            return;
+        }
+        if (decision == Logic.QUEUE_WAIT) {
+            jobQueue.add(q);
+            toast("Added to queue \u00b7 position "
+                + jobQueue.size() + ". It starts on its own.");
+            notifyJobUi();
+            refreshForegroundNotification();
+            return;
+        }
+        startQueuedJob(q);
+    }
+
+    private void startQueuedJob(QueuedJob q) {
+        currentJob = q;
+        cancelRequested = false;
+        jobEtaMs = -1;
+        jobStartedMs = System.currentTimeMillis();
+        etaSamplePercent = 0;
+        etaSampleMs = jobStartedMs;
+        JobService.cancelCurrentHandler = this::cancelJob;
+        JobService.cancelAllHandler = this::cancelAllJobs;
+        // Notification permission in context: a job just started,
+        // so progress and Cancel outside the app make sense now.
+        if (Build.VERSION.SDK_INT >= 33 && !askedJobNotifPermission
+                && checkSelfPermission(
+                    Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+            askedJobNotifPermission = true;
+            try {
+                requestPermissions(new String[]{
+                    Manifest.permission.POST_NOTIFICATIONS}, 1004);
+            } catch (Exception ignored) {}
+        }
+        JobService.start(this,
+            Logic.jobNotificationTitle(q.toolLabel, 0),
+            q.info.name + " \u00b7 "
+                + Logic.jobForegroundBody(0, -1, jobQueue.size()),
+            0, jobQueue.size());
+        if (q.gif) {
+            runGifJobNow(q, q.callback);
+        } else {
+            runJobNow(q.spec, q.info, q.toolLabel, q.outputName,
+                q.limitBytes, q.audio, q.callback);
+        }
+    }
+
+    /**
+     * A job settled: remember failures for Retry, then start the
+     * next waiting job or stop the foreground service.
+     */
+    void onJobSettled(boolean success, String errorMessage) {
+        QueuedJob settled = currentJob;
+        currentJob = null;
+        if (!success && settled != null && !cancelRequested) {
+            settled.error = errorMessage;
+            failedJobs.add(0, settled);
+            while (failedJobs.size() > 10) {
+                failedJobs.remove(failedJobs.size() - 1);
+            }
+        }
+        main.post(() -> {
+            QueuedJob next = null;
+            synchronized (jobQueue) {
+                if (!jobQueue.isEmpty()) next = jobQueue.remove(0);
+            }
+            if (next != null) {
+                startQueuedJob(next);
+            } else if (!jobRunning) {
+                JobService.stop(this);
+            }
+            notifyJobUi();
+        });
+    }
+
+    /** Start the next waiting job when nothing else is encoding. */
+    void drainQueueIfIdle() {
+        main.post(() -> {
+            if (jobRunning || sampleRunning || currentJob != null) {
+                return;
+            }
+            QueuedJob next = null;
+            synchronized (jobQueue) {
+                if (!jobQueue.isEmpty()) next = jobQueue.remove(0);
+            }
+            if (next != null) startQueuedJob(next);
+            notifyJobUi();
+        });
+    }
+
+    /** Progress with ETA from the real recent encoding speed. */
+    void updateJobProgress(int percent) {
+        int pct = Math.max(0, Math.min(100, percent));
+        long now = System.currentTimeMillis();
+        if (pct + 5 < jobProgress) {
+            // A fallback or size retry restarted the encode.
+            jobStartedMs = now;
+            etaSamplePercent = pct;
+            etaSampleMs = now;
+            jobEtaMs = -1;
+        }
+        jobProgress = pct;
+        long fresh = Logic.etaFromSamples(etaSamplePercent,
+            etaSampleMs, pct, now);
+        if (fresh < 0) {
+            fresh = Logic.etaMs(now - jobStartedMs, pct);
+        }
+        if (fresh >= 0) jobEtaMs = Logic.smoothEta(jobEtaMs, fresh);
+        if (pct - etaSamplePercent >= 3 || now - etaSampleMs > 4000) {
+            etaSamplePercent = pct;
+            etaSampleMs = now;
+        }
+        notifyJobUi();
+    }
+
+    private void refreshForegroundNotification() {
+        if (currentJob == null) return;
+        JobService.update(this,
+            Logic.jobNotificationTitle(currentJob.toolLabel, 0),
+            jobTitle + " \u00b7 " + Logic.jobForegroundBody(
+                jobProgress, jobEtaMs, jobQueue.size()),
+            jobProgress, jobQueue.size());
+    }
+
+    /** Queue fingerprint so Activity rebuilds only on real change. */
+    String activityQueueSig() {
+        return jobRunning + "|" + jobQueue.size() + "|"
+            + failedJobs.size() + "|" + jobError;
+    }
+
     /**
      * Full job: transcode, measure real file, one auto retry if over a
      * PASS limit, save to gallery, record history. Callback on main.
@@ -669,10 +1005,21 @@ public class MainActivity extends Activity {
     void executeJob(Engine.JobSpec spec, Store.VideoInfo info, String toolLabel,
                     String outputName, Long limitBytes, boolean audio,
                     JobCallback callback) {
-        if (jobRunning) {
-            toast("Already working on a video.");
-            return;
-        }
+        QueuedJob q = new QueuedJob();
+        q.spec = spec;
+        q.info = info;
+        q.toolLabel = toolLabel;
+        q.outputName = outputName;
+        q.limitBytes = limitBytes;
+        q.audio = audio;
+        q.callback = callback;
+        enqueueJob(q);
+    }
+
+    private void runJobNow(Engine.JobSpec spec, Store.VideoInfo info,
+                           String toolLabel, String outputName,
+                           Long limitBytes, boolean audio,
+                           JobCallback callback) {
         jobRunning = true;
         cancelRequested = false;
         jobError = null;
@@ -693,11 +1040,63 @@ public class MainActivity extends Activity {
                 String fallbackNote = "";
                 Exception lastFailure = null;
                 boolean encoded = false;
+                if ((spec.remux || spec.audioCopy) && !encoded) {
+                    // Same-codec convert or AAC extract by stream
+                    // copy. Failure re-encodes and the note says so.
+                    try {
+                        jobStatus = spec.audioCopy
+                            ? "Copying audio" : "Remuxing";
+                        notifyJobUi();
+                        engine.runStreamCopy(spec.input,
+                            spec.trimStartMs, spec.trimEndMs, tmp,
+                            pct -> updateJobProgress(pct),
+                            !spec.audioCopy);
+                        if (tmp.length() > 0) {
+                            encoded = true;
+                            fallbackNote = (spec.audioCopy
+                                ? "Audio copied without re-encoding. "
+                                : Logic.REMUX_DONE_NOTE + " ");
+                        }
+                    } catch (Exception copyFailed) {
+                        if (cancelRequested) throw copyFailed;
+                        fallbackNote = (spec.audioCopy
+                            ? "Audio copy was not possible, so it "
+                                + "was re-encoded instead. "
+                            : Logic.REMUX_FALLBACK_NOTE + " ");
+                        jobStatus = "Compressing";
+                        jobProgress = 0;
+                        notifyJobUi();
+                    }
+                }
+                if (spec.losslessTrim && !audio && !encoded) {
+                    // Real stream copy when the file allows it.
+                    // Failure falls through to a normal re-encode
+                    // and the result note says so, never fake.
+                    try {
+                        jobStatus = "Lossless copy";
+                        notifyJobUi();
+                        engine.runLosslessTrim(spec.input,
+                            spec.trimStartMs, spec.trimEndMs, tmp,
+                            pct -> updateJobProgress(pct));
+                        if (tmp.length() > 0) {
+                            encoded = true;
+                            fallbackNote = Logic.LOSSLESS_DONE_NOTE
+                                + " ";
+                        }
+                    } catch (Exception losslessFailed) {
+                        if (cancelRequested) throw losslessFailed;
+                        fallbackNote = Logic.LOSSLESS_FALLBACK_NOTE
+                            + " ";
+                        jobStatus = "Compressing";
+                        jobProgress = 0;
+                        notifyJobUi();
+                    }
+                }
                 java.util.List<Logic.FallbackStep> steps =
                     Logic.fallbackSteps(spec.h265, spec.capShortSide,
                         spec.frameRate, spec.volumePercent,
                         info.width, info.height, spec.removeVideo);
-                for (int i = 0; i < steps.size(); i++) {
+                for (int i = 0; !encoded && i < steps.size(); i++) {
                     if (cancelRequested) break;
                     Logic.FallbackStep step = steps.get(i);
                     Engine.JobSpec attempt = spec.copy();
@@ -714,18 +1113,41 @@ public class MainActivity extends Activity {
                         attempt.hdrSdr = step.hdrSdr;
                         if (step.clearEffects) {
                             attempt.cropToFit = false;
-                            attempt.speed = 1f;
+                            attempt.aspect = 0;
                             attempt.volumePercent = 100;
                         }
+                        // Speed is the user's chosen result, never
+                        // an effect a retry may silently reset.
+                        attempt.speed = Logic.fallbackSpeed(spec.speed,
+                            step.clearEffects);
                     }
                     if (!attempt.removeVideo) {
-                        int[] size = Logic.encodeSize(info.width,
-                            info.height, step.capShortSide);
-                        boolean scaled = step.capShortSide > 0
-                            && Logic.shortSide(info.width, info.height)
-                                > step.capShortSide;
-                        attempt.targetWidth = scaled ? size[0] : 0;
-                        attempt.targetHeight = scaled ? size[1] : 0;
+                        if (attempt.aspect != 0
+                                && spec.targetWidth > 0
+                                && spec.targetHeight > 0) {
+                            // Keep the previewed aspect size; safer
+                            // steps only scale it down, never back
+                            // to the source aspect.
+                            int baseShort = Logic.shortSide(
+                                spec.targetWidth, spec.targetHeight);
+                            double scale = step.capShortSide > 0
+                                ? Math.min(1.0, step.capShortSide
+                                    / (double) Math.max(1, baseShort))
+                                : 1.0;
+                            int[] size = Logic.encodeSize(
+                                spec.targetWidth, spec.targetHeight,
+                                (int) Math.round(baseShort * scale));
+                            attempt.targetWidth = size[0];
+                            attempt.targetHeight = size[1];
+                        } else {
+                            int[] size = Logic.encodeSize(info.width,
+                                info.height, step.capShortSide);
+                            boolean scaled = step.capShortSide > 0
+                                && Logic.shortSide(info.width,
+                                    info.height) > step.capShortSide;
+                            attempt.targetWidth = scaled ? size[0] : 0;
+                            attempt.targetHeight = scaled ? size[1] : 0;
+                        }
                     }
                     if (i > 0) {
                         jobStatus = "That setting was refused, retrying: "
@@ -735,8 +1157,7 @@ public class MainActivity extends Activity {
                     }
                     try {
                         engine.run(attempt, tmp, pct -> {
-                            jobProgress = pct;
-                            notifyJobUi();
+                            updateJobProgress(pct);
                             long nowMs = System.currentTimeMillis();
                             if (nowMs - lastJobNotifyMs > 2000) {
                                 lastJobNotifyMs = nowMs;
@@ -748,9 +1169,23 @@ public class MainActivity extends Activity {
                             current = attempt;
                             encoded = true;
                             if (i > 0) {
-                                fallbackNote = "Finished with safer "
-                                    + "encoder settings (" + step.label
-                                    + "). ";
+                                int chosenW = spec.targetWidth > 0
+                                    ? spec.targetWidth : info.width;
+                                int chosenH = spec.targetHeight > 0
+                                    ? spec.targetHeight : info.height;
+                                int actualW = attempt.targetWidth > 0
+                                    ? attempt.targetWidth : info.width;
+                                int actualH = attempt.targetHeight > 0
+                                    ? attempt.targetHeight
+                                    : info.height;
+                                fallbackNote = fallbackNote
+                                    + Logic.fallbackChangeNote(
+                                        spec.h265, attempt.h265,
+                                        chosenW, chosenH,
+                                        actualW, actualH,
+                                        spec.mute, attempt.mute,
+                                        spec.frameRate,
+                                        attempt.frameRate);
                             }
                             break;
                         }
@@ -782,13 +1217,27 @@ public class MainActivity extends Activity {
                     retry.videoBitrate = Logic.retryVideoBitrate(
                         current.videoBitrate, current.audioBitrate,
                         actual, limitBytes);
+                    // Step resolution down too, or the encoder
+                    // floor at this size blocks the correction.
+                    int retrySide = Logic.shortSide(
+                        current.targetWidth > 0 ? current.targetWidth
+                            : info.width,
+                        current.targetHeight > 0 ? current.targetHeight
+                            : info.height);
+                    int lowerCap = Logic.nextLowerCap(retrySide);
+                    if (lowerCap > 0) {
+                        int[] retrySize = Logic.encodeSize(info.width,
+                            info.height, lowerCap);
+                        retry.capShortSide = lowerCap;
+                        retry.targetWidth = retrySize[0];
+                        retry.targetHeight = retrySize[1];
+                    }
                     File retryTmp = new File(getCacheDir(),
                         "job_retry_" + System.currentTimeMillis()
                             + "." + ext);
                     try {
                         engine.run(retry, retryTmp, pct -> {
-                            jobProgress = pct;
-                            notifyJobUi();
+                            updateJobProgress(pct);
                         });
                         if (retryTmp.length() > 0) {
                             // Keep the smaller measured result.
@@ -819,6 +1268,28 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (actual <= 0) throw new Exception("Output file was empty.");
+                boolean originalReturned = false;
+                if (spec.neverBigger && !audio
+                        && Logic.neverBiggerAction(actual, info.sizeBytes,
+                            info.name, ext)
+                            == Logic.NEVER_BIGGER_COPY_ORIGINAL) {
+                    // Quick promise: never hand back a bigger file.
+                    try (java.io.InputStream in = getContentResolver()
+                             .openInputStream(info.uri);
+                         java.io.OutputStream out =
+                             new java.io.FileOutputStream(tmp)) {
+                        if (in == null) throw new Exception("no stream");
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    } catch (Exception copyFailed) {
+                        if (cancelRequested) throw copyFailed;
+                    }
+                    if (tmp.length() == info.sizeBytes) {
+                        actual = tmp.length();
+                        originalReturned = true;
+                    }
+                }
                 boolean autoSave = prefs.autoSave();
                 Uri savedUri = null;
                 File keptTemp = null;
@@ -854,6 +1325,10 @@ public class MainActivity extends Activity {
                     note.append("Still over the limit after retry. "
                         + "Try a smaller target or lower resolution.");
                 }
+                if (originalReturned) {
+                    note.append("Compressed output was not smaller, so "
+                        + "the original copy was saved instead. ");
+                }
                 if (limitBytes == null && !audio && info.sizeBytes > 0
                         && actual > info.sizeBytes) {
                     note.append("Output is larger than the original. "
@@ -884,6 +1359,17 @@ public class MainActivity extends Activity {
                 data.pass = pass;
                 data.note = note.toString().trim();
                 data.inputUri = info.uri;
+                data.platformName = spec.platformName;
+                data.limitBytes = limitBytes == null ? 0 : limitBytes;
+                int specW = current.targetWidth > 0
+                    ? current.targetWidth : info.width;
+                int specH = current.targetHeight > 0
+                    ? current.targetHeight : info.height;
+                data.specLine = Logic.specLine(specW, specH, current.h265,
+                    current.frameRate > 0 ? current.frameRate : info.fps,
+                    current.videoBitrate / 1000,
+                    current.audioBitrate / 1000,
+                    current.mute || audio);
                 data.audio = audio;
                 data.saved = savedUri != null;
                 data.tempFile = keptTemp;
@@ -891,7 +1377,11 @@ public class MainActivity extends Activity {
                 jobRunning = false;
                 notifyJobUi();
                 notifyJob(toolLabel, 1, info.sizeBytes, actual, 100);
-                main.post(() -> callback.onDone(data));
+                onJobSettled(true, null);
+                main.post(() -> {
+                    hapticSuccess();
+                    callback.onDone(data);
+                });
             } catch (Exception e) {
                 jobRunning = false;
                 String msg = cancelRequested
@@ -900,7 +1390,14 @@ public class MainActivity extends Activity {
                                               : e.getMessage());
                 jobError = msg;
                 notifyJobUi();
-                main.post(() -> callback.onError(msg));
+                if (!cancelRequested) {
+                    notifyJob(toolLabel, 2, info.sizeBytes, 0, 0);
+                }
+                onJobSettled(false, msg);
+                main.post(() -> {
+                    if (!cancelRequested) hapticError();
+                    callback.onError(msg);
+                });
             } finally {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
@@ -908,6 +1405,48 @@ public class MainActivity extends Activity {
         });
     }
 
+
+    /**
+     * Real sample preview: encode a true 3-5 second slice with
+     * the exact chosen settings and measure it. The full-size
+     * estimate is scaled from measured bytes, never a formula.
+     */
+    void runSamplePreview(Engine.JobSpec spec, Store.VideoInfo info,
+                          SampleCallback callback) {
+        if (jobRunning || sampleRunning || !jobQueue.isEmpty()) {
+            callback.onSample(null, 0, 0,
+                "A job is already running.");
+            return;
+        }
+        sampleRunning = true;
+        long[] window = Logic.sampleWindow(info.durationMs);
+        Engine.JobSpec sample = spec.copy();
+        sample.trimStartMs = window[0];
+        sample.trimEndMs = window[1];
+        sample.neverBigger = false;
+        executor.execute(() -> {
+            java.io.File tmp = new java.io.File(getCacheDir(),
+                "sample_" + System.currentTimeMillis() + ".mp4");
+            try {
+                engine.run(sample, tmp, null);
+                long bytes = tmp.length();
+                if (bytes <= 0) throw new Exception("empty");
+                sampleRunning = false;
+                drainQueueIfIdle();
+                main.post(() -> callback.onSample(tmp, bytes,
+                    window[2], null));
+            } catch (Exception e) {
+                sampleRunning = false;
+                drainQueueIfIdle();
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+                String msg = e.getMessage() == null
+                    ? "Sample could not be made on this phone."
+                    : e.getMessage();
+                main.post(() -> callback.onSample(null, 0, 0, msg));
+            }
+        });
+    }
 
     /** Output name from the filename builder settings. */
     String buildOutputName(Store.VideoInfo info, String preset,
@@ -961,6 +1500,36 @@ public class MainActivity extends Activity {
     /** GIF job: real frames, real encoder, same result flow. */
     void executeGifJob(Store.VideoInfo info, long startMs, int durationSec,
                        int fps, int maxWidth, JobCallback callback) {
+        executeGifJob(info, startMs, startMs + durationSec * 1000L,
+            fps, maxWidth, 256, false, 0, callback);
+    }
+
+    void executeGifJob(Store.VideoInfo info, long startMs, long endMs,
+                       int fps, int maxWidth, int colors,
+                       boolean dither, long targetBytes,
+                       JobCallback callback) {
+        QueuedJob q = new QueuedJob();
+        q.info = info;
+        q.toolLabel = "To GIF";
+        q.gif = true;
+        q.gifStartMs = startMs;
+        q.gifEndMs = endMs;
+        q.gifDurationSec = (int) Math.max(1,
+            (endMs - startMs) / 1000);
+        q.gifFps = fps;
+        q.gifWidth = maxWidth;
+        q.gifColors = colors;
+        q.gifDither = dither;
+        q.gifTargetBytes = targetBytes;
+        q.callback = callback;
+        enqueueJob(q);
+    }
+
+    private void runGifJobNow(QueuedJob q, JobCallback callback) {
+        Store.VideoInfo info = q.info;
+        long startMs = q.gifStartMs;
+        long endMs = q.gifEndMs > startMs ? q.gifEndMs
+            : startMs + q.gifDurationSec * 1000L;
         jobRunning = true;
         cancelRequested = false;
         jobError = null;
@@ -972,12 +1541,46 @@ public class MainActivity extends Activity {
             File tmp = new File(getCacheDir(),
                 "gif_" + System.currentTimeMillis() + ".gif");
             try {
-                engine.runGif(info.uri, startMs, durationSec, fps, maxWidth,
-                    info.width, info.height, tmp, pct -> {
-                        jobProgress = pct;
-                        notifyJobUi();
-                    });
+                int planFps = q.gifFps;
+                int planWidth = q.gifWidth;
+                int planColors = q.gifColors;
+                if (q.gifTargetBytes > 0) {
+                    int[] plan = Logic.gifPlanForTarget(
+                        q.gifTargetBytes, startMs, endMs, planFps,
+                        planWidth, planColors, q.gifDither,
+                        info.width, info.height);
+                    planFps = plan[0];
+                    planWidth = plan[1];
+                    planColors = plan[2];
+                }
+                engine.runGif(info.uri, startMs, endMs, planFps,
+                    planWidth, info.width, info.height, planColors,
+                    q.gifDither, tmp,
+                    pct -> updateJobProgress(pct));
+                // Target size auto: measure the real file, and if
+                // it is over, encode again one plan step smaller.
+                for (int retry = 0; retry < 3
+                        && q.gifTargetBytes > 0
+                        && tmp.length() > q.gifTargetBytes
+                        && !cancelRequested; retry++) {
+                    int[] next = Logic.gifNextSmallerPlan(planFps,
+                        planWidth, planColors);
+                    if (next[0] == planFps && next[1] == planWidth
+                            && next[2] == planColors) break;
+                    planFps = next[0];
+                    planWidth = next[1];
+                    planColors = next[2];
+                    jobStatus = "Over target, making GIF smaller";
+                    jobProgress = 0;
+                    notifyJobUi();
+                    engine.runGif(info.uri, startMs, endMs, planFps,
+                        planWidth, info.width, info.height,
+                        planColors, q.gifDither, tmp,
+                        pct -> updateJobProgress(pct));
+                }
                 long actual = tmp.length();
+                int fps = planFps;
+                int maxWidth = planWidth;
                 String outputName = buildOutputName(info, "GIF", "gif",
                     0, 0, true, true, 0, fps);
                 ResultData data = new ResultData();
@@ -988,8 +1591,17 @@ public class MainActivity extends Activity {
                 data.outputBytes = actual;
                 data.inputUri = info.uri;
                 data.gif = true;
-                data.note = durationSec + "s · " + fps + "fps · "
-                    + maxWidth + "px wide";
+                data.note = Logic.formatDuration(endMs - startMs)
+                    + " · " + Logic.gifPlanLabel(fps, maxWidth,
+                        planColors, q.gifDither)
+                    + (q.gifTargetBytes > 0
+                        ? (actual <= q.gifTargetBytes
+                            ? " · inside " + Logic.formatBytes(
+                                q.gifTargetBytes) + " target"
+                            : " · still over " + Logic.formatBytes(
+                                q.gifTargetBytes)
+                                + " target at the smallest plan")
+                        : "");
                 if (prefs.autoSave()) {
                     Uri savedUri = Store.saveGifToGallery(
                         this, tmp, outputName);
@@ -1026,7 +1638,12 @@ public class MainActivity extends Activity {
                 }
                 jobRunning = false;
                 notifyJobUi();
-                main.post(() -> callback.onDone(data));
+                notifyJob("To GIF", 1, info.sizeBytes, actual, 100);
+                onJobSettled(true, null);
+                main.post(() -> {
+                    hapticSuccess();
+                    callback.onDone(data);
+                });
             } catch (Exception e) {
                 jobRunning = false;
                 String msg = cancelRequested
@@ -1035,7 +1652,14 @@ public class MainActivity extends Activity {
                                               : e.getMessage());
                 jobError = msg;
                 notifyJobUi();
-                main.post(() -> callback.onError(msg));
+                if (!cancelRequested) {
+                    notifyJob("To GIF", 2, info.sizeBytes, 0, 0);
+                }
+                onJobSettled(false, msg);
+                main.post(() -> {
+                    if (!cancelRequested) hapticError();
+                    callback.onError(msg);
+                });
             } finally {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
@@ -1048,93 +1672,6 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------ splash
-
-    void showSplash() {
-        LinearLayout col = Ui.column(this);
-        col.setGravity(Gravity.CENTER);
-        col.setPadding(Ui.dp(this, 32), 0, Ui.dp(this, 32), 0);
-        Ui.LogoView logo = Ui.logo(this, 152);
-        LinearLayout logoRow = Ui.row(this);
-        logoRow.setGravity(Gravity.CENTER);
-        logoRow.addView(logo);
-        col.addView(logoRow);
-        logo.setElevation(Ui.dp(this, 24));
-        col.addView(Ui.spacer(this, 34));
-
-        LinearLayout nameRow = Ui.row(this);
-        nameRow.setGravity(Gravity.CENTER);
-        nameRow.addView(Ui.text(this, "ZYRO Compress", 33, palette.text, true));
-        nameRow.setAlpha(motionEnabled() ? 0f : 1f);
-        col.addView(nameRow);
-        col.addView(Ui.spacer(this, 7));
-        TextView sub = Ui.text(this, "VIDEO COMPRESSOR", 11.5f, Ui.VIOLET, true);
-        sub.setLetterSpacing(0.32f);
-        sub.setGravity(Gravity.CENTER);
-        sub.setAlpha(motionEnabled() ? 0f : 1f);
-        col.addView(sub);
-        col.addView(Ui.spacer(this, 34));
-
-        FrameLayout track = new FrameLayout(this);
-        track.setBackground(Ui.solid(this, palette.chip, 999));
-        LinearLayout.LayoutParams trackLp = Ui.lp(Ui.dp(this, 168), Ui.dp(this, 4));
-        trackLp.gravity = Gravity.CENTER_HORIZONTAL;
-        track.setLayoutParams(trackLp);
-        View fill = new View(this);
-        fill.setBackground(Ui.gradient(this, 999));
-        fill.setLayoutParams(new FrameLayout.LayoutParams(0,
-            ViewGroup.LayoutParams.MATCH_PARENT));
-        track.addView(fill);
-        col.addView(track);
-        col.addView(Ui.spacer(this, 20));
-        TextView tag = Ui.text(this, "Compress. Share. Anywhere.", 13,
-            palette.muted, false);
-        tag.setGravity(Gravity.CENTER);
-        tag.setAlpha(motionEnabled() ? 0f : 1f);
-        col.addView(tag);
-
-        FrameLayout splashRoot = new FrameLayout(this);
-        splashRoot.addView(col, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT));
-        Ui.WaveView wave = new Ui.WaveView(this);
-        FrameLayout.LayoutParams waveLp = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 130));
-        waveLp.gravity = Gravity.BOTTOM;
-        splashRoot.addView(wave, waveLp);
-        setScreen(splashRoot);
-
-        // Squeeze animation: bars press in, name reveals, line fills.
-        final long start = System.currentTimeMillis() + 90;
-        Runnable anim = new Runnable() {
-            @Override public void run() {
-                float t = Math.min(1f,
-                    (System.currentTimeMillis() - start) / 650f);
-                if (t < 0) t = 0;
-                logo.setSqueeze(t);
-                float nameA = Math.max(0f, Math.min(1f, (t - 0.4f) / 0.6f));
-                nameRow.setAlpha(nameA);
-                sub.setAlpha(nameA);
-                tag.setAlpha(nameA);
-                float load = Math.max(0f, Math.min(1f,
-                    (System.currentTimeMillis() - start - 240) / 900f));
-                FrameLayout.LayoutParams flp =
-                    (FrameLayout.LayoutParams) fill.getLayoutParams();
-                flp.width = (int) (Ui.dp(MainActivity.this, 168) * load);
-                fill.setLayoutParams(flp);
-                if (isFinishing()) return;
-                int total = motionEnabled() ? 1180 : 450;
-                if (System.currentTimeMillis() - start < total) {
-                    main.postDelayed(this, 16);
-                } else {
-                    nameRow.setAlpha(1f);
-                    sub.setAlpha(1f);
-                    tag.setAlpha(1f);
-                    showMain("Home");
-                }
-            }
-        };
-        main.postDelayed(anim, 120);
-    }
 
     // ------------------------------------------------------------ main shell
 
@@ -1153,6 +1690,14 @@ public class MainActivity extends Activity {
         }
         if (mainShown && tab.equals(currentTab) && currentContent != null) {
             refreshNext = true;
+        }
+        // Save the leaving tab scroll, restore the arriving tab.
+        if (mainShown && currentContent != null
+                && !tab.equals(currentTab)) {
+            ScrollView leaving = findScroll(currentContent);
+            if (leaving != null) {
+                tabScroll.put(currentTab, leaving.getScrollY());
+            }
         }
         currentTab = tab;
         if ("Home".equals(tab)) {
@@ -1181,6 +1726,24 @@ public class MainActivity extends Activity {
         shell.addView(content);
         shell.addView(tabBar(tab));
         setScreen(shell);
+        Integer savedScroll = tabScroll.get(tab);
+        if (savedScroll != null && savedScroll > 0) {
+            ScrollView arriving = findScroll(screen);
+            if (arriving != null) {
+                int y = savedScroll;
+                arriving.getViewTreeObserver()
+                    .addOnPreDrawListener(
+                    new android.view.ViewTreeObserver
+                        .OnPreDrawListener() {
+                        @Override public boolean onPreDraw() {
+                            arriving.getViewTreeObserver()
+                                .removeOnPreDrawListener(this);
+                            arriving.scrollTo(0, y);
+                            return true;
+                        }
+                    });
+            }
+        }
         if (!mainShown) {
             mainShown = true;
             main.postDelayed(() -> {
@@ -1203,6 +1766,7 @@ public class MainActivity extends Activity {
         }
         if ("Activity".equals(tab)) {
             lastActivityRunning = jobRunning;
+            lastActivityQueueSig = activityQueueSig();
             // The job card paints progress in place through its own
             // listener. Rebuilding the whole screen per percent was
             // a blink machine; rebuild only when running flips.
@@ -1210,8 +1774,11 @@ public class MainActivity extends Activity {
             jobUiListener = () -> {
                 if (!"Activity".equals(currentTab)) return;
                 if (cardListener != null) cardListener.onJobChanged();
-                if (jobRunning != lastActivityRunning) {
+                if (jobRunning != lastActivityRunning
+                        || !activityQueueSig()
+                            .equals(lastActivityQueueSig)) {
                     lastActivityRunning = jobRunning;
+                    lastActivityQueueSig = activityQueueSig();
                     showMain("Activity", true);
                 }
             };
@@ -1247,6 +1814,7 @@ public class MainActivity extends Activity {
             }
             item.setPadding(Ui.dp(this, 18), Ui.dp(this, 8),
                 Ui.dp(this, 18), Ui.dp(this, 8));
+            item.setMinimumHeight(Ui.dp(this, Ui.TOUCH_MIN));
             item.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             item.addView(sel ? Ui.icon(this, icons[i], 23)
@@ -1881,7 +2449,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (isFinishing() && engine != null) engine.cancel();
+        if (isFinishing()) {
+            // Explicit exit stops work cleanly; leaving to Home or
+            // another app keeps the foreground job running.
+            cancelAllJobs();
+            JobService.stop(this);
+            JobService.cancelCurrentHandler = null;
+            JobService.cancelAllHandler = null;
+            if (engine != null) engine.cancel();
+        }
         super.onDestroy();
     }
 

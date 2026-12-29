@@ -24,6 +24,19 @@ public final class GifEncoder {
     public static void encode(OutputStream out, int width, int height,
                               int frameCount, int delayCs,
                               FrameSource source) throws IOException {
+        encode(out, width, height, frameCount, delayCs, source,
+            256, false);
+    }
+
+    /**
+     * Encode with a real colour count and optional Floyd-Steinberg
+     * dithering. The local colour table written per frame is the
+     * chosen size, so fewer colours truly make a smaller file.
+     */
+    public static void encode(OutputStream out, int width, int height,
+                              int frameCount, int delayCs,
+                              FrameSource source, int maxColors,
+                              boolean dither) throws IOException {
         if (width <= 0 || height <= 0 || frameCount <= 0) {
             throw new IOException("Nothing to encode.");
         }
@@ -46,39 +59,108 @@ public final class GifEncoder {
                 if (i == 0) throw new IOException("No frames could be read.");
                 break;
             }
-            Palette palette = medianCut(pixels, width * height);
-            byte[] indices = new byte[width * height];
-            Map<Integer, Integer> cache = new HashMap<>();
-            for (int px = 0; px < width * height; px++) {
-                int rgb = pixels[px] & 0xFFFFFF;
-                Integer idx = cache.get(rgb);
-                if (idx == null) {
-                    idx = palette.nearest(rgb);
-                    cache.put(rgb, idx);
-                }
-                indices[px] = (byte) (int) idx;
-            }
+            int colors = Logic.normalizeGifColors(maxColors);
+            Palette palette = medianCut(pixels, width * height,
+                colors);
+            byte[] indices = dither
+                ? ditherIndices(pixels, width, height, palette)
+                : nearestIndices(pixels, width * height, palette);
             // Graphic control extension
             out.write(0x21); out.write(0xF9); out.write(4);
             out.write(0); // disposal none, no transparency
             writeShort(out, Math.max(2, delayCs));
             out.write(0);
             out.write(0);
-            // Image descriptor with local colour table (256 entries)
+            // Image descriptor with local colour table at the
+            // chosen size: descriptor low bits are log2(size) - 1.
+            int tableSize = Logic.normalizeGifColors(maxColors);
+            int tableBits = Integer.numberOfTrailingZeros(tableSize);
             out.write(0x2C);
             writeShort(out, 0); writeShort(out, 0);
             writeShort(out, width); writeShort(out, height);
-            out.write(0x87); // local table, 256 colours
-            for (int c = 0; c < 256; c++) {
+            out.write(0x80 | (tableBits - 1));
+            for (int c = 0; c < tableSize; c++) {
                 int rgb = c < palette.colors.length ? palette.colors[c] : 0;
                 out.write((rgb >> 16) & 0xFF);
                 out.write((rgb >> 8) & 0xFF);
                 out.write(rgb & 0xFF);
             }
-            lzw(out, indices, 8);
+            lzw(out, indices, Math.max(2, tableBits));
         }
         out.write(0x3B);
         out.flush();
+    }
+
+    private static byte[] nearestIndices(int[] pixels, int count,
+                                         Palette palette) {
+        byte[] indices = new byte[count];
+        Map<Integer, Integer> cache = new HashMap<>();
+        for (int px = 0; px < count; px++) {
+            int rgb = pixels[px] & 0xFFFFFF;
+            Integer idx = cache.get(rgb);
+            if (idx == null) {
+                idx = palette.nearest(rgb);
+                cache.put(rgb, idx);
+            }
+            indices[px] = (byte) (int) idx;
+        }
+        return indices;
+    }
+
+    /**
+     * Floyd-Steinberg error diffusion: the colour error of each
+     * pixel is pushed to neighbours, so gradients stay smooth
+     * even at 32 colours instead of banding.
+     */
+    private static byte[] ditherIndices(int[] pixels, int width,
+                                        int height,
+                                        Palette palette) {
+        int count = width * height;
+        float[] work = new float[count * 3];
+        for (int i = 0; i < count; i++) {
+            int rgb = pixels[i] & 0xFFFFFF;
+            work[i * 3] = (rgb >> 16) & 0xFF;
+            work[i * 3 + 1] = (rgb >> 8) & 0xFF;
+            work[i * 3 + 2] = rgb & 0xFF;
+        }
+        byte[] indices = new byte[count];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int i = y * width + x;
+                int r = clamp255(Math.round(work[i * 3]));
+                int g = clamp255(Math.round(work[i * 3 + 1]));
+                int b = clamp255(Math.round(work[i * 3 + 2]));
+                int idx = palette.nearest((r << 16) | (g << 8) | b);
+                indices[i] = (byte) idx;
+                int chosen = palette.colors[idx];
+                float er = r - ((chosen >> 16) & 0xFF);
+                float eg = g - ((chosen >> 8) & 0xFF);
+                float eb = b - (chosen & 0xFF);
+                spread(work, width, height, x + 1, y,
+                    er, eg, eb, 7f / 16f);
+                spread(work, width, height, x - 1, y + 1,
+                    er, eg, eb, 3f / 16f);
+                spread(work, width, height, x, y + 1,
+                    er, eg, eb, 5f / 16f);
+                spread(work, width, height, x + 1, y + 1,
+                    er, eg, eb, 1f / 16f);
+            }
+        }
+        return indices;
+    }
+
+    private static int clamp255(int v) {
+        return Math.max(0, Math.min(255, v));
+    }
+
+    private static void spread(float[] work, int width, int height,
+                               int x, int y, float er, float eg,
+                               float eb, float factor) {
+        if (x < 0 || x >= width || y < 0 || y >= height) return;
+        int i = (y * width + x) * 3;
+        work[i] += er * factor;
+        work[i + 1] += eg * factor;
+        work[i + 2] += eb * factor;
     }
 
     // ------------------------------------------------------------ palette
@@ -130,13 +212,18 @@ public final class GifEncoder {
     }
 
     static Palette medianCut(int[] argb, int count) {
+        return medianCut(argb, count, 256);
+    }
+
+    static Palette medianCut(int[] argb, int count, int maxColors) {
         // Sample for speed on large frames.
         int step = Math.max(1, count / 20000);
         Box first = new Box();
         for (int i = 0; i < count; i += step) first.add(argb[i] & 0xFFFFFF);
         List<Box> boxes = new ArrayList<>();
         boxes.add(first);
-        while (boxes.size() < 256) {
+        int limit = Math.max(2, Math.min(256, maxColors));
+        while (boxes.size() < limit) {
             Box target = null;
             for (Box box : boxes) {
                 if (box.pixels.size() > 1 && box.range() > 0

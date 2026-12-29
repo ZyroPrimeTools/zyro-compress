@@ -36,12 +36,34 @@ public final class Store {
         public final int width;
         public final int height;
         public final int bitrate;
+        public final int fps;       // real source frame rate, 0 unknown
+        public final String codec;  // real source codec mime, may be null
+        public final String audioCodec; // real audio mime, may be null
+        public final long dateModifiedMs;
 
         public VideoInfo(Uri uri, String name, long sizeBytes, long durationMs,
                          int width, int height, int bitrate) {
+            this(uri, name, sizeBytes, durationMs, width, height,
+                bitrate, 0, null, null, 0);
+        }
+
+        public VideoInfo(Uri uri, String name, long sizeBytes, long durationMs,
+                         int width, int height, int bitrate, int fps,
+                         String codec) {
+            this(uri, name, sizeBytes, durationMs, width, height,
+                bitrate, fps, codec, null, 0);
+        }
+
+        public VideoInfo(Uri uri, String name, long sizeBytes,
+                         long durationMs, int width, int height,
+                         int bitrate, int fps, String codec,
+                         String audioCodec, long dateModifiedMs) {
             this.uri = uri; this.name = name; this.sizeBytes = sizeBytes;
             this.durationMs = durationMs; this.width = width;
             this.height = height; this.bitrate = bitrate;
+            this.fps = fps; this.codec = codec;
+            this.audioCodec = audioCodec;
+            this.dateModifiedMs = dateModifiedMs;
         }
 
         public String resolutionLabel() {
@@ -62,7 +84,7 @@ public final class Store {
         public Prefs(Context c) {
             sp = c.getSharedPreferences("zyro_compress", Context.MODE_PRIVATE);
         }
-        public String theme() { return sp.getString("theme", "Dark"); }
+        public String theme() { return sp.getString("theme", "Auto"); }
         public void theme(String v) { sp.edit().putString("theme", v).apply(); }
         public String saveFolder() { return sp.getString("saveFolder", "Movies"); }
         public void saveFolder(String v) { sp.edit().putString("saveFolder", v).apply(); }
@@ -74,7 +96,7 @@ public final class Store {
         public void height(int v) { sp.edit().putInt("height", v).apply(); }
         public int fps() { return sp.getInt("fps", 0); }
         public void fps(int v) { sp.edit().putInt("fps", v).apply(); }
-        public int audioKbps() { return sp.getInt("audioKbps", 128); }
+        public int audioKbps() { return sp.getInt("audioKbps", Logic.DEFAULT_AUDIO_KBPS); }
         public void audioKbps(int v) { sp.edit().putInt("audioKbps", v).apply(); }
         public boolean mute() { return sp.getBoolean("mute", false); }
         public void mute(boolean v) { sp.edit().putBoolean("mute", v).apply(); }
@@ -91,6 +113,8 @@ public final class Store {
         public void showBitrate(boolean v) { sp.edit().putBoolean("showBitrate", v).apply(); }
         public boolean showSavedHome() { return sp.getBoolean("showSavedHome", true); }
         public void showSavedHome(boolean v) { sp.edit().putBoolean("showSavedHome", v).apply(); }
+        public boolean quickAutoStart() { return sp.getBoolean("quickAutoStart", false); }
+        public void quickAutoStart(boolean v) { sp.edit().putBoolean("quickAutoStart", v).apply(); }
         public boolean showPresetTabs() { return sp.getBoolean("showPresetTabs", true); }
         public void showPresetTabs(boolean v) { sp.edit().putBoolean("showPresetTabs", v).apply(); }
         public String nameTokens() { return sp.getString("nameTokens", "name,compressed"); }
@@ -198,7 +222,40 @@ public final class Store {
             if (rot == 90 || rot == 270) { int t = w; w = h; h = t; }
             long bitrate = meta(r, MediaMetadataRetriever.METADATA_KEY_BITRATE);
             if (size <= 0 && bitrate > 0) size = bitrate * duration / 8000;
-            return new VideoInfo(uri, name, size, duration, w, h, (int) bitrate);
+            // Real frame rate and codec from the track itself, so
+            // Smart Best and Quick stop guessing.
+            int fps = 0;
+            String codec = null;
+            String audioCodec = null;
+            android.media.MediaExtractor extractor =
+                new android.media.MediaExtractor();
+            try {
+                extractor.setDataSource(context, uri, null);
+                for (int i = 0; i < extractor.getTrackCount(); i++) {
+                    android.media.MediaFormat format =
+                        extractor.getTrackFormat(i);
+                    String mime = format.getString(
+                        android.media.MediaFormat.KEY_MIME);
+                    if (mime != null && mime.startsWith("video/")
+                            && codec == null) {
+                        codec = mime;
+                        if (format.containsKey(
+                                android.media.MediaFormat.KEY_FRAME_RATE)) {
+                            fps = format.getInteger(
+                                android.media.MediaFormat.KEY_FRAME_RATE);
+                        }
+                    } else if (mime != null
+                            && mime.startsWith("audio/")
+                            && audioCodec == null) {
+                        audioCodec = mime;
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                try { extractor.release(); } catch (Exception ignored) {}
+            }
+            return new VideoInfo(uri, name, size, duration, w, h,
+                (int) bitrate, fps, codec, audioCodec, 0);
         } catch (Exception e) {
             return null;
         } finally {
@@ -353,6 +410,7 @@ public final class Store {
             MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.WIDTH,
             MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.DATE_MODIFIED,
         };
         try (Cursor c = context.getContentResolver().query(
                 collection, projection, null, null,
@@ -364,6 +422,8 @@ public final class Store {
             int durI = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION);
             int wI = c.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH);
             int hI = c.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT);
+            int dateI = c.getColumnIndex(
+                MediaStore.Video.Media.DATE_MODIFIED);
             while (c.moveToNext() && out.size() < limit) {
                 long size = c.getLong(sizeI);
                 if (size <= 0) continue;
@@ -371,7 +431,9 @@ public final class Store {
                 out.add(new VideoInfo(
                     ContentUris.withAppendedId(collection, c.getLong(idI)),
                     name == null ? "video.mp4" : name,
-                    size, c.getLong(durI), c.getInt(wI), c.getInt(hI), 0));
+                    size, c.getLong(durI), c.getInt(wI), c.getInt(hI), 0,
+                    0, null, null,
+                    dateI >= 0 ? c.getLong(dateI) * 1000L : 0));
             }
         } catch (Exception ignored) {}
         return out;

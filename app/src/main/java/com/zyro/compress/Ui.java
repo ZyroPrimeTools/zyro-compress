@@ -263,8 +263,11 @@ public final class Ui {
             super(c);
             on = initial;
             fraction = Logic.toggleKnobFraction(initial);
-            setLayoutParams(lp(dp(c, Logic.TOGGLE_WIDTH_DP),
-                dp(c, Logic.TOGGLE_HEIGHT_DP)));
+            // 60x48 hit area, 52x32 track drawn centred inside.
+            setLayoutParams(lp(dp(c, Logic.TOGGLE_TOUCH_WIDTH_DP),
+                dp(c, Logic.TOGGLE_TOUCH_HEIGHT_DP)));
+            setMinimumWidth(dp(c, Logic.TOGGLE_TOUCH_WIDTH_DP));
+            setMinimumHeight(dp(c, Logic.TOGGLE_TOUCH_HEIGHT_DP));
             setContentDescription(initial ? "On" : "Off");
             setClickable(true);
         }
@@ -293,8 +296,15 @@ public final class Ui {
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            float w = getWidth(), h = getHeight();
+            float w = Math.min(getWidth(),
+                dp(getContext(), Logic.TOGGLE_WIDTH_DP));
+            float h = Math.min(getHeight(),
+                dp(getContext(), Logic.TOGGLE_HEIGHT_DP));
+            float left = (getWidth() - w) / 2f;
+            float top = (getHeight() - h) / 2f;
             float r = h / 2f;
+            canvas.save();
+            canvas.translate(left, top);
             if (fraction > 0.02f) {
                 paint.setShader(new LinearGradient(0, 0, w, h,
                     new int[]{BLUE, VIOLET, PINK}, null,
@@ -328,6 +338,7 @@ public final class Ui {
                 canvas.drawLine(cx + s * 0.7f, r - s * 0.7f,
                     cx - s * 0.7f, r + s * 0.7f, paint);
             }
+            canvas.restore();
         }
     }
 
@@ -356,7 +367,7 @@ public final class Ui {
         }
         b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
         LinearLayout.LayoutParams params =
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 44));
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, Logic.CHIP_HEIGHT_DP));
         params.setMargins(0, 0, dp(c, 8), dp(c, 8));
         b.setLayoutParams(params);
         b.setSelected(selected);
@@ -1156,7 +1167,7 @@ public final class Ui {
             palette = p;
             setWillNotDraw(false);
             setContentDescription("Back");
-            setLayoutParams(lp(dp(c, 44), dp(c, 44)));
+            setLayoutParams(lp(dp(c, TOUCH_MIN), dp(c, TOUCH_MIN)));
             setElevation(dp(c, 5));
             IconView chevron = icon(c, "back", 22,
                 p.dark ? Color.WHITE : 0xFF14142E);
@@ -1414,6 +1425,22 @@ public final class Ui {
         private final Uri uri;
         private long lastToggleMs = 0;
         private boolean fullscreenOpen = false;
+        // Speed chip, auto-hide controls, buffering, aspect overlay,
+        // trim selection loop. No alpha animation anywhere: the bar
+        // shows and hides instantly, never a ghost fade.
+        private android.media.MediaPlayer mediaPlayer;
+        private float speed = 1f;
+        private TextView speedChip;
+        private LinearLayout controlBar;
+        private android.widget.ProgressBar bufferingView;
+        private boolean buffering = false;
+        private long lastControlTouchMs =
+            android.os.SystemClock.elapsedRealtime();
+        private AspectOverlay aspectOverlay;
+        private long rangeStartMs = -1;
+        private long rangeEndMs = -1;
+
+        interface PanListener { void onPan(float panX, float panY); }
         /** True while the activity moves this player into a rebuilt
          *  screen, so detach must not kill playback or flash black. */
         boolean reuseDetach = false;
@@ -1424,6 +1451,257 @@ public final class Ui {
             setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(getContext(), heightDp)));
+        }
+
+        /** Seek the preview, used by trim handles and manual time. */
+        public void seekToMs(long ms) {
+            poster.setVisibility(GONE);
+            video.seekTo((int) Math.max(0, ms));
+            showControls();
+            update();
+        }
+
+        public int positionMs() {
+            return Math.max(0, video.getCurrentPosition());
+        }
+
+        public boolean isPlayingNow() { return video.isPlaying(); }
+
+        /** Preview at the chosen Speed tool value, live. */
+        public void setPreviewSpeed(float value) {
+            speed = Logic.clampSpeed(value);
+            if (speedChip != null) {
+                speedChip.setText(Logic.playerSpeedLabel(speed));
+            }
+            applySpeed();
+        }
+
+        public float previewSpeed() { return speed; }
+
+        public void pauseNow() {
+            video.pause();
+            stopRange();
+            showControls();
+            update();
+        }
+
+        /** Play only the trim selection, looping until paused. */
+        public void playRange(long startMs, long endMs) {
+            rangeStartMs = startMs;
+            rangeEndMs = endMs;
+            poster.setVisibility(GONE);
+            video.seekTo((int) Math.max(0, startMs));
+            video.start();
+            showControls();
+            update();
+        }
+
+        public void stopRange() {
+            rangeStartMs = -1;
+            rangeEndMs = -1;
+        }
+
+        public boolean rangeActive() { return rangeEndMs > rangeStartMs
+            && rangeStartMs >= 0; }
+
+        /**
+         * Live aspect preview over the player: crop rectangle with
+         * drag pan, or the sharp-frame rectangle for Blur and
+         * Matte. Aspect 0 clears it.
+         */
+        public void setAspectOverlay(int aspect, int fitMode,
+                                     int srcW, int srcH,
+                                     float panX, float panY,
+                                     PanListener listener) {
+            if (aspect == 0 || srcW <= 0 || srcH <= 0) {
+                if (aspectOverlay != null) {
+                    aspectOverlay.setVisibility(GONE);
+                }
+                return;
+            }
+            if (aspectOverlay == null) {
+                aspectOverlay = new AspectOverlay(getContext());
+                FrameLayout.LayoutParams olp =
+                    new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT);
+                olp.setMargins(0, 0, 0, dp(getContext(), 76));
+                addView(aspectOverlay, olp);
+                // Controls bar stays on top of the overlay.
+                if (controlBar != null) bringChildToFront(controlBar);
+            }
+            aspectOverlay.setVisibility(VISIBLE);
+            aspectOverlay.configure(aspect, fitMode, srcW, srcH,
+                panX, panY, listener);
+        }
+
+        /** Crop and fit frame drawn over the live video. */
+        final class AspectOverlay extends View {
+            private int aspect, fitMode, srcW, srcH;
+            private float panX, panY;
+            private PanListener listener;
+            private float downX, downY, startPanX, startPanY;
+            private boolean dragged;
+            private final Paint scrim = new Paint();
+            private final Paint border = new Paint();
+            private final Paint labelPaint = new Paint();
+
+            AspectOverlay(Context c) {
+                super(c);
+                scrim.setColor(0x8C05050F);
+                border.setColor(VIOLET);
+                border.setStyle(Paint.Style.STROKE);
+                border.setStrokeWidth(dp(c, 2));
+                border.setAntiAlias(true);
+                labelPaint.setColor(Color.WHITE);
+                labelPaint.setTextSize(dp(c, 12));
+                labelPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                labelPaint.setAntiAlias(true);
+                setContentDescription("Aspect preview, drag to pan");
+            }
+
+            void configure(int aspect, int fitMode, int srcW, int srcH,
+                           float panX, float panY,
+                           PanListener listener) {
+                this.aspect = aspect;
+                this.fitMode = fitMode;
+                this.srcW = srcW;
+                this.srcH = srcH;
+                this.panX = panX;
+                this.panY = panY;
+                this.listener = listener;
+                // Blur preview keeps the fill visible under a
+                // lighter scrim; crop and matte mask solidly.
+                scrim.setColor(fitMode == Logic.FIT_BLUR
+                    ? 0x5905050F : 0x8C05050F);
+                invalidate();
+            }
+
+            /** Displayed video rectangle, fit centred in the view. */
+            private RectF videoRect() {
+                float vw = getWidth(), vh = getHeight();
+                float scale = Math.min(vw / srcW, vh / srcH);
+                float w = srcW * scale, h = srcH * scale;
+                float left = (vw - w) / 2f, top = (vh - h) / 2f;
+                return new RectF(left, top, left + w, top + h);
+            }
+
+            private RectF frameRect(RectF video) {
+                if (fitMode == Logic.FIT_CROP) {
+                    int[] r = Logic.cropRect(srcW, srcH, aspect,
+                        panX, panY);
+                    float sx = video.width() / srcW;
+                    float sy = video.height() / srcH;
+                    return new RectF(video.left + r[0] * sx,
+                        video.top + r[1] * sy,
+                        video.left + (r[0] + r[2]) * sx,
+                        video.top + (r[1] + r[3]) * sy);
+                }
+                // Blur and Matte: target frame fills the video
+                // height or width, sharp frame sits inside it.
+                double ratio = Logic.aspectRatio(aspect);
+                float tw, th;
+                if (video.width() / video.height() > ratio) {
+                    th = video.height();
+                    tw = (float) (th * ratio);
+                } else {
+                    tw = video.width();
+                    th = (float) (tw / ratio);
+                }
+                float tl = video.centerX() - tw / 2f;
+                float tt = video.centerY() - th / 2f;
+                float[] inner = Logic.fitInnerRect(srcW, srcH, aspect);
+                return new RectF(tl + inner[0] * tw,
+                    tt + inner[1] * th,
+                    tl + inner[2] * tw,
+                    tt + inner[3] * th);
+            }
+
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                if (srcW <= 0 || getWidth() <= 0) return;
+                RectF video = videoRect();
+                RectF frame = frameRect(video);
+                // Solid scrim outside the kept frame. This is a
+                // static mask, not an animated alpha fade.
+                canvas.drawRect(video.left, video.top,
+                    video.right, frame.top, scrim);
+                canvas.drawRect(video.left, frame.bottom,
+                    video.right, video.bottom, scrim);
+                canvas.drawRect(video.left, frame.top,
+                    frame.left, frame.bottom, scrim);
+                canvas.drawRect(frame.right, frame.top,
+                    video.right, frame.bottom, scrim);
+                canvas.drawRect(frame, border);
+                String label = Logic.aspectLabel(aspect) + " "
+                    + Logic.fitLabel(fitMode)
+                    + (fitMode == Logic.FIT_CROP
+                        ? " \u00b7 drag to pan" : "");
+                float tw = labelPaint.measureText(label)
+                    + dp(getContext(), 16);
+                float lx = Math.max(video.left + dp(getContext(), 8),
+                    Math.min(frame.left + dp(getContext(), 8),
+                        video.right - tw - dp(getContext(), 8)));
+                float ly = Math.max(video.top + dp(getContext(), 8),
+                    frame.top + dp(getContext(), 8));
+                Paint chipBg = new Paint();
+                chipBg.setColor(0xCC0B0B22);
+                chipBg.setAntiAlias(true);
+                canvas.drawRoundRect(lx, ly, lx + tw,
+                    ly + dp(getContext(), 24), dp(getContext(), 12),
+                    dp(getContext(), 12), chipBg);
+                canvas.drawText(label, lx + dp(getContext(), 8),
+                    ly + dp(getContext(), 16), labelPaint);
+            }
+
+            @Override public boolean onTouchEvent(MotionEvent e) {
+                if (fitMode != Logic.FIT_CROP) return false;
+                RectF video = videoRect();
+                int[] r = Logic.cropRect(srcW, srcH, aspect,
+                    panX, panY);
+                float travelX = (srcW - r[2]) * video.width() / srcW;
+                float travelY = (srcH - r[3]) * video.height() / srcH;
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getX();
+                        downY = e.getY();
+                        startPanX = panX;
+                        startPanY = panY;
+                        dragged = false;
+                        if (getParent() != null) {
+                            getParent()
+                                .requestDisallowInterceptTouchEvent(true);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        if (Math.abs(e.getX() - downX) > dp(getContext(), 4)
+                                || Math.abs(e.getY() - downY)
+                                    > dp(getContext(), 4)) {
+                            dragged = true;
+                        }
+                        if (dragged) {
+                            panX = Logic.panAfterDrag(startPanX,
+                                e.getX() - downX, travelX);
+                            panY = Logic.panAfterDrag(startPanY,
+                                e.getY() - downY, travelY);
+                            invalidate();
+                            if (listener != null) {
+                                listener.onPan(panX, panY);
+                            }
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (getParent() != null) {
+                            getParent()
+                                .requestDisallowInterceptTouchEvent(false);
+                        }
+                        if (!dragged) toggle();
+                        return true;
+                    default:
+                        return super.onTouchEvent(e);
+                }
+            }
         }
 
         public PlayerView(Context c, Palette p, Uri uri, int heightDp) {
@@ -1454,12 +1732,16 @@ public final class Ui {
             }).start();
 
             LinearLayout bar = column(c);
+            controlBar = bar;
             bar.setBackground(solid(c, 0xCC0B0B22, 0));
             bar.setPadding(dp(c, 12), dp(c, 2), dp(c, 12), dp(c, 8));
             seek = new SeekBar(c);
             styleSeekBar(seek);
             seek.setMax(1000);
             seek.setContentDescription("Seek");
+            seek.setLayoutParams(lp(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(c, Logic.SLIDER_TOUCH_HEIGHT_DP)));
             bar.addView(seek);
             LinearLayout controls = row(c);
             controls.setGravity(Gravity.CENTER_VERTICAL);
@@ -1472,7 +1754,24 @@ public final class Ui {
             pressable(playBtn);
             View fwd = iconCtrl(c, "forward", "Forward 10 seconds");
             time = text(c, "0:00 / 0:00", 12, Color.WHITE, true);
-            time.setPadding(dp(c, 10), 0, dp(c, 10), 0);
+            time.setSingleLine(true);
+            time.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            time.setPadding(dp(c, 8), 0, dp(c, 8), 0);
+            speedChip = text(c, Logic.playerSpeedLabel(speed), 12.5f,
+                Color.WHITE, true);
+            speedChip.setGravity(Gravity.CENTER);
+            speedChip.setMinHeight(dp(c, TOUCH_MIN));
+            speedChip.setMinWidth(dp(c, 52));
+            speedChip.setPadding(dp(c, 8), 0, dp(c, 8), 0);
+            speedChip.setBackground(solid(c, 0x33FFFFFF, 999));
+            speedChip.setContentDescription("Playback speed");
+            pressable(speedChip);
+            speedChip.setOnClickListener(v -> {
+                speed = Logic.nextPlayerSpeed(speed);
+                speedChip.setText(Logic.playerSpeedLabel(speed));
+                applySpeed();
+                showControls();
+            });
             View full = iconCtrl(c, "fullscreen", "Fullscreen");
             controls.addView(back);
             controls.addView(playBtn);
@@ -1481,6 +1780,7 @@ public final class Ui {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             time.setLayoutParams(tlp);
             controls.addView(time);
+            controls.addView(speedChip);
             controls.addView(full);
             bar.addView(controls);
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
@@ -1490,17 +1790,64 @@ public final class Ui {
             setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(c, heightDp)));
 
-            back.setOnClickListener(v -> skip(-10_000));
-            fwd.setOnClickListener(v -> skip(10_000));
+            bufferingView = new android.widget.ProgressBar(c);
+            bufferingView.getIndeterminateDrawable().setColorFilter(
+                VIOLET, android.graphics.PorterDuff.Mode.SRC_IN);
+            bufferingView.setVisibility(GONE);
+            bufferingView.setContentDescription("Buffering");
+            FrameLayout.LayoutParams bufLp = new FrameLayout.LayoutParams(
+                dp(c, 44), dp(c, 44), Gravity.CENTER);
+            addView(bufferingView, bufLp);
+            bringChildToFront(controlBar);
+
+            back.setOnClickListener(v -> { showControls(); skip(-10_000); });
+            fwd.setOnClickListener(v -> { showControls(); skip(10_000); });
             playBtn.setOnClickListener(v -> toggle());
-            video.setOnClickListener(v -> toggle());
+            // Single tap shows or hides controls, double tap left or
+            // right skips 10 seconds, double tap centre plays/pauses.
+            android.view.GestureDetector gestures =
+                new android.view.GestureDetector(c,
+                    new android.view.GestureDetector
+                        .SimpleOnGestureListener() {
+                        @Override public boolean onDown(MotionEvent e) {
+                            return true;
+                        }
+                        @Override public boolean onSingleTapConfirmed(
+                                MotionEvent e) {
+                            if (controlBar.getVisibility() == VISIBLE
+                                    && video.isPlaying()) {
+                                hideControls();
+                            } else {
+                                showControls();
+                            }
+                            return true;
+                        }
+                        @Override public boolean onDoubleTap(
+                                MotionEvent e) {
+                            int skipMs = Logic.doubleTapSkipMs(
+                                e.getX(), getWidth());
+                            showControls();
+                            if (skipMs == 0) toggle();
+                            else skip(skipMs);
+                            return true;
+                        }
+                    });
+            android.view.View.OnTouchListener gestureTouch = (v, e) ->
+                gestures.onTouchEvent(e);
+            video.setOnTouchListener(gestureTouch);
+            poster.setOnTouchListener(gestureTouch);
             full.setOnClickListener(v -> fullscreen(c));
             video.setOnPreparedListener(mp -> {
+                mediaPlayer = mp;
+                applySpeed();
                 mp.setOnInfoListener((player, what, extra) -> {
                     if (what == android.media.MediaPlayer
                             .MEDIA_INFO_VIDEO_RENDERING_START) {
                         poster.setVisibility(GONE);
                     }
+                    buffering = Logic.bufferingFromInfo(what, buffering);
+                    bufferingView.setVisibility(
+                        buffering ? VISIBLE : GONE);
                     return false;
                 });
                 if (video.getCurrentPosition() == 0) video.seekTo(1);
@@ -1532,6 +1879,7 @@ public final class Ui {
                     }
                     @Override public void onStartTrackingTouch(SeekBar s) {
                         scrubbing = true;
+                        showControls();
                     }
                     @Override public void onStopTrackingTouch(SeekBar s) {
                         scrubbing = false;
@@ -1567,10 +1915,43 @@ public final class Ui {
 
         private final Runnable ticker = new Runnable() {
             @Override public void run() {
+                if (rangeActive() && video.isPlaying()
+                        && Logic.trimLoopRestart(
+                            video.getCurrentPosition(),
+                            rangeStartMs, rangeEndMs)) {
+                    video.seekTo((int) rangeStartMs);
+                }
+                if (Logic.controlsHideDue(video.isPlaying(),
+                        lastControlTouchMs,
+                        android.os.SystemClock.elapsedRealtime())) {
+                    hideControls();
+                }
                 update();
                 handler.postDelayed(this, 500);
             }
         };
+
+        private void showControls() {
+            lastControlTouchMs =
+                android.os.SystemClock.elapsedRealtime();
+            if (controlBar != null) {
+                controlBar.setVisibility(VISIBLE);
+            }
+        }
+
+        private void hideControls() {
+            if (controlBar != null && video.isPlaying()) {
+                controlBar.setVisibility(GONE);
+            }
+        }
+
+        private void applySpeed() {
+            if (mediaPlayer == null) return;
+            try {
+                mediaPlayer.setPlaybackParams(
+                    mediaPlayer.getPlaybackParams().setSpeed(speed));
+            } catch (Exception ignored) {}
+        }
 
         private void update() {
             int dur = Math.max(0, video.getDuration());
@@ -1590,7 +1971,13 @@ public final class Ui {
                 return;
             }
             poster.setVisibility(GONE);
-            if (video.isPlaying()) video.pause(); else video.start();
+            if (video.isPlaying()) {
+                video.pause();
+                stopRange();
+            } else {
+                video.start();
+            }
+            showControls();
             update();
         }
 
@@ -1628,13 +2015,26 @@ public final class Ui {
             });
             big.setOnErrorListener((mp, what, extra) -> true);
             big.setOnPreparedListener(mp -> {
+                try {
+                    mp.setPlaybackParams(
+                        mp.getPlaybackParams().setSpeed(speed));
+                } catch (Exception ignored) {}
                 big.seekTo(pos);
                 if (wasPlaying) big.start();
             });
             dialog.setOnDismissListener(d -> {
                 fullscreenOpen = false;
+                // Resume where fullscreen actually reached, not
+                // where inline playback was before it opened.
+                int returnPos = Logic.fullscreenReturnPosition(pos,
+                    big.getCurrentPosition(), big.getDuration());
+                boolean resume = big.isPlaying() || wasPlaying;
                 big.stopPlayback();
-                video.seekTo(pos);
+                video.seekTo(returnPos);
+                if (resume) {
+                    poster.setVisibility(GONE);
+                    video.start();
+                }
                 update();
             });
             dialog.setContentView(root);

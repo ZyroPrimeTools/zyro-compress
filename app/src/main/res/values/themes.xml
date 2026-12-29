@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Brand window background matching the System theme, so
+         the system splash and first Home frame agree. Logo A is
+         the launcher icon the system splash shows. -->
     <style name="Theme.ZyroCompress" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0A0A1E</item>
-        <item name="android:statusBarColor">#0A0A1E</item>
-        <item name="android:navigationBarColor">#0A0A1E</item>
+        <item name="android:windowBackground">#F4F5FC</item>
+        <item name="android:statusBarColor">#F4F5FC</item>
+        <item name="android:navigationBarColor">#E9EBF8</item>
     </style>
 </resources>

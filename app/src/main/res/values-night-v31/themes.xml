@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Single branded system splash: Logo A icon on the theme
+         background, then Home immediately. No custom splash. -->
+    <style name="Theme.ZyroCompress" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B0B22</item>
+        <item name="android:statusBarColor">#0B0B22</item>
+        <item name="android:navigationBarColor">#070714</item>
+        <item name="android:windowSplashScreenBackground">#0B0B22</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenAnimationDuration">200</item>
+    </style>
+</resources>
