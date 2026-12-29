@@ -115,6 +115,7 @@ if [ -z "$KEYSTORE_PASSWORD" ] && [ -f "$CRED_FILE" ]; then
       KEYSTORE_PASSWORD) KEYSTORE_PASSWORD="$v" ;;
       KEY_PASSWORD) KEY_PASSWORD="$v" ;;
       KEY_ALIAS) KEY_ALIAS="$v" ;;
+      EXPECTED_CERT_SHA256) EXPECTED_CERT_SHA256="$v" ;;
     esac
   done < "$CRED_FILE"
 fi
@@ -130,15 +131,32 @@ if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
   echo "Fail-closed: restore credentials outside the project." >&2
   exit 1
 fi
+if [ -z "$EXPECTED_CERT_SHA256" ]; then
+  echo "Expected original signing certificate SHA-256 is missing." >&2
+  echo "Fail-closed: set EXPECTED_CERT_SHA256 in the environment or credentials file." >&2
+  exit 1
+fi
+export KEYSTORE_PASSWORD KEY_PASSWORD
 echo "signing with: $KEYSTORE (alias $KEY_ALIAS)"
-"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass "pass:$KEYSTORE_PASSWORD" \
-  --ks-key-alias "$KEY_ALIAS" --key-pass "pass:$KEY_PASSWORD" \
+"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass "env:KEYSTORE_PASSWORD" \
+  --ks-key-alias "$KEY_ALIAS" --key-pass "env:KEY_PASSWORD" \
   --out "$APK" "$OUT/apk/aligned.apk"
 
 echo "== verify =="
-"$BT/apksigner" verify --verbose "$APK" | head -3
+"$BT/apksigner" verify --verbose --print-certs "$APK" > "$OUT/apk/signature.txt"
+cat "$OUT/apk/signature.txt" | head -8
+ACTUAL_CERT="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' \
+  "$OUT/apk/signature.txt" | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+EXPECTED_CERT="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+[ -n "$ACTUAL_CERT" ] && [ "$ACTUAL_CERT" = "$EXPECTED_CERT" ] || {
+  echo "Signing certificate does not match the original app certificate." >&2
+  exit 1
+}
 "$BT/zipalign" -c 4 "$APK" && echo "zipalign OK"
-"$BT/aapt2" dump badging "$APK" | head -8
+BADGING="$("$BT/aapt2" dump badging "$APK")"
+echo "$BADGING" | head -8
+echo "$BADGING" | grep -q "package: name='com.zyro.compress' versionCode='22' versionName='1.7.0'"
+echo "$BADGING" | grep -q "targetSdkVersion:'36'"
 echo "-- permissions --"
 "$BT/aapt2" dump permissions "$APK" || true
 ls -lh "$APK"
