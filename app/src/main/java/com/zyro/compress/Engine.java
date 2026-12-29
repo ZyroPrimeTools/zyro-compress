@@ -70,7 +70,7 @@ public final class Engine {
         public boolean losslessTrim = false; // stream copy if possible
         public boolean remux = false; // same-codec stream copy convert
         public boolean audioCopy = false; // AAC extract stream copy
-        public boolean softwareCodec = false; // software decoder+encoder
+        public boolean softwareDecoder = false; // software decoder only
         public boolean hdrSdr = false;    // force HDR input to SDR
         public String platformName;       // for the Send Ready report
         public boolean neverBigger = false; // Quick guard
@@ -91,7 +91,7 @@ public final class Engine {
             s.panX = panX; s.panY = panY;
             s.losslessTrim = losslessTrim;
             s.remux = remux; s.audioCopy = audioCopy;
-            s.softwareCodec = softwareCodec; s.hdrSdr = hdrSdr;
+            s.softwareDecoder = softwareDecoder; s.hdrSdr = hdrSdr;
             s.platformName = platformName; s.neverBigger = neverBigger;
             return s;
         }
@@ -342,7 +342,7 @@ public final class Engine {
                 context,
                 new DefaultDecoderFactory.Builder(context)
                     .setEnableDecoderFallback(true)
-                    .setMediaCodecSelector(spec.softwareCodec
+                    .setMediaCodecSelector(spec.softwareDecoder
                         ? softwareDecoderSelector()
                         : MediaCodecSelector.DEFAULT)
                     .build(),
