@@ -9,9 +9,9 @@ CENTRAL = "https://repo1.maven.org/maven2"
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
 
 SEEDS = [
-    ("androidx.media3", "media3-transformer", "1.4.1"),
-    ("androidx.media3", "media3-effect", "1.4.1"),
-    ("androidx.media3", "media3-common", "1.4.1"),
+    ("androidx.media3", "media3-transformer", "1.11.2"),
+    ("androidx.media3", "media3-effect", "1.11.2"),
+    ("androidx.media3", "media3-common", "1.11.2"),
 ]
 
 # Compile-only annotation jars not needed at runtime / dex time.
