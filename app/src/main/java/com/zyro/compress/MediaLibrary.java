@@ -106,12 +106,14 @@ final class MediaLibrary {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         sortRow.addView(count);
         final String[] sort = {"Newest"};
+        final Runnable[] refreshList = new Runnable[1];
         final TextView[] sortButtonHolder = new TextView[1];
         TextView sortButton = Ui.tonalButton(a, a.palette, "Newest", v -> {
             sort[0] = "Biggest".equals(sort[0]) ? "Name" :
                 "Name".equals(sort[0]) ? "Longest" :
                 "Longest".equals(sort[0]) ? "Newest" : "Biggest";
             sortButtonText(sortButtonHolder[0], sort[0]);
+            if (refreshList[0] != null) refreshList[0].run();
         });
         sortButtonHolder[0] = sortButton;
         sortRow.addView(sortButton);
@@ -217,6 +219,7 @@ final class MediaLibrary {
             }
         };
 
+        refreshList[0] = renderRef[0];
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
             @Override public void onTextChanged(CharSequence s, int st, int before, int count) { renderRef[0].run(); }
