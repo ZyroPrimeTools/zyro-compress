@@ -106,13 +106,14 @@ final class MediaLibrary {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         sortRow.addView(count);
         final String[] sort = {"Newest"};
+        final TextView[] sortButtonHolder = new TextView[1];
         TextView sortButton = Ui.tonalButton(a, a.palette, "Newest", v -> {
             sort[0] = "Biggest".equals(sort[0]) ? "Name" :
                 "Name".equals(sort[0]) ? "Longest" :
                 "Longest".equals(sort[0]) ? "Newest" : "Biggest";
             sortButtonText(sortButtonHolder[0], sort[0]);
         });
-        final TextView[] sortButtonHolder = {sortButton};
+        sortButtonHolder[0] = sortButton;
         sortRow.addView(sortButton);
         shell.addView(sortRow);
         shell.addView(Ui.spacer(a, 8));
@@ -150,7 +151,8 @@ final class MediaLibrary {
 
         final List<Item> all = new ArrayList<>();
         final Set<Uri> selected = new LinkedHashSet<>();
-        Runnable render = () -> {
+        final Runnable[] renderRef = new Runnable[1];
+        renderRef[0] = () -> {
             list.removeAllViews();
             List<Item> visible = new ArrayList<>();
             String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
@@ -209,7 +211,7 @@ final class MediaLibrary {
                     selectedLabel.setText(multi ? selected.size() + " selected"
                         : selected.isEmpty() ? "Select one video" : "1 selected");
                     next.setEnabled(!selected.isEmpty());
-                    render.run();
+                    renderRef[0].run();
                 });
                 list.addView(row);
             }
@@ -217,7 +219,7 @@ final class MediaLibrary {
 
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
-            @Override public void onTextChanged(CharSequence s, int st, int before, int count) { render.run(); }
+            @Override public void onTextChanged(CharSequence s, int st, int before, int count) { renderRef[0].run(); }
             @Override public void afterTextChanged(Editable s) {}
         });
 
@@ -226,7 +228,7 @@ final class MediaLibrary {
             a.main.post(() -> {
                 if (!dialog.isShowing() && dialog.getWindow() == null) return;
                 all.addAll(loaded);
-                render.run();
+                renderRef[0].run();
             });
         });
 
