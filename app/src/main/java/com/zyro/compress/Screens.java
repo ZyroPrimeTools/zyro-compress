@@ -517,6 +517,10 @@ final class Screens {
 
     // ------------------------------------------------------------ Home
 
+    /**
+     * Home vNext: a quieter professional media studio.
+     * Keep every existing action wired to its existing engine path.
+     */
     static View home(MainActivity a) {
         LinearLayout page = Ui.column(a);
         page.addView(a.header(""));
@@ -530,165 +534,138 @@ final class Screens {
             pctSum += Logic.savedPercent(e.inputBytes, e.outputBytes);
         }
 
-        if (a.prefs.showSavedHome()) {
-            LinearLayout stats = Ui.card(a, a.palette);
-            stats.setPadding(Ui.dp(a, 16), Ui.dp(a, 14),
-                Ui.dp(a, 16), Ui.dp(a, 14));
-            LinearLayout statsRow = Ui.row(a);
-            statsRow.addView(Ui.iconTile2(a, a.palette, "gauge", 46));
-            statsRow.addView(Ui.hSpacer(a, 14));
-            LinearLayout statsCol = Ui.column(a);
-            statsCol.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            statsCol.addView(Ui.text(a,
-                history.isEmpty() ? "0 MB"
-                    : Logic.formatBytesUnit(saved, a.prefs.units()),
-                21, a.palette.text, true));
-            statsCol.addView(Ui.text(a,
-                history.isEmpty() ? "Space saved"
-                    : "Space saved · " + history.size() + " videos · "
-                        + (pctSum / history.size()) + "% avg",
-                12, Ui.VIOLET, false));
-            statsRow.addView(statsCol);
-            TextView view = Ui.text(a, "View  ›", 12.5f, a.palette.text, true);
-            view.setBackground(Ui.slimSurface(a,
-                Ui.glass(a, a.palette, 999),
-                Logic.TONAL_VISUAL_INSET_DP));
-            view.setGravity(Gravity.CENTER);
-            view.setMinHeight(Ui.dp(a, Ui.TOUCH_MIN));
-            view.setPadding(Ui.dp(a, 15), Ui.dp(a, 9),
-                Ui.dp(a, 15), Ui.dp(a, 9));
-            view.setContentDescription("View saved space");
-            Ui.ripple(view, a.palette, 999);
-            Ui.pressable(view);
-            view.setOnClickListener(v -> {
-                a.hapticTick(v);
-                a.showMain("Files");
-            });
-            statsRow.addView(view);
-            stats.addView(statsRow);
-            col.addView(stats);
-            col.addView(Ui.spacer(a, 14));
-        }
+        // Primary action: make the most common job obvious immediately.
+        LinearLayout hero = Ui.card(a, a.palette);
+        hero.setPadding(Ui.dp(a, 18), Ui.dp(a, 18),
+            Ui.dp(a, 18), Ui.dp(a, 18));
+        LinearLayout heroTop = Ui.row(a);
+        heroTop.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout heroCopy = Ui.column(a);
+        heroCopy.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        heroCopy.addView(Ui.spacedLabel(a, "YOUR MEDIA STUDIO",
+            10.5f, a.palette.muted, 0.16f));
+        heroCopy.addView(Ui.spacer(a, 6));
+        heroCopy.addView(Ui.text(a, "Compress video", 25,
+            a.palette.text, true));
+        heroCopy.addView(Ui.spacer(a, 3));
+        heroCopy.addView(Ui.text(a, "Smaller files. Measured results.",
+            12.5f, a.palette.muted, false));
+        heroTop.addView(heroCopy);
+        heroTop.addView(Ui.iconTile2(a, a.palette, "spark", 52));
+        hero.addView(heroTop);
+        hero.addView(Ui.spacer(a, 15));
+        hero.addView(Ui.primaryButton(a, "Choose video", v -> {
+            a.hapticTick(v);
+            a.pickVideoInfo(info -> setup(a, info, "Quick"));
+        }));
+        col.addView(hero);
+        col.addView(Ui.spacer(a, 13));
 
-        col.addView(heroCard(a, false));
+        // Fast paths stay separate from the main compression action.
+        LinearLayout quickRow = Ui.row(a);
+        quickRow.addView(toolTile(a, "scan", "Smart Scan",
+            "Find large videos", () -> scan(a)));
+        quickRow.addView(Ui.hSpacer(a, 10));
+        quickRow.addView(toolTile(a, "batch", "Batch",
+            "Process many videos", () -> pickBatch(a)));
+        col.addView(quickRow);
         col.addView(Ui.spacer(a, 20));
 
-        col.addView(sectionHead(a, "Compress", null, null));
-        col.addView(Ui.spacer(a, 11));
+        col.addView(sectionHead(a, "Video tools", null, null));
+        col.addView(Ui.spacer(a, 10));
         col.addView(tileRow(a,
-            toolTile(a, "spark", "Quick Compress", "One tap, smart size",
-                () -> quickPick(a)),
-            toolTile(a, "custom", "Custom Size", "Target exact MB",
-                () -> a.pickVideoInfo(info -> setup(a, info, "Custom")))));
-        col.addView(Ui.spacer(a, 12));
+            toolTile(a, "check", "Platform Pass", "Measured size check",
+                () -> a.pickVideoInfo(info -> setup(a, info, "Platform"))),
+            toolTile(a, "trim", "Trim", "Cut a clip",
+                () -> a.pickVideoInfo(info -> tool(a, info, "Trim")))));
+        col.addView(Ui.spacer(a, 10));
         col.addView(tileRow(a,
-            toolTile(a, "scan", "Smart Scan", "Find large videos",
-                () -> scan(a)),
-            toolTile(a, "batch", "Batch", "Many videos at once",
-                () -> pickBatch(a))));
+            toolTile(a, "resize", "Resize", "Change resolution",
+                () -> a.pickVideoInfo(info -> tool(a, info, "Resize"))),
+            toolTile(a, "speed", "Speed", "0.1x to 4x",
+                () -> a.pickVideoInfo(info -> tool(a, info, "Speed")))));
         col.addView(Ui.spacer(a, 20));
 
-        col.addView(sectionHead(a, "Video Tools", null, null));
-        col.addView(Ui.spacer(a, 11));
-        col.addView(tileRow(a,
-            toolTile(a, "trim", "Trim", "Cut and save clips",
-                () -> a.pickVideoInfo(info -> tool(a, info, "Trim"))),
-            toolTile(a, "resize", "Resize", "Resolution",
-                () -> a.pickVideoInfo(info -> tool(a, info, "Resize")))));
-        col.addView(Ui.spacer(a, 12));
+        col.addView(sectionHead(a, "More tools", null, null));
+        col.addView(Ui.spacer(a, 10));
         col.addView(tileRow(a,
             toolTile(a, "convert", "Convert", "H.264 / H.265 MP4",
                 () -> a.pickVideoInfo(info -> tool(a, info, "Convert"))),
-            toolTile(a, "speed", "Speed", "0.1x to 4x",
-                () -> a.pickVideoInfo(info -> tool(a, info, "Speed")))));
-        col.addView(Ui.spacer(a, 12));
+            toolTile(a, "audio", "Extract audio", "Save as M4A",
+                () -> a.pickVideoInfo(info -> tool(a, info, "Extract Audio")))));
+        col.addView(Ui.spacer(a, 10));
         col.addView(tileRow(a,
-            toolTile(a, "audio", "Extract Audio", "M4A file",
-                () -> a.pickVideoInfo(info -> tool(a, info, "Extract Audio"))),
-            toolTile(a, "gif", "To GIF", "Animated GIF",
-                () -> a.pickVideoInfo(info -> tool(a, info, "To GIF")))));
-        col.addView(Ui.spacer(a, 12));
-        col.addView(tileRow(a,
-            toolTile(a, "compare", "Compare", "Before / after wipe",
+            toolTile(a, "gif", "To GIF", "Create an animated GIF",
+                () -> a.pickVideoInfo(info -> tool(a, info, "To GIF"))),
+            toolTile(a, "compare", "Compare", "Before and after",
                 () -> compare(a, null, null))));
         col.addView(Ui.spacer(a, 20));
 
+        // Real usage statistics, never placeholder numbers.
+        if (a.prefs.showSavedHome()) {
+            LinearLayout stats = Ui.card(a, a.palette);
+            stats.setPadding(Ui.dp(a, 15), Ui.dp(a, 13),
+                Ui.dp(a, 15), Ui.dp(a, 13));
+            LinearLayout statsRow = Ui.row(a);
+            statsRow.setGravity(Gravity.CENTER_VERTICAL);
+            statsRow.addView(Ui.iconTile2(a, a.palette, "gauge", 42));
+            statsRow.addView(Ui.hSpacer(a, 12));
+            LinearLayout statsCopy = Ui.column(a);
+            statsCopy.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            statsCopy.addView(Ui.text(a,
+                history.isEmpty() ? "0 MB"
+                    : Logic.formatBytesUnit(saved, a.prefs.units()),
+                19, a.palette.text, true));
+            statsCopy.addView(Ui.text(a,
+                history.isEmpty() ? "Space saved"
+                    : history.size() + " jobs · "
+                        + (pctSum / history.size()) + "% average saved",
+                11.5f, a.palette.muted, false));
+            statsRow.addView(statsCopy);
+            stats.addView(statsRow);
+            col.addView(stats);
+            col.addView(Ui.spacer(a, 18));
+        }
+
         if (!history.isEmpty()) {
-            col.addView(sectionHead(a, "Recent", "See all",
+            col.addView(sectionHead(a, "Recent activity", "See all",
                 () -> a.showMain("Files")));
-            col.addView(Ui.spacer(a, 11));
+            col.addView(Ui.spacer(a, 10));
             LinearLayout recentRow = Ui.row(a);
             recentRow.setGravity(Gravity.TOP);
             int shown = 0;
             for (Store.HistoryEntry e : history) {
-                if (++shown > 10) break;
+                if (++shown > 6) break;
                 LinearLayout card = Ui.card(a, a.palette);
                 card.setPadding(Ui.dp(a, 10), Ui.dp(a, 10),
                     Ui.dp(a, 10), Ui.dp(a, 10));
-                LinearLayout.LayoutParams clp = Ui.lp(Ui.dp(a, 190),
+                LinearLayout.LayoutParams clp = Ui.lp(Ui.dp(a, 184),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
-                clp.setMargins(0, 0, Ui.dp(a, 12), 0);
+                clp.setMargins(0, 0, Ui.dp(a, 10), 0);
                 card.setLayoutParams(clp);
                 if (e.outputUri != null && !e.outputUri.isEmpty()) {
-                    ImageView thumb = a.thumbView(Uri.parse(e.outputUri), 170, 86);
+                    ImageView thumb = a.thumbView(Uri.parse(e.outputUri), 164, 84);
                     thumb.setClipToOutline(true);
                     card.addView(thumb);
+                } else {
+                    card.addView(Ui.iconTile2(a, a.palette, "history", 42));
                 }
-                card.addView(Ui.spacer(a, 8));
+                card.addView(Ui.spacer(a, 7));
                 TextView name = Ui.text(a, e.title, 12, a.palette.text, true);
                 name.setSingleLine(true);
                 name.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 card.addView(name);
-                LinearLayout sizeRow = Ui.row(a);
-                TextView sizes = Ui.text(a,
+                card.addView(Ui.text(a,
                     Logic.formatBytes(e.inputBytes) + " → "
                         + Logic.formatBytes(e.outputBytes),
-                    11, a.palette.muted, false);
-                sizes.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                sizeRow.addView(sizes);
+                    11, a.palette.muted, false));
                 if (Boolean.TRUE.equals(e.pass)) {
-                    sizeRow.addView(Ui.passBadge(a, a.palette, true));
+                    card.addView(Ui.spacer(a, 5));
+                    card.addView(Ui.passBadge(a, a.palette, true));
                 }
-                card.addView(sizeRow);
-                String recentMime = "GIF".equals(
-                        Logic.historyType(e.title)) ? "image/gif"
-                    : "Audio".equals(Logic.historyType(e.title))
-                        ? "audio/mp4" : "video/mp4";
-                TextView shareRecent = Ui.tonalButton(a, a.palette,
-                    "Share", v -> {
-                        if (e.outputUri == null
-                                || e.outputUri.isEmpty()) {
-                            a.toast("File not found.");
-                            return;
-                        }
-                        try {
-                            Intent intent = new Intent(
-                                Intent.ACTION_SEND);
-                            intent.setType(recentMime);
-                            intent.putExtra(Intent.EXTRA_STREAM,
-                                Uri.parse(e.outputUri));
-                            intent.addFlags(Intent
-                                .FLAG_GRANT_READ_URI_PERMISSION);
-                            intent.setClipData(
-                                android.content.ClipData
-                                    .newRawUri("video",
-                                        Uri.parse(e.outputUri)));
-                            a.startActivity(Intent.createChooser(
-                                intent, "Share"));
-                        } catch (Exception ex) {
-                            a.toast("File not found.");
-                        }
-                    });
-                shareRecent.setLayoutParams(
-                    new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        Ui.dp(a, Ui.TOUCH_MIN)));
-                card.addView(Ui.spacer(a, 8));
-                card.addView(shareRecent);
-                Ui.ripple(card, a.palette, 22);
-                card.setContentDescription("Open " + e.title);
+                Ui.ripple(card, a.palette, 18);
                 card.setOnClickListener(v -> {
                     a.hapticTick(v);
                     if (e.outputUri == null || e.outputUri.isEmpty()) {
@@ -696,11 +673,13 @@ final class Screens {
                         return;
                     }
                     try {
+                        String mime = "GIF".equals(Logic.historyType(e.title))
+                            ? "image/gif"
+                            : "Audio".equals(Logic.historyType(e.title))
+                                ? "audio/mp4" : "video/mp4";
                         Intent intent = new Intent(Intent.ACTION_VIEW);
-                        intent.setDataAndType(
-                            Uri.parse(e.outputUri), recentMime);
-                        intent.addFlags(
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        intent.setDataAndType(Uri.parse(e.outputUri), mime);
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         a.startActivity(intent);
                     } catch (Exception ex) {
                         a.toast("No player found.");
@@ -714,7 +693,6 @@ final class Screens {
             recentScroll.setClipToPadding(false);
             recentScroll.addView(recentRow);
             col.addView(recentScroll);
-            col.addView(Ui.spacer(a, 18));
         }
 
         page.addView(a.scroll(col));
