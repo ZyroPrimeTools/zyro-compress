@@ -749,9 +749,16 @@ public class MainActivity extends Activity {
 
     void pickVideo(PickCallback callback) {
         if (pickerOpen) return;
+        jobError = null;
+        if (hasScanPermission()) {
+            MediaLibrary.pickOne(this, callback);
+            return;
+        }
+        // The app-owned library is used when media access is granted.
+        // Otherwise keep Android's scoped document picker as a safe,
+        // no-permission fallback.
         pickerOpen = true;
         pickCallback = callback;
-        jobError = null;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("video/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -763,6 +770,10 @@ public class MainActivity extends Activity {
 
     void pickVideos(PickManyCallback callback) {
         if (pickerOpen) return;
+        if (hasScanPermission()) {
+            MediaLibrary.pickMany(this, callback);
+            return;
+        }
         pickerOpen = true;
         pickManyCallback = callback;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
