@@ -217,7 +217,7 @@ public class Step31Test {
     check(mf.contains("READ_MEDIA_VISUAL_USER_SELECTED"),
       "partial access declared");
     String feed=read("update.json");
-    check(feed.contains("\"versionName\": \"1.14.81\""),
+    check(feed.contains("\"versionName\": \"1.14.82\""),
       "feed still published");
     check(Logic.CHANGELOG_LINES[35].startsWith("v1.14.47"),
       "changelog");

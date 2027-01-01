@@ -113,7 +113,7 @@ public class Step28Test {
       &&mf.contains("android:mimeType=\"video/*\""),"manifest mime trio");
     check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"held version");
     String upd=read("update.json");
-    check(upd.contains("\"versionName\": \"1.14.81\""),"feed stays published");
+    check(upd.contains("\"versionName\": \"1.14.82\""),"feed stays published");
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
     check(ui.contains("ACCENT = SELECTION_BLUE"),"accent blue");
     check(ui.contains("ACCENT_DEEP = 0xFF1A63D9"),"deep blue small text");

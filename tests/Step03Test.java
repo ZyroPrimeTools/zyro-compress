@@ -157,7 +157,7 @@ public class Step03Test {
     check(Logic.CHANGELOG_LINES[32].contains("Zayed Ali"),"credit");
     check(read("app/build.gradle").contains("versionCode 162"),"vc130");
     check(read("app/build.gradle").contains("1.14.82"),"version name");
-    check(read("update.json").contains("\"versionName\": \"1.14.81\""),
+    check(read("update.json").contains("\"versionName\": \"1.14.82\""),
       "feed held");
     System.out.println("Step03Test PASS "+n+" checks");
   }

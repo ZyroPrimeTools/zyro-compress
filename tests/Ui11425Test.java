@@ -15,7 +15,7 @@ public class Ui11425Test {
     check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.25"),"changelog first");
     check(Logic.CHANGELOG_LINES[57].contains("4 selected"),"changelog count");
     check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.24"),"cards kept");
-    check(upd.contains("\"versionName\": \"1.14.81\""),"feed v1.14.81 held");
+    check(upd.contains("\"versionName\": \"1.14.82\""),"feed v1.14.82 held");
     // Folder = one entry, never its contents in the count.
     check(Logic.selectionEntryCount(0,4)==4,"4 folders = 4");
     check(Logic.selectionEntryCount(3,2)==5,"files+folders");

@@ -186,7 +186,7 @@ public class Step05Test {
     check(Logic.CHANGELOG_LINES[30].startsWith("v1.14.52:"),"changelog head");
     check(Logic.CHANGELOG_LINES[30].contains("Developer Zayed Ali"),"credit");
     String feed=read("update.json");
-    check(feed.contains("1.14.81"),"feed v1.14.81");
+    check(feed.contains("1.14.82"),"feed v1.14.82");
     System.out.println("Step05Test PASS "+n+" checks");
   }
 }
