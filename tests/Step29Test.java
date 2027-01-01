@@ -126,7 +126,7 @@ public class Step29Test {
     check(mf.contains("versionCode=\"160\"")
       &&mf.contains("1.14.80"),"manifest held");
     String feed=read("update.json");
-    check(feed.contains("\"versionName\": \"1.14.79\""),"feed still published");
+    check(feed.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 published");
     check(Logic.CHANGELOG_LINES[35].startsWith("v1.14.45"),"changelog");
     check(Logic.CHANGELOG_LINES[35].contains("Zayed Ali"),"credit");
     System.out.println("Step29Test: "+n+" checks passed");

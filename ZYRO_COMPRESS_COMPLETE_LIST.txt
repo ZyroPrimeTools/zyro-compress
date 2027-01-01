@@ -1,16 +1,16 @@
 ZYRO COMPRESS - MUKAMMAL LIST
 =============================
-Ye list asal code v1.14.79 (versionCode 159) se bani hai.
-Published Latest v1.14.79 (versionCode 159) hai.
+Ye list asal code v1.14.80 (versionCode 160) se bani hai.
+Published Latest v1.14.80 (versionCode 160) hai.
 Jo cheez device par confirm nahi, wahan NOT TESTED likha hai.
 Andaza nahi lagaya gaya.
 
 1. APP KI PEHCHAN
 -----------------
 App ka naam: Zyro Compress
-Released version: 1.14.79
-Released version code: 159
-Published version: 1.14.79 (versionCode 159) Latest
+Released version: 1.14.80
+Released version code: 160
+Published version: 1.14.80 (versionCode 160) Latest
 Package: com.zyro.compress
 Developer: Zayed Ali (Zyro Prime Tools)
 Platform: Android

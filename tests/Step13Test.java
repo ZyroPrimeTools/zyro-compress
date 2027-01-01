@@ -121,7 +121,7 @@ public class Step13Test {
     String manifest=read("app/src/main/AndroidManifest.xml");
     check(manifest.contains("android:versionName=\"1.14.80\""),"held version");
     check(manifest.contains("android:versionCode=\"160\""),"held code");
-    check(read("update.json").contains("1.14.79"),"feed still published");
+    check(read("update.json").contains("1.14.80"),"feed v1.14.80 published");
     check(Logic.CHANGELOG_LINES[9].startsWith("v1.14.71:"),"changelog top");
     check(Logic.CHANGELOG_LINES[9].endsWith("Developer Zayed Ali."),"changelog credit");
     System.out.println("Step13Test PASS ("+n+" checks)");

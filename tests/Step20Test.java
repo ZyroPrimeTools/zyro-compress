@@ -165,9 +165,9 @@ public class Step20Test {
     check(Logic.CHANGELOG_LINES[9]
       .endsWith("Developer Zayed Ali."),"changelog credit");
     String feed=read("update.json");
-    check(feed.contains("\"versionCode\": 159"),
+    check(feed.contains("\"versionCode\": 160"),
       "feed still published");
-    check(feed.contains("1.14.79"),"feed still v1.14.79");
+    check(feed.contains("1.14.80"),"feed v1.14.80 v1.14.80");
     System.out.println("Step20Test PASS "+n+" checks");
   }
 }

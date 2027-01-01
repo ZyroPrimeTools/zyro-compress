@@ -118,7 +118,7 @@ public class Step06Test {
     check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest held");
     check(Logic.CHANGELOG_LINES[27].startsWith("v1.14.53:"),"changelog head");
     check(Logic.CHANGELOG_LINES[26].contains("Developer Zayed Ali"),"credit");
-    check(read("update.json").contains("1.14.79"),"feed untouched");
+    check(read("update.json").contains("1.14.80"),"feed v1.14.80");
     System.out.println("Step06Test PASS "+n+" checks");
   }
 }

@@ -50,7 +50,7 @@ public class Ui11419Test {
     check(fm.contains("showMiniPreview"),"picker mini preview");
     check(fm.contains("pickerTabsRow"),"tool picker segment kept");
     // Held: published feed untouched (released v1.14.18)
-    check(upd.contains("\"versionName\": \"1.14.79\""),"update.json released v1.14.79, held untouched");
+    check(upd.contains("\"versionName\": \"1.14.80\""),"update.json released v1.14.80, released");
     System.out.println("Ui11419Test: "+n+" checks passed");
   }
 }
