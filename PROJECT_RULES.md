@@ -129,3 +129,38 @@ Har tool jis par kaam karenge us ka rule yahi hai: dont touch others, strict one
 - 2027-01-02 00:35 PKT owner video: Tool1 ghost everywhere, Cancel ineffective, custom target typing required, design v1.14.78 jaisa. Fix DONE held local sirf Tool1: all alpha/translation/scale/press/border/elevation animation Tool1 se khatam, opaque surfaces, instant swap; Cancel repeated Transformer.cancel 400ms + 10s watchdog + partial sweep; exact-bytes custom target Custom chip + tappable MB pill + MB/GB sheet live plan/impossible suggestion, never above typed; 78 proportions + compact fixes. Backup TOOL01GHOST SHA df1f4e96 verified, tests 159/159 Tool01A1Test 278, signed held SHA e750e4c6, NO release, device NOT TESTED. Audit TOOL01_GHOST_CANCEL_CUSTOM.md.
 - 2027-01-02: Owner said Release Tool 1 ghost/cancel/custom. v1.14.82/versionCode 162 release prep: backup RELEASE82-v1.14.81-2027-01-02-0102-PKT.tar.gz SHA 50b12107 verified 695 entries, version bump gradle/manifest/changelog/tests (feed assertions stay v1.14.81 until asset), RELEASE_NOTES_v1.14.82.md. Push main, CI green, tag, signed workflow, feed after asset. Device NOT TESTED.
 - 2027-01-02: v1.14.82/versionCode 162 RELEASED Latest (owner said Release; Tool 1 ghost/cancel/custom target). Release APK 4,992,751 bytes SHA-256 e0f2b88784931b211cbe8574af1b9ef30e1af39c851bd7cfdd7cb8c4d1242085, original cert 3a78375c v2+v3, zipalign 16KB, libzyrolame arm64+arm32, update.json feed v1.14.82. Device NOT TESTED, owner verdict pending, logo pick pending.
+
+- 2027-01-02: Owner said Release Tool 1 v1.14.77 design restore. v1.14.83/versionCode 163 release prep: backup RELEASE83-v1.14.82-2027-01-02-0152-PKT.tar.gz SHA dba2956c verified 624 entries, version bump gradle/manifest/changelog/tests (feed assertions stay v1.14.82 until asset), RELEASE_NOTES_v1.14.83.md. Push main, CI green, tag, signed workflow, feed after asset. Device NOT TESTED.
+
+## Design learnings distilled (2027-01-02, owner: 11 GitHub repos seekho)
+Detail: DESIGN_LEARNINGS.md. Principles only, no code/assets/branding copied. Tool 1 design law:
+1. Tokens first (colour roles, type, 8pt spacing, radius, elevation); no ad-hoc sizes/colours. One blue, own branding, v1.14.78 proportions locked base.
+2. Job first: choose video -> choose size -> compress -> done; primary action always visible.
+3. No AI-slop: no gradients/glow/identical heavy cards/bounce/emoji icons/invented numbers/fake PASS.
+4. 4/8dp grid, concentric radius (outer=inner+padding), optical alignment, tabular numbers for MB/% (no jitter).
+5. Chips/labels never truncate; selected visible dark+white; 48dp targets; contrast >=4.5:1; 360dp + large font check.
+6. Motion quiet, interruptible, ghost-free, reduced-motion safe; phase continuity Empty->Setup->Running->Complete, no jump/cut feel.
+7. Real material only: real thumbnail, measured MB, honest estimate, custom size never exceeded.
+8. Measure reference states, preview -> owner pick -> build -> screenshot diff vs reference -> fix top 3 -> re-check; last good design never regressed.
+
+## Dev learnings top 10 distilled (2027-01-02, owner: khud ke liye best free se seekho)
+Detail: DEV_LEARNINGS_TOP10.md. Free official sources: Material 3, Samsung One UI,
+M3 Motion, Android Accessibility, App Quality/Performance, Compose/Views performance,
+Now in Android, Media3 Transformer, Macrobenchmark/Baseline, Core App Quality.
+Principles only, no code/assets/branding copied. App Java+Views hai; Compose seekh
+Views par translate hogi, framework change nahi. Tool 1 dev law:
+1. Tokens pehle; ad-hoc size/colour nahi. Tonal depth, scroll mein elevation ghost nahi.
+2. One UI: viewing area upar, interaction neeche, Start thumb par, journey chhoti.
+3. Motion token duration (short 50-200/medium 250-400), decelerate enter, accelerate
+   exit, linear sirf progress, bounce/travelling nahi, reduced-motion safe.
+4. 48dp targets, 4.5:1 text / 3:1 icon contrast, sp text, TalkBack labels,
+   selected sirf rang se nahi, gesture wahid rasta nahi.
+5. Frame budget: main thread halka, probe/thumbnail background, changed-only repaint,
+   tabular numbers; ghost/lag pehle measure (frame evidence), phir fix.
+6. Ek UiState+Phase, ek CompressionPlan, ek encode ek waqt; estimate vs measured alag.
+7. Cancel = Transformer.cancel + callback wait + partial delete + codec free;
+   UI setup par tabhi jab process asal band.
+8. Known-good screenshot diff har UI change par; last good (v1.14.78 base) regress nahi.
+9. Har release journey test: select->custom size->start->cancel aur ->complete, dono.
+10. Core quality: Back standard, permission minimum, notification sirf encode par,
+    background/theme change par state bache, clipped text zero.

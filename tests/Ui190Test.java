@@ -47,9 +47,9 @@ public final class Ui190Test {
   check(!screens.contains("Runs in background. Cancel anytime."),"activity guide removed v1.11.2");
   // Batch state settles, rebuild guarded
   check(screens.contains("\"Batch\".equals(a.currentRoute)"),"batch rebuild guarded");
-  check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"gradle version");
-  check(manifest.contains("versionCode=\"162\"")&&manifest.contains("1.14.82"),"manifest version");
-  check(Logic.CHANGELOG_LINES[79].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
+  check(manifest.contains("versionCode=\"163\"")&&manifest.contains("1.14.83"),"manifest version");
+  check(Logic.CHANGELOG_LINES[80].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui190Test: "+passed+" passed");
  }
 }

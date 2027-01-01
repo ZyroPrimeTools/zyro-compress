@@ -11,12 +11,12 @@ public class Ui1149Test {
     String st=read("app/src/main/java/com/zyro/compress/Store.java");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"gradle version");
-    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest version");
-    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.9"),"changelog first");
-    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.8"),"changelog second kept");
-    check(Logic.CHANGELOG_LINES[73].contains("blank dark cells"),"changelog output thumbs");
-    check(Logic.CHANGELOG_LINES[73].contains("black screen"),"changelog viewer video");
+    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
+    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
+    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.9"),"changelog first");
+    check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.8"),"changelog second kept");
+    check(Logic.CHANGELOG_LINES[74].contains("blank dark cells"),"changelog output thumbs");
+    check(Logic.CHANGELOG_LINES[74].contains("black screen"),"changelog viewer video");
     // Output thumbs: one-chance 640x360 + video-only retriever
     // is gone; square loadThumbnail, direct sampled decode for
     // stills, retriever frame/art after that.

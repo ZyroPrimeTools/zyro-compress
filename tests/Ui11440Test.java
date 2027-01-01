@@ -14,11 +14,11 @@ public class Ui11440Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"gradle version");
-    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest version");
-    check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.40"),"changelog first");
-    check(Logic.CHANGELOG_LINES[43].startsWith("v1.14.39"),"previous kept");
-    check(Logic.CHANGELOG_LINES[39].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
+    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
+    check(Logic.CHANGELOG_LINES[43].startsWith("v1.14.40"),"changelog first");
+    check(Logic.CHANGELOG_LINES[44].startsWith("v1.14.39"),"previous kept");
+    check(Logic.CHANGELOG_LINES[40].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.82\""),"feed v1.14.82 held");
     // bottom black strip root fix
     check(ui.contains("FLAG_LAYOUT_NO_LIMITS"),"dialog no limits");

@@ -11,11 +11,11 @@ public class Ui11423Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"gradle version");
-    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest version");
-    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.23"),"changelog first");
-    check(Logic.CHANGELOG_LINES[59].contains("beside the button"),"changelog anchored");
-    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.22"),"ghost kept");
+    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
+    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
+    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.23"),"changelog first");
+    check(Logic.CHANGELOG_LINES[60].contains("beside the button"),"changelog anchored");
+    check(Logic.CHANGELOG_LINES[61].startsWith("v1.14.22"),"ghost kept");
     check(upd.contains("1.14.82"),"feed v1.14.82 held");
     // Placement: below top-right button, right aligned.
     int[] r=Logic.menuPlacement(900,200,100,100,700,500,1080,2400,30,15,true);

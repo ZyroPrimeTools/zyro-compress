@@ -11,11 +11,11 @@ public class Ui11424Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"gradle version");
-    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest version");
-    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.24"),"changelog first");
-    check(Logic.CHANGELOG_LINES[58].contains("Samsung-style cards"),"changelog cards");
-    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.23"),"menu kept");
+    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
+    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
+    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.24"),"changelog first");
+    check(Logic.CHANGELOG_LINES[59].contains("Samsung-style cards"),"changelog cards");
+    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.23"),"menu kept");
     check(upd.contains("\"versionName\": \"1.14.82\""),"feed v1.14.82 held");
     // Samsung soft cards, heading inside, all four sections.
     check(sc.contains("settingsChipCard(MainActivity a, String title"),"card helper");

@@ -13,11 +13,11 @@ public class Ui11435Test {
     String upd=read("update.json");
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
     String ma=read("app/src/main/java/com/zyro/compress/MainActivity.java");
-    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"gradle version");
-    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest version");
-    check(Logic.CHANGELOG_LINES[47].startsWith("v1.14.35"),"changelog first");
-    check(Logic.CHANGELOG_LINES[48].startsWith("v1.14.34"),"strip removal kept");
-    check(Logic.CHANGELOG_LINES[47].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
+    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
+    check(Logic.CHANGELOG_LINES[48].startsWith("v1.14.35"),"changelog first");
+    check(Logic.CHANGELOG_LINES[49].startsWith("v1.14.34"),"strip removal kept");
+    check(Logic.CHANGELOG_LINES[48].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.82\""),"feed v1.14.82 held");
     // bottom Share/Open/Delete bar gone, video + image viewer
     check(!gv.contains("actionBar"),"viewer action bar gone");
