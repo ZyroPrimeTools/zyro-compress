@@ -4426,6 +4426,53 @@ public final class Logic {
         return slider == 0 ? 0.7 : slider == 2 ? 1.3 : 1.0;
     }
 
+    /** Full-control target slider range: smallest feasible
+     *  size (about 48 kbps total floor) to the original.
+     *  Log scale so small sizes get fine control. Thumb
+     *  position and MB value are exact inverses, so they
+     *  can never disagree (owner screenshot mismatch). */
+    public static long a1TargetSliderMinBytes(long srcBytes,
+                                              long durationMs) {
+        // Range adapts to the video: tiny files get a
+        // tiny floor, GB files start at 0.5 MB; impossible
+        // sizes warn + gate Start instead of hiding range.
+        long min = srcBytes > 0 && srcBytes < 2_000_000L
+            ? Math.max(1_000L, srcBytes / 100)
+            : srcBytes >= 100_000_000L ? 500_000L : 100_000L;
+        if (srcBytes > 0) min = Math.min(min, srcBytes);
+        return Math.max(1L, min);
+    }
+
+    public static long a1TargetBytesForProgress(int progress,
+            int max, long minBytes, long maxBytes) {
+        if (maxBytes <= minBytes) return maxBytes;
+        double f = max <= 0 ? 0
+            : Math.max(0, Math.min(1, progress / (double) max));
+        double bytes = Math.exp(Math.log(minBytes)
+            + f * (Math.log(maxBytes) - Math.log(minBytes)));
+        return Math.max(minBytes,
+            Math.min(maxBytes, Math.round(bytes)));
+    }
+
+    public static int a1TargetProgressForBytes(long bytes,
+            int max, long minBytes, long maxBytes) {
+        if (maxBytes <= minBytes || max <= 0) return max;
+        long clamped = Math.max(minBytes,
+            Math.min(maxBytes, bytes));
+        double f = (Math.log(clamped) - Math.log(minBytes))
+            / (Math.log(maxBytes) - Math.log(minBytes));
+        return Math.max(0, Math.min(max,
+            (int) Math.round(f * max)));
+    }
+
+    /** 0 Less Space, 1 Balanced, 2 Higher Quality by
+     *  thumb position thirds. */
+    public static int a1TargetZone(int progress, int max) {
+        if (max <= 0) return 1;
+        double f = progress / (double) max;
+        return f < 1.0 / 3 ? 0 : f < 2.0 / 3 ? 1 : 2;
+    }
+
     /** One A1 plan: every number the estimate card and the
      *  encode spec share, so they can never disagree. */
     public static final class A1Plan {
@@ -10644,6 +10691,7 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.14.84: Compress Video target slider full control, Clean, Modern and Beautiful with soft and smoothness. The thick target bar with its line handle now moves over the full range for every video size, small to many GB, and the MB value, estimate, saving and resolution update live as you drag. Tap the MB value to type your exact size in MB or GB, presets move the slider to their size, and a target that is not possible shows a warning you can tap for the nearest sensible size. The saved file is never bigger than the target you chose. Cancel really stops compression, ghost and double text stay gone, and the clean design you liked is unchanged. Developer Zayed Ali.",
         "v1.14.83: Compress Video design restored to the clean look you liked, Clean, Modern and Beautiful with soft and smoothness. Thumbnail and filename card, Original to Estimated, blue filled tabs and selected options, clean target chips and big measured MB progress with red Cancel are back exactly as approved. Code fixes stay: Cancel really stops compression and deletes the partial file, custom exact target size in MB or GB never exceeded, ghost and double text gone. Developer Zayed Ali.",
         "v1.14.82: Compress Video ghost, Cancel and custom target size fix from real phone testing, Clean, Modern and Beautiful with soft and smoothness. Ghost and double text while scrolling, switching tabs, moving sliders and watching progress is gone, and the design is back to the clean v1.14.78 proportions. Cancel now really stops compression, deletes the partial file and never leaves work running behind. Target Size lets you type your own exact size in MB or GB with a Custom chip, the estimate updates live, and the saved file is never bigger than the size you typed. Developer Zayed Ali.",
         "v1.14.81: Compress Video compact clean design restored from real phone testing, Clean, Modern and Beautiful with soft and smoothness. Target size chips now show the full text like 10 MB GitHub with nothing cut, audio chips fit cleanly, the Volume and Target sliders are slim and soft, and option, tab and preset cards are compact again. The picker selected tab is clearly blue and the estimate card no longer repeats the same detail. Sheet drag, saving, haptic feedback and smoothness all stay. Developer Zayed Ali.",
