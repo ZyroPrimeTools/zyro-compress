@@ -129,12 +129,12 @@ public class Step25Test {
     check(audio.contains("showAB"),"audio AB preserved");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 159")&&gradle.contains("1.14.79"),"held version");
+    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest held");
-    check(Logic.CHANGELOG_LINES[7].startsWith("v1.14.72:"),"changelog top");
-    check(Logic.CHANGELOG_LINES[7].endsWith("Developer Zayed Ali."),"changelog credit");
-    check(Logic.CHANGELOG_LINES[8].startsWith("v1.14.71:"),"changelog previous kept");
+    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest held");
+    check(Logic.CHANGELOG_LINES[8].startsWith("v1.14.72:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[8].endsWith("Developer Zayed Ali."),"changelog credit");
+    check(Logic.CHANGELOG_LINES[9].startsWith("v1.14.71:"),"changelog previous kept");
     String feed=read("update.json");
     check(feed.contains("\"versionCode\": 159"),"feed still published");
     check(feed.contains("1.14.79"),"feed still v1.14.79");

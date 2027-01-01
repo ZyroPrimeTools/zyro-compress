@@ -29,13 +29,13 @@ public class Ui1135Test {
     check(sc.contains("premiumGradient(a, 999)"),"premium gradient button");
     check(sc.contains("Ui.cardSurface(a, a.palette, 22)"),"premium card tint");
     check(sc.contains("settingsRow(a, \"Auto-save\""),"simple settings rows");
-    check(read("app/build.gradle").contains("versionCode 159"),"vc75");
-    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest");
+    check(read("app/build.gradle").contains("versionCode 160"),"vc75");
+    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest");
     check(sc.contains("settingsHeading(a, \"Display\")"),"Theme under Display");
     check(sc.contains("settingsTheme(a)"),"Theme route");
     check(sc.contains("settingsPage(a, \"Theme\")"),"Theme page title");
     check(!sc.contains("\"Appearance\",")&&!sc.contains("\"PERSONALISE\""),"no Appearance/PERSONALISE user-facing");
-    check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.3"),"changelog");
+    check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.3"),"changelog");
     // Side fit: one 8dp edge everywhere, grid edge-to-edge
     check(ui.contains("SPACE_PAGE = 8"),"8dp page edge");
     check(sc.contains("Ui.dp(a, Ui.SPACE_PAGE)"),"screens 8dp");

@@ -148,6 +148,42 @@ public final class Store {
         public boolean autoSave() { return sp.getBoolean("autoSave", true); }
         public void autoSave(boolean v) { sp.edit().putBoolean("autoSave", v).apply(); }
         public boolean quickAutoStart() { return sp.getBoolean("quickAutoStart", false); }
+        // Tool 1 editable target chips (decimal MB, csv) +
+        // filename pattern. Defaults = owner frame chips.
+        public int[] a1TargetMb() {
+            int[] out = Logic.A1_TARGET_MB.clone();
+            String raw = sp.getString("a1TargetMb", "");
+            if (raw != null && !raw.isEmpty()) {
+                String[] parts = raw.split(",");
+                for (int i = 0; i < out.length
+                        && i < parts.length; i++) {
+                    out[i] = Logic.a1EditableTargetMb(
+                        parts[i], out[i]);
+                }
+            }
+            return out;
+        }
+        public void a1TargetMb(int[] values) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < Logic.A1_TARGET_MB.length; i++) {
+                if (i > 0) sb.append(',');
+                sb.append(Logic.a1EditableTargetMb(
+                    values != null && i < values.length
+                        ? String.valueOf(values[i]) : "",
+                    Logic.A1_TARGET_MB[i]));
+            }
+            sp.edit().putString("a1TargetMb", sb.toString())
+                .apply();
+        }
+        public String a1FilenamePattern() {
+            return sp.getString("a1FilenamePattern",
+                "{name}_compressed");
+        }
+        public void a1FilenamePattern(String v) {
+            sp.edit().putString("a1FilenamePattern",
+                v == null || v.trim().isEmpty()
+                    ? "{name}_compressed" : v.trim()).apply();
+        }
         public void quickAutoStart(boolean v) { sp.edit().putBoolean("quickAutoStart", v).apply(); }
         // Step 31: media permission was asked at least once.
         // Persisted so a permanently-denied state still offers
@@ -558,7 +594,18 @@ public final class Store {
         try (InputStream in = new FileInputStream(from)) {
             byte[] buf = new byte[256 * 1024];
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            int zeroReads = 0;
+            while ((n = in.read(buf)) != -1) {
+                if (n == 0) {
+                    if (++zeroReads > 100) {
+                        throw new java.io.IOException(
+                            "source stream stalled");
+                    }
+                    continue;
+                }
+                zeroReads = 0;
+                out.write(buf, 0, n);
+            }
         }
         return true;
     }
@@ -659,7 +706,16 @@ public final class Store {
             if (out == null) throw new Exception("no stream");
             byte[] buf = new byte[256 * 1024];
             int n;
-            while ((n = in.read(buf)) > 0) {
+            int zeroReads = 0;
+            while ((n = in.read(buf)) != -1) {
+                if (n == 0) {
+                    if (++zeroReads > 100) {
+                        throw new Exception(
+                            "source stream stalled");
+                    }
+                    continue;
+                }
+                zeroReads = 0;
                 out.write(buf, 0, n);
                 written += n;
             }

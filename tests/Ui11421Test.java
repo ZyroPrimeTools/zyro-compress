@@ -10,11 +10,11 @@ public class Ui11421Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 159")&&gradle.contains("1.14.79"),"gradle version");
-    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest version");
-    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.21"),"changelog first");
-    check(Logic.CHANGELOG_LINES[58].contains("Essentials"),"changelog essentials");
-    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.20"),"chip strip kept");
+    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
+    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
+    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.21"),"changelog first");
+    check(Logic.CHANGELOG_LINES[59].contains("Essentials"),"changelog essentials");
+    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.20"),"chip strip kept");
     // Nested path maths: real MediaStore relative paths only
     check(Logic.normalizeFolderPath("DCIM/Camera/").equals("DCIM/Camera"),"normalize slash");
     check(Logic.normalizeFolderPath("/Download/").equals("Download"),"normalize root");

@@ -1,0 +1,5 @@
+# Tool 1 99% Saving stuck fix (owner 2027-01-01 23:01 PKT)
+Rules check: quality, design, no-break, testing
+Root cause: Saving phase mein SaveVerify poori file MediaStore se dobara read karke verify karta tha (Samsung scan/thumbnail par block ho sakta hai), save inline tha, koi timeout nahi, Cancel sirf save khatam honay ke baad check hota tha. Is liye 99% par atak gaya. Live size deleted retry temp par tha is liye "Estimated 9.5 MB" dikha.
+Fix: stat-size verify (full re-read gaya), watched saver thread, Cancel 250ms poll, watchdog 25s+0.5s/MB cap 180s -> finished file kept + complete screen Save retry, late save duplicate delete, zero-read stream guard, currentJobTempFile finished file, Saving label real MB, progress bar one blue.
+Backup SAVING99-v1.14.79-2027-01-01-2302-PKT.tar.gz SHA c58debfe 731 entries. Tests 159/159 Tool01A1Test 180. Signed held APK dist/Zyro-Compress-v1.14.79.apk 5488002 bytes SHA d62a5a06d1cd2bb089584d03b84a69bd399456945dbff728aea96567feab8414. Held local with drag fix, NO release. Device NOT TESTED.

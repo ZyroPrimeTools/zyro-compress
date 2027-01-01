@@ -14,11 +14,11 @@ public class Ui11443Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 159")&&gradle.contains("1.14.79"),"gradle version");
-    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest version");
-    check(Logic.CHANGELOG_LINES[36].startsWith("v1.14.43"),"changelog first");
-    check(Logic.CHANGELOG_LINES[37].startsWith("v1.14.42"),"previous kept");
-    check(Logic.CHANGELOG_LINES[36].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
+    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
+    check(Logic.CHANGELOG_LINES[37].startsWith("v1.14.43"),"changelog first");
+    check(Logic.CHANGELOG_LINES[38].startsWith("v1.14.42"),"previous kept");
+    check(Logic.CHANGELOG_LINES[37].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.79\""),"feed untouched held");
     // Samsung eye-safe white, soft navy dark, navy sheets
     check(ui.contains("0xFFF2F4F7, 0xFFF2F4F7, 0xFF14161D"),"white page");

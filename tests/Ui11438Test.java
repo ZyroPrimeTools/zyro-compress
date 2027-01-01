@@ -12,11 +12,11 @@ public class Ui11438Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 159")&&gradle.contains("1.14.79"),"gradle version");
-    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest version");
-    check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.38"),"changelog first");
-    check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.37"),"artwork kept");
-    check(Logic.CHANGELOG_LINES[41].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
+    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
+    check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.38"),"changelog first");
+    check(Logic.CHANGELOG_LINES[43].startsWith("v1.14.37"),"artwork kept");
+    check(Logic.CHANGELOG_LINES[42].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.79\""),"feed untouched held");
     // fit maths: owner S23 Plus ~411x891dp, cover + reserve fits
     int art=Logic.playerArtworkDp(411,891,1f);

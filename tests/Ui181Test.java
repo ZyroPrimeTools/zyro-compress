@@ -27,9 +27,9 @@ public final class Ui181Test {
   check(fg.contains("#FF5A3C")&&fg.contains("#14161A"),"launcher white mark");
   check(fgNight.contains("#FF5A3C")&&fgNight.contains("#FAF7F2"),"launcher dark mark");
   check(!bg.contains("#2F7BFF")&&!bgNight.contains("#E84FA3"),"old gradient icon gone");
-  check(gradle.contains("versionCode 159")&&gradle.contains("1.14.79"),"gradle version");
-  check(manifest.contains("versionCode=\"159\"")&&manifest.contains("1.14.79"),"manifest version");
-  check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
+  check(manifest.contains("versionCode=\"160\"")&&manifest.contains("1.14.80"),"manifest version");
+  check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.3"),"changelog first");
   // Vector-only launcher icon: adaptive v26 + legacy layer-list
   // in mipmap-anydpi for older Android, no binary PNGs in repo.
   // A values alias mipmap -> drawable fails lint ReferenceType.
