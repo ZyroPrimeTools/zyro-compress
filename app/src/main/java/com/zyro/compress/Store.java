@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
@@ -40,6 +41,12 @@ public final class Store {
         public final String codec;  // real source codec mime, may be null
         public final String audioCodec; // real audio mime, may be null
         public final long dateModifiedMs;
+        // Step 01 probe truth: rotation degrees, HDR (PQ/HLG),
+        // real audio/subtitle track counts. 0/false when unknown.
+        public final int rotation;
+        public final boolean hdr;
+        public final int audioTracks;
+        public final int subtitleTracks;
 
         public VideoInfo(Uri uri, String name, long sizeBytes, long durationMs,
                          int width, int height, int bitrate) {
@@ -58,12 +65,27 @@ public final class Store {
                          long durationMs, int width, int height,
                          int bitrate, int fps, String codec,
                          String audioCodec, long dateModifiedMs) {
+            this(uri, name, sizeBytes, durationMs, width, height,
+                bitrate, fps, codec, audioCodec, dateModifiedMs,
+                0, false, audioCodec != null ? 1 : 0, 0);
+        }
+
+        public VideoInfo(Uri uri, String name, long sizeBytes,
+                         long durationMs, int width, int height,
+                         int bitrate, int fps, String codec,
+                         String audioCodec, long dateModifiedMs,
+                         int rotation, boolean hdr,
+                         int audioTracks, int subtitleTracks) {
             this.uri = uri; this.name = name; this.sizeBytes = sizeBytes;
             this.durationMs = durationMs; this.width = width;
             this.height = height; this.bitrate = bitrate;
             this.fps = fps; this.codec = codec;
             this.audioCodec = audioCodec;
             this.dateModifiedMs = dateModifiedMs;
+            this.rotation = rotation;
+            this.hdr = hdr;
+            this.audioTracks = Math.max(0, audioTracks);
+            this.subtitleTracks = Math.max(0, subtitleTracks);
         }
 
         public String resolutionLabel() {
@@ -88,9 +110,7 @@ public final class Store {
         public void theme(String v) { sp.edit().putString("theme", v).apply(); }
         public String saveFolder() { return sp.getString("saveFolder", "Movies"); }
         public void saveFolder(String v) { sp.edit().putString("saveFolder", v).apply(); }
-        public String namePattern() { return sp.getString("namePattern", "name_compressed"); }
-        public void namePattern(String v) { sp.edit().putString("namePattern", v).apply(); }
-        public boolean h265() { return sp.getBoolean("h265", true); }
+        public boolean h265() { return sp.getBoolean("h265", false); } // v1.11.9 fast default H.264; H.265 stays a choice + extreme auto
         public void h265(boolean v) { sp.edit().putBoolean("h265", v).apply(); }
         public int height() { return sp.getInt("height", 0); }
         public void height(int v) { sp.edit().putInt("height", v).apply(); }
@@ -98,36 +118,38 @@ public final class Store {
         public void fps(int v) { sp.edit().putInt("fps", v).apply(); }
         public int audioKbps() { return sp.getInt("audioKbps", Logic.DEFAULT_AUDIO_KBPS); }
         public void audioKbps(int v) { sp.edit().putInt("audioKbps", v).apply(); }
-        public boolean mute() { return sp.getBoolean("mute", false); }
-        public void mute(boolean v) { sp.edit().putBoolean("mute", v).apply(); }
         public boolean haptics() { return sp.getBoolean("haptics", true); }
         public void haptics(boolean v) { sp.edit().putBoolean("haptics", v).apply(); }
         public boolean reduceMotion() { return sp.getBoolean("reduceMotion", false); }
         public void reduceMotion(boolean v) { sp.edit().putBoolean("reduceMotion", v).apply(); }
-        // General (Compressor level)
         public boolean autoSave() { return sp.getBoolean("autoSave", true); }
         public void autoSave(boolean v) { sp.edit().putBoolean("autoSave", v).apply(); }
-        public String units() { return sp.getString("units", "Auto"); }
-        public void units(String v) { sp.edit().putString("units", v).apply(); }
-        public boolean showBitrate() { return sp.getBoolean("showBitrate", false); }
-        public void showBitrate(boolean v) { sp.edit().putBoolean("showBitrate", v).apply(); }
-        public boolean showSavedHome() { return sp.getBoolean("showSavedHome", true); }
-        public void showSavedHome(boolean v) { sp.edit().putBoolean("showSavedHome", v).apply(); }
         public boolean quickAutoStart() { return sp.getBoolean("quickAutoStart", false); }
         public void quickAutoStart(boolean v) { sp.edit().putBoolean("quickAutoStart", v).apply(); }
-        public boolean showPresetTabs() { return sp.getBoolean("showPresetTabs", true); }
-        public void showPresetTabs(boolean v) { sp.edit().putBoolean("showPresetTabs", v).apply(); }
-        public String nameTokens() { return sp.getString("nameTokens", "name,compressed"); }
-        public void nameTokens(String v) { sp.edit().putString("nameTokens", v).apply(); }
-        public String namePrefix() { return sp.getString("namePrefix", ""); }
-        public void namePrefix(String v) { sp.edit().putString("namePrefix", v).apply(); }
-        public String nameSuffix() { return sp.getString("nameSuffix", ""); }
-        public void nameSuffix(String v) { sp.edit().putString("nameSuffix", v).apply(); }
-        // Video / audio defaults
-        public int targetRatio() { return sp.getInt("targetRatio", 70); }
-        public void targetRatio(int v) { sp.edit().putInt("targetRatio", v).apply(); }
-        public int volumePercent() { return sp.getInt("volumePercent", 100); }
-        public void volumePercent(int v) { sp.edit().putInt("volumePercent", v).apply(); }
+        // Step 31: media permission was asked at least once.
+        // Persisted so a permanently-denied state still offers
+        // the Settings route after process death.
+        public boolean mediaAsked() {
+            return sp.getBoolean("mediaAsked", false);
+        }
+        public void mediaAsked(boolean v) {
+            sp.edit().putBoolean("mediaAsked", v).apply();
+        }
+        public boolean crashReports() { return sp.getBoolean("crashReports", true); }
+        public void crashReports(boolean v) { sp.edit().putBoolean("crashReports", v).apply(); }
+        // Files Favourites (v1.14.18): media URIs, newline
+        // joined, in the order they were favourited.
+        public java.util.List<String> favouriteKeys() {
+            return Logic.decodeFavourites(
+                sp.getString("favouriteKeys", ""));
+        }
+        public void favouriteKeys(java.util.List<String> keys) {
+            sp.edit().putString("favouriteKeys",
+                Logic.encodeFavourites(keys)).apply();
+        }
+        public boolean isFavourite(String key) {
+            return key != null && favouriteKeys().contains(key);
+        }
         // Editable presets, stored encoded, newline separated
         public java.util.List<Logic.QualityPreset> qualityPresets() {
             String raw = sp.getString("qualityPresets", "");
@@ -138,7 +160,10 @@ public final class Store {
                     if (q != null) out.add(q);
                 }
             }
-            if (out.isEmpty()) {
+            // Step 26: deleting every preset stays deleted,
+            // same as target presets. Defaults only before
+            // the store was ever written.
+            if (out.isEmpty() && !sp.contains("qualityPresets")) {
                 for (Logic.QualityPreset q : Logic.defaultQualityPresets()) out.add(q);
             }
             return out;
@@ -160,7 +185,9 @@ public final class Store {
                     if (t != null) out.add(t);
                 }
             }
-            if (out.isEmpty()) {
+            // Step 03: deleting every preset stays deleted.
+            // Defaults only before the store was ever written.
+            if (out.isEmpty() && !sp.contains("targetPresets")) {
                 for (Logic.TargetPreset t : Logic.defaultTargetPresets()) out.add(t);
             }
             return out;
@@ -173,32 +200,113 @@ public final class Store {
             }
             sp.edit().putString("targetPresets", sb.toString()).apply();
         }
-        public void resetSection(String section) {
-            SharedPreferences.Editor e = sp.edit();
-            switch (section) {
-                case "general":
-                    e.remove("autoSave").remove("saveFolder").remove("units")
-                     .remove("showBitrate").remove("showSavedHome")
-                     .remove("showPresetTabs").remove("nameTokens")
-                     .remove("namePrefix").remove("nameSuffix")
-                     .remove("namePattern");
-                    break;
-                case "presets":
-                    e.remove("qualityPresets").remove("targetPresets");
-                    break;
-                case "video":
-                    e.remove("h265").remove("height").remove("fps")
-                     .remove("targetRatio");
-                    break;
-                case "audio":
-                    e.remove("audioKbps").remove("mute").remove("volumePercent");
-                    break;
-                default:
-                    break;
+        // Step 26: versioned per-tool PresetStore. First load
+        // migrates the legacy quality/target lists (kept in
+        // place, never deleted) plus factory built-ins; every
+        // save also syncs the legacy lists back so the older
+        // Platform/Custom setup chips always show the truth.
+        public PresetStore.Data presetStore() {
+            String raw = sp.getString("presetStoreV1", "");
+            if (raw != null && !raw.isEmpty()) {
+                PresetStore.ImportResult r =
+                    PresetStore.parseImport(raw);
+                if (r.data != null) return r.data;
             }
-            e.apply();
+            PresetStore.Data data = PresetStore.migrate(
+                sp.contains("qualityPresets")
+                    ? sp.getString("qualityPresets", "") : null,
+                sp.contains("targetPresets")
+                    ? sp.getString("targetPresets", "") : null);
+            savePresetStore(data);
+            return data;
         }
-        public void reset() { sp.edit().clear().apply(); }
+        public void savePresetStore(PresetStore.Data data) {
+            if (data == null) return;
+            StringBuilder quality = new StringBuilder();
+            for (PresetStore.Preset p : data.forTool("platform")) {
+                if (quality.length() > 0) quality.append('\n');
+                quality.append(new Logic.QualityPreset(p.name,
+                    p.getInt("height", 0), p.getInt("fps", 0),
+                    p.getInt("sizePercent", 40),
+                    p.getInt("audioKbps", 192)).encode());
+            }
+            StringBuilder targets = new StringBuilder();
+            for (PresetStore.Preset p : data.forTool("custom")) {
+                double mb = p.getDouble("targetMb", 0);
+                if (mb <= 0) continue;
+                if (targets.length() > 0) targets.append('\n');
+                targets.append(new Logic.TargetPreset(
+                    p.name, mb).encode());
+            }
+            sp.edit()
+                .putString("presetStoreV1",
+                    PresetStore.exportJson(data))
+                .putString("qualityPresets", quality.toString())
+                .putString("targetPresets", targets.toString())
+                .apply();
+        }
+        // Step 03 Custom recent sizes (decimal bytes, newest
+        // first, capped in Logic). Saved size presets reuse
+        // targetPresets above, the same store Presets edits.
+        public java.util.List<Long> recentCustomSizes() {
+            return Logic.decodeRecentCustomSizes(
+                sp.getString("recentCustomSizes", ""));
+        }
+        public void addRecentCustomSize(long targetBytes) {
+            sp.edit().putString("recentCustomSizes",
+                Logic.encodeRecentCustomSizes(
+                    Logic.addRecentCustomSize(
+                        recentCustomSizes(), targetBytes)))
+                .apply();
+        }
+        // Step 29 resume position: per-video place, kept in
+        // its own small store, capped so it can never grow
+        // without bound. Logic.resumePositionMs decides if a
+        // saved place is worth resuming; near the end the
+        // entry is cleared instead of saved.
+        public long resumePosition(String uriKey) {
+            if (uriKey == null) return 0;
+            return sp.getLong("resume_" + uriKey.hashCode(), 0);
+        }
+        public void resumePosition(String uriKey, long positionMs,
+                                   long durationMs) {
+            if (uriKey == null) return;
+            String key = "resume_" + uriKey.hashCode();
+            if (Logic.resumePositionMs(positionMs, durationMs)
+                    <= 0) {
+                sp.edit().remove(key).apply();
+                return;
+            }
+            java.util.Map<String, ?> all = sp.getAll();
+            int count = 0;
+            for (String k : all.keySet()) {
+                if (k.startsWith("resume_")) count++;
+            }
+            SharedPreferences.Editor edit = sp.edit();
+            if (count >= 200 && !sp.contains(key)) {
+                for (String k : all.keySet()) {
+                    if (k.startsWith("resume_")) {
+                        edit.remove(k);
+                        break;
+                    }
+                }
+            }
+            edit.putLong(key, positionMs).apply();
+        }
+        public void clearResume(String uriKey) {
+            if (uriKey == null) return;
+            sp.edit().remove("resume_" + uriKey.hashCode())
+                .apply();
+        }
+
+        public void reset() {
+            // Settings reset never deletes Files Favourites.
+            String favourites = sp.getString("favouriteKeys", "");
+            boolean crash = sp.getBoolean("crashReports", true);
+            sp.edit().clear()
+                .putString("favouriteKeys", favourites)
+                .putBoolean("crashReports", crash).apply();
+        }
     }
 
     public static VideoInfo videoInfo(Context context, Uri uri) {
@@ -227,6 +335,9 @@ public final class Store {
             int fps = 0;
             String codec = null;
             String audioCodec = null;
+            boolean hdr = false;
+            int audioTracks = 0;
+            int subtitleTracks = 0;
             android.media.MediaExtractor extractor =
                 new android.media.MediaExtractor();
             try {
@@ -244,10 +355,21 @@ public final class Store {
                             fps = format.getInteger(
                                 android.media.MediaFormat.KEY_FRAME_RATE);
                         }
+                        if (format.containsKey(android.media
+                                .MediaFormat.KEY_COLOR_TRANSFER)) {
+                            hdr = Logic.isHdrTransfer(format
+                                .getInteger(android.media.MediaFormat
+                                    .KEY_COLOR_TRANSFER));
+                        }
                     } else if (mime != null
-                            && mime.startsWith("audio/")
-                            && audioCodec == null) {
-                        audioCodec = mime;
+                            && mime.startsWith("audio/")) {
+                        audioTracks++;
+                        if (audioCodec == null) audioCodec = mime;
+                    } else if (mime != null
+                            && (mime.startsWith("text/")
+                                || mime.contains("subtitle")
+                                || mime.contains("tx3g"))) {
+                        subtitleTracks++;
                     }
                 }
             } catch (Exception ignored) {
@@ -255,7 +377,8 @@ public final class Store {
                 try { extractor.release(); } catch (Exception ignored) {}
             }
             return new VideoInfo(uri, name, size, duration, w, h,
-                (int) bitrate, fps, codec, audioCodec, 0);
+                (int) bitrate, fps, codec, audioCodec, 0,
+                rot, hdr, audioTracks, subtitleTracks);
         } catch (Exception e) {
             return null;
         } finally {
@@ -270,22 +393,101 @@ public final class Store {
         } catch (Exception e) { return 0; }
     }
 
+    /**
+     * Thumbnail with real fallbacks (v1.14.9). Owner device:
+     * Output Folder image/video cells and the viewer filmstrip
+     * stayed blank dark while Manager thumbs loaded. The old
+     * path had exactly one chance for images: loadThumbnail at
+     * 640x360, then a video-frame retriever that can never
+     * decode a still image. Any loadThumbnail refusal (size,
+     * pending row, OEM thumbnailer) meant a blank cell forever.
+     * Now: square loadThumbnail (the size family the Manager
+     * grid proves on device), then direct sampled decode of
+     * the real file for images, then retriever frame / cover
+     * art for video and audio. Null only on real failure.
+     */
     public static Bitmap thumbnail(Context context, Uri uri) {
+        if (context == null || uri == null) return null;
         if (Build.VERSION.SDK_INT >= 29) {
             try {
-                return context.getContentResolver()
-                    .loadThumbnail(uri, new Size(640, 360), null);
+                Bitmap bmp = context.getContentResolver()
+                    .loadThumbnail(uri, new Size(512, 512), null);
+                if (bmp != null) return bmp;
             } catch (Exception ignored) {}
         }
+        Bitmap still = decodeSampled(context, uri, 512);
+        if (still != null) return still;
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
             r.setDataSource(context, uri);
-            return r.getFrameAtTime(1_000_000,
+            Bitmap frame = r.getFrameAtTime(0,
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (frame == null) {
+                frame = r.getFrameAtTime(1_000_000,
+                    MediaMetadataRetriever.OPTION_CLOSEST);
+            }
+            if (frame != null) return frame;
+            byte[] art = r.getEmbeddedPicture();
+            if (art != null) {
+                // Sampled: a huge embedded cover must
+                // never decode full-size into a thumb.
+                BitmapFactory.Options bounds =
+                    new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(art, 0,
+                    art.length, bounds);
+                int sample = 1;
+                while (Math.max(bounds.outWidth,
+                        bounds.outHeight)
+                        / (sample * 2) >= 512) {
+                    sample *= 2;
+                }
+                BitmapFactory.Options opts =
+                    new BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                return BitmapFactory.decodeByteArray(
+                    art, 0, art.length, opts);
+            }
+            return null;
         } catch (Exception e) {
             return null;
         } finally {
             try { r.release(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** Direct sampled decode of a still image from its real
+     *  stream; null for video/audio or unreadable files. */
+    public static Bitmap decodeSampled(Context context, Uri uri,
+                                       int maxEdge) {
+        try {
+            BitmapFactory.Options bounds =
+                new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = context.getContentResolver()
+                    .openInputStream(uri)) {
+                if (in == null) return null;
+                BitmapFactory.decodeStream(in, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return null;
+            }
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight)
+                    / (sample * 2) >= maxEdge) {
+                sample *= 2;
+            }
+            BitmapFactory.Options options =
+                new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            try (InputStream in = context.getContentResolver()
+                    .openInputStream(uri)) {
+                if (in == null) return null;
+                return BitmapFactory.decodeStream(
+                    in, null, options);
+            }
+        } catch (Exception | OutOfMemoryError e) {
+            return null;
         }
     }
 
@@ -321,7 +523,7 @@ public final class Store {
     private static boolean copyFile(File from, OutputStream out)
             throws Exception {
         try (InputStream in = new FileInputStream(from)) {
-            byte[] buf = new byte[64 * 1024];
+            byte[] buf = new byte[256 * 1024];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
@@ -341,6 +543,7 @@ public final class Store {
                         relativeDir.indexOf('/'))),
                 relativeDir.substring(relativeDir.indexOf('/') + 1));
             if (!dir.exists() && !dir.mkdirs()) return null;
+            displayName = Logic.safeDisplayName(displayName);
             File dest = new File(dir, displayName);
             int suffix = 1;
             String base = displayName;
@@ -355,6 +558,10 @@ public final class Store {
             }
             try (OutputStream out = new FileOutputStream(dest)) {
                 copyFile(file, out);
+            }
+            if (dest.length() != file.length()) {
+                dest.delete();
+                return null;
             }
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME,
@@ -382,25 +589,83 @@ public final class Store {
     private static Uri saveModern(Context context, File file,
                                   String displayName, String relative,
                                   String mime, Uri collection) {
+        displayName = Logic.safeDisplayName(displayName);
+        // Unique name: MediaStore auto-renames on some OEMs and
+        // rejects duplicates on others; a timestamp suffix on
+        // retry avoids the reject path entirely.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            String name = attempt == 0 ? displayName
+                : Logic.uniqueDisplayName(displayName,
+                    System.currentTimeMillis() + attempt);
+            Uri uri = saveModernOnce(context, file, name, relative,
+                mime, collection);
+            if (uri != null) return uri;
+        }
+        return null;
+    }
+
+    private static Uri saveModernOnce(Context context, File file,
+                                  String displayName, String relative,
+                                  String mime, Uri collection) {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
         values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, relative);
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-        Uri uri = context.getContentResolver().insert(collection, values);
+        Uri uri;
+        try {
+            uri = context.getContentResolver().insert(collection, values);
+        } catch (Exception e) {
+            return null;
+        }
         if (uri == null) return null;
-        try (OutputStream out =
+        long written = 0;
+        try (InputStream in = new FileInputStream(file);
+             OutputStream out =
                  context.getContentResolver().openOutputStream(uri)) {
             if (out == null) throw new Exception("no stream");
-            copyFile(file, out);
+            byte[] buf = new byte[256 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                written += n;
+            }
+            out.flush();
         } catch (Exception e) {
+            try { context.getContentResolver().delete(uri, null, null); }
+            catch (Exception ignored) {}
+            return null;
+        }
+        if (written != file.length()) {
+            try { context.getContentResolver().delete(uri, null, null); }
+            catch (Exception ignored) {}
+            return null;
+        }
+        // v1.11.9 ROOT FIX: MediaStore SIZE column is often 0/stale
+        // while IS_PENDING=1 (Samsung especially) until publish +
+        // scan. The old code compared SIZE before publishing and
+        // deleted a perfectly copied file, reporting "Could not
+        // save to gallery". Verify by written byte count (above)
+        // and file descriptor stat, never by the SIZE column.
+        long stat = -1;
+        try (android.os.ParcelFileDescriptor pfd = context
+                .getContentResolver().openFileDescriptor(uri, "r")) {
+            if (pfd != null) stat = pfd.getStatSize();
+        } catch (Exception ignored) {}
+        if (stat > 0 && stat != file.length()) {
             try { context.getContentResolver().delete(uri, null, null); }
             catch (Exception ignored) {}
             return null;
         }
         values.clear();
         values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-        context.getContentResolver().update(uri, values, null, null);
+        try {
+            context.getContentResolver().update(uri, values, null, null);
+        } catch (Exception ignored) {
+            // Publish update failing does not mean bytes are lost;
+            // the pending row still holds the full file and the
+            // scanner publishes it. Keep the Uri.
+        }
         return uri;
     }
 
@@ -413,10 +678,28 @@ public final class Store {
         else if ("Download".equals(folder)) relative = Environment.DIRECTORY_DOWNLOADS + "/ZyroCompress";
         else relative = Environment.DIRECTORY_MOVIES + "/ZyroCompress";
         Uri collection = audio ? audioCollection() : videoCollection();
-        String mime = audio ? "audio/mp4" : "video/mp4";
+        // Step 11: audio mime follows the real format in
+        // the file name, never a blanket audio/mp4.
+        int audioFormat = audio
+            ? Logic.extractFormatForName(displayName) : -1;
+        String mime = audio
+            ? (audioFormat >= 0
+                ? Logic.extractMime(audioFormat)
+                : "audio/mp4")
+            : "video/mp4";
         if (Build.VERSION.SDK_INT >= 29) {
-            return saveModern(context, file, displayName, relative,
+            Uri uri = saveModern(context, file, displayName, relative,
                 mime, collection);
+            if (uri == null && !audio
+                    && !relative.startsWith(
+                        Environment.DIRECTORY_MOVIES)) {
+                // Chosen folder refused (Download/DCIM policy on
+                // some OEMs): fall back to Movies/ZyroCompress.
+                uri = saveModern(context, file, displayName,
+                    Environment.DIRECTORY_MOVIES + "/ZyroCompress",
+                    mime, collection);
+            }
+            return uri;
         }
         return saveLegacy(context, file, displayName, relative, mime,
             collection);
@@ -434,14 +717,41 @@ public final class Store {
             "image/gif", imageCollection());
     }
 
+    /** Save a compressed JPEG into Pictures/ZyroCompress. */
+    public static Uri saveImageToGallery(Context context, File file,
+                                         String displayName) {
+        String relative = Environment.DIRECTORY_PICTURES + "/ZyroCompress";
+        if (Build.VERSION.SDK_INT >= 29) {
+            return saveModern(context, file, displayName, relative,
+                "image/jpeg", imageCollection());
+        }
+        return saveLegacy(context, file, displayName, relative,
+            "image/jpeg", imageCollection());
+    }
+
+    /** Save a resized/converted image (JPEG/PNG/WEBP). */
+    public static Uri saveImageVariant(Context context, File file,
+                                       String displayName,
+                                       String mime) {
+        String relative = Environment.DIRECTORY_PICTURES
+            + "/ZyroCompress";
+        if (Build.VERSION.SDK_INT >= 29) {
+            return saveModern(context, file, displayName, relative,
+                mime, imageCollection());
+        }
+        return saveLegacy(context, file, displayName, relative,
+            mime, imageCollection());
+    }
+
     /** One frame at a time position, scaled to fit maxWidth. */
     public static Bitmap frameAt(Context context, Uri uri, long timeMs,
                                  int maxWidth) {
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
             r.setDataSource(context, uri);
+            // Closest frame, not keyframe-snapped (D-25/F-8).
             Bitmap frame = r.getFrameAtTime(timeMs * 1000,
-                MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                MediaMetadataRetriever.OPTION_CLOSEST);
             if (frame == null) return null;
             if (frame.getWidth() > maxWidth) {
                 int h = Math.max(2, Math.round(
@@ -479,121 +789,6 @@ public final class Store {
         return uri;
     }
 
-    /** Result of a full Smart Scan: every video found, honest
-     *  totals, and whether the scan finished or was cancelled.
-     *  An incomplete scan is never reported as complete. */
-    public static final class ScanResult {
-        public final List<VideoInfo> videos = new ArrayList<>();
-        public long totalBytes = 0;
-        public boolean complete = false;
-        public boolean cancelled = false;
-    }
-
-    /** Every video on every external volume, biggest first.
-     *  No arbitrary ceiling: pagination is the cursor itself,
-     *  rows stream in and the caller renders incrementally.
-     *  Duplicate URIs across volumes are dropped, zero-size and
-     *  deleted rows are skipped, and a cancelled scan says so. */
-    public static ScanResult scanAllVideos(Context context,
-            java.util.concurrent.atomic.AtomicBoolean cancelled) {
-        ScanResult result = new ScanResult();
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        boolean volumeFailed = false;
-        List<Uri> collections = new ArrayList<>();
-        if (Build.VERSION.SDK_INT >= 29) {
-            try {
-                for (String volume :
-                        MediaStore.getExternalVolumeNames(context)) {
-                    collections.add(MediaStore.Video.Media
-                        .getContentUri(volume));
-                }
-            } catch (Exception ignored) {}
-            if (collections.isEmpty()) collections.add(videoCollection());
-        } else {
-            collections.add(MediaStore.Video.Media.EXTERNAL_CONTENT_URI);
-        }
-        // DURATION / WIDTH / HEIGHT columns exist from API 29 in
-        // MediaStore.Video; older versions get 0 and the setup
-        // screen reads real values from the file itself.
-        boolean rich = Build.VERSION.SDK_INT >= 29;
-        String[] projection = rich
-            ? new String[]{
-                MediaStore.Video.Media._ID,
-                MediaStore.Video.Media.DISPLAY_NAME,
-                MediaStore.Video.Media.SIZE,
-                MediaStore.Video.Media.DURATION,
-                MediaStore.Video.Media.WIDTH,
-                MediaStore.Video.Media.HEIGHT,
-                MediaStore.Video.Media.DATE_MODIFIED}
-            : new String[]{
-                MediaStore.Video.Media._ID,
-                MediaStore.Video.Media.DISPLAY_NAME,
-                MediaStore.Video.Media.SIZE,
-                MediaStore.Video.Media.DATE_MODIFIED};
-        for (Uri collection : collections) {
-            if (cancelled != null && cancelled.get()) {
-                result.cancelled = true;
-                return result;
-            }
-            try (Cursor c = context.getContentResolver().query(
-                    collection, projection, null, null,
-                    MediaStore.Video.Media.SIZE + " DESC")) {
-                if (c == null) { volumeFailed = true; continue; }
-                int idI = c.getColumnIndexOrThrow(
-                    MediaStore.Video.Media._ID);
-                int nameI = c.getColumnIndexOrThrow(
-                    MediaStore.Video.Media.DISPLAY_NAME);
-                int sizeI = c.getColumnIndexOrThrow(
-                    MediaStore.Video.Media.SIZE);
-                int durI = rich ? c.getColumnIndex(
-                    MediaStore.Video.Media.DURATION) : -1;
-                int wI = rich ? c.getColumnIndex(
-                    MediaStore.Video.Media.WIDTH) : -1;
-                int hI = rich ? c.getColumnIndex(
-                    MediaStore.Video.Media.HEIGHT) : -1;
-                int dateI = c.getColumnIndex(
-                    MediaStore.Video.Media.DATE_MODIFIED);
-                while (c.moveToNext()) {
-                    if (cancelled != null && cancelled.get()) {
-                        result.cancelled = true;
-                        return result;
-                    }
-                    long size = c.getLong(sizeI);
-                    if (size <= 0) continue;
-                    Uri uri = ContentUris.withAppendedId(
-                        collection, c.getLong(idI));
-                    if (!seen.add(uri.toString())) continue;
-                    String name = c.getString(nameI);
-                    result.videos.add(new VideoInfo(uri,
-                        name == null ? "video.mp4" : name, size,
-                        durI >= 0 ? c.getLong(durI) : 0,
-                        wI >= 0 ? c.getInt(wI) : 0,
-                        hI >= 0 ? c.getInt(hI) : 0, 0, 0, null, null,
-                        dateI >= 0 ? c.getLong(dateI) * 1000L : 0));
-                    result.totalBytes += size;
-                }
-            } catch (Exception ignored) {
-                // One unreadable volume must not hide the others,
-                // but the scan is then not complete.
-                volumeFailed = true;
-                continue;
-            }
-        }
-        result.videos.sort((x, y) ->
-            Long.compare(y.sizeBytes, x.sizeBytes));
-        result.complete = !result.cancelled && !volumeFailed;
-        return result;
-    }
-
-    /** Kept for compatibility; limit <= 0 means no ceiling. */
-    public static List<VideoInfo> scanLargeVideos(Context context, int limit) {
-        ScanResult r = scanAllVideos(context, null);
-        if (limit > 0 && r.videos.size() > limit) {
-            return new ArrayList<>(r.videos.subList(0, limit));
-        }
-        return r.videos;
-    }
-
     public static List<HistoryEntry> loadHistory(Context context) {
         SharedPreferences sp = context.getSharedPreferences(
             "zyro_history", Context.MODE_PRIVATE);
@@ -602,6 +797,7 @@ public final class Store {
         try {
             JSONArray arr = new JSONArray(raw == null ? "[]" : raw);
             for (int i = 0; i < arr.length(); i++) {
+              try {
                 JSONObject o = arr.getJSONObject(i);
                 HistoryEntry e = new HistoryEntry();
                 e.id = o.optLong("id");
@@ -615,6 +811,9 @@ public final class Store {
                     ? o.optBoolean("pass") : null;
                 e.note = o.optString("note");
                 list.add(e);
+              } catch (Exception ignored) {
+                // One corrupt entry never empties history (D-27).
+              }
             }
         } catch (Exception ignored) {}
         return list;

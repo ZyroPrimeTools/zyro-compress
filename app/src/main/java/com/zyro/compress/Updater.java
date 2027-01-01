@@ -63,7 +63,6 @@ public final class Updater {
     public static final String KEY_API_URL = "update_api_url";
     public static final String KEY_API_SIZE = "update_api_size";
     public static final String KEY_API_NOTES = "update_api_notes";
-    public static final long AUTO_INTERVAL_MS = 15L * 60 * 1000;
     public static final int NOTIFICATION_ID = 7001;
     private static final String CHANNEL = "updates";
 
@@ -86,7 +85,6 @@ public final class Updater {
     public static long stateSpeed() { return stateSpeed; }
     public static String stateVersion() { return stateVersion; }
     public static String stateMessage() { return stateMessage; }
-    public static boolean isRunning() { return RUNNING.get(); }
     public static long stateDone() { return stateDone; }
     public static long stateTotal() { return stateTotal; }
 
@@ -251,7 +249,7 @@ public final class Updater {
             } else {
                 sigs = pi.signatures;
             }
-            if (sigs == null || sigs.length == 0) return null;
+            if (sigs == null || sigs.length != 1) return null;
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             return hex(md.digest(sigs[0].toByteArray()));
         } catch (Exception e) { return null; }
@@ -456,8 +454,24 @@ public final class Updater {
                     cb.onError(msg);
                     return;
                 }
-                // apkSize from update.json is a hint only; package, version
-                // and signing verification below is the real gate.
+                // Exact size + hash enforced when feed gives them.
+                if (rel.apkSize > 0 && part.length() != rel.apkSize) {
+                    part.delete();
+                    String msg = UpdateLogic.friendlyFailure(
+                            UpdateLogic.Failure.CORRUPT);
+                    failDownload(c, rel.versionName, msg);
+                    cb.onError(msg);
+                    return;
+                }
+                if (rel.apkSha256 != null && rel.apkSha256.length() == 64
+                        && !rel.apkSha256.equals(sha256(part))) {
+                    part.delete();
+                    String msg = UpdateLogic.friendlyFailure(
+                            UpdateLogic.Failure.CORRUPT);
+                    failDownload(c, rel.versionName, msg);
+                    cb.onError(msg);
+                    return;
+                }
                 String problem = verifyApk(c, part, rel.versionCode);
                 if (problem != null) {
                     part.delete();
@@ -675,19 +689,18 @@ public final class Updater {
                 // the API edge cache (s-maxage=60) nor a 304 can
                 // hand back the old answer. Background keeps ETag
                 // validation, which is itself fresh proof.
+                String etag = UpdateLogic.sendEtag(manual)
+                        ? prefs(c).getString(KEY_API_ETAG, "") : "";
                 conn = open(manual
                         ? UpdateLogic.freshUrl(UpdateLogic.LATEST_API, now)
-                        : UpdateLogic.LATEST_API);
-                conn.setUseCaches(false);
-                conn.setRequestProperty("Cache-Control",
-                        UpdateLogic.FRESH_CACHE_CONTROL);
-                conn.setRequestProperty("Pragma", "no-cache");
-                if (UpdateLogic.sendEtag(manual)) {
-                    String etag = prefs(c).getString(KEY_API_ETAG, "");
-                    if (etag != null && !etag.isEmpty()) {
-                        conn.setRequestProperty("If-None-Match", etag);
-                    }
-                }
+                        : UpdateLogic.LATEST_API,
+                        new String[][]{
+                            {"Cache-Control",
+                                UpdateLogic.FRESH_CACHE_CONTROL},
+                            {"Pragma", "no-cache"},
+                            etag != null && !etag.isEmpty()
+                                ? new String[]{"If-None-Match", etag}
+                                : null});
                 apiHttp = conn.getResponseCode();
                 if (apiHttp == 200) {
                     UpdateLogic.Release fresh = UpdateLogic.parseRelease(
@@ -730,13 +743,13 @@ public final class Updater {
             try {
                 conn = open(UpdateLogic.freshUrl(
                         UpdateLogic.CONTENTS_API,
-                        System.currentTimeMillis()));
-                conn.setUseCaches(false);
-                conn.setRequestProperty("Cache-Control",
-                        UpdateLogic.FRESH_CACHE_CONTROL);
-                conn.setRequestProperty("Pragma", "no-cache");
-                conn.setRequestProperty("Accept",
-                        "application/vnd.github.raw+json");
+                        System.currentTimeMillis()),
+                        new String[][]{
+                            {"Cache-Control",
+                                UpdateLogic.FRESH_CACHE_CONTROL},
+                            {"Pragma", "no-cache"},
+                            {"Accept",
+                                "application/vnd.github.raw+json"}});
                 int contentsHttp = conn.getResponseCode();
                 if (contentsHttp == 200) {
                     UpdateLogic.Release feed =
@@ -841,26 +854,61 @@ public final class Updater {
      * after a CDN or client cache expires.
      */
     private static HttpURLConnection openFresh(String url) throws Exception {
-        HttpURLConnection conn = open(
-                UpdateLogic.freshUrl(url, System.currentTimeMillis()));
-        conn.setUseCaches(false);
-        conn.setRequestProperty("Cache-Control",
-                UpdateLogic.FRESH_CACHE_CONTROL);
-        conn.setRequestProperty("Pragma", "no-cache");
-        return conn;
+        return open(UpdateLogic.freshUrl(url,
+                System.currentTimeMillis()),
+                new String[][]{
+                    {"Cache-Control",
+                        UpdateLogic.FRESH_CACHE_CONTROL},
+                    {"Pragma", "no-cache"}});
     }
 
     private static HttpURLConnection open(String url) throws Exception {
-        if (!UpdateLogic.isAllowedUpdateUrl(url)) {
-            throw new java.io.IOException("Blocked update host");
+        return open(url, null);
+    }
+
+    // Caller headers are set BEFORE getResponseCode() connects;
+    // setting them on the returned connection throws
+    // IllegalStateException: Already connected (re-audit F-1).
+    private static HttpURLConnection open(String url,
+            String[][] headers) throws Exception {
+        // Manual redirects, host pin re-checked every hop (D-21).
+        String current = url;
+        for (int hop = 0; hop < 6; hop++) {
+            if (!UpdateLogic.isAllowedUpdateUrl(current)) {
+                throw new java.io.IOException("Blocked update host");
+            }
+            HttpURLConnection conn =
+                (HttpURLConnection) new URL(current).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setUseCaches(false);
+            conn.setRequestProperty("Accept",
+                "application/vnd.github+json");
+            conn.setRequestProperty("User-Agent",
+                "ZyroCompress-Updater");
+            if (headers != null) {
+                for (String[] h : headers) {
+                    if (h != null && h.length == 2) {
+                        conn.setRequestProperty(h[0], h[1]);
+                    }
+                }
+            }
+            conn.setInstanceFollowRedirects(false);
+            int code = conn.getResponseCode();
+            if (code == 301 || code == 302 || code == 303
+                    || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.isEmpty()) {
+                    throw new java.io.IOException(
+                        "Redirect without location");
+                }
+                current = new URL(new URL(current), loc).toString();
+                continue;
+            }
+            return conn;
         }
-        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(30000);
-        conn.setRequestProperty("Accept", "application/vnd.github+json");
-        conn.setRequestProperty("User-Agent", "ZyroCompress-Updater");
-        conn.setInstanceFollowRedirects(true);
-        return conn;
+        throw new java.io.IOException("Too many redirects");
     }
 
     /**
@@ -1038,7 +1086,7 @@ public final class Updater {
 
     private static PendingIntent openAppIntent(Context c, int requestCode,
                                                String extra) {
-        Intent open = new Intent(c, MainActivity.class);
+        Intent open = new Intent(c, UpdateTrampolineActivity.class);
         open.putExtra("open_settings", true);
         if (extra != null) open.putExtra(extra, true);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK

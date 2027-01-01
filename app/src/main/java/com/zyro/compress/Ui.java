@@ -3,6 +3,7 @@ package com.zyro.compress;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -11,10 +12,14 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.PathInterpolator;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.RippleDrawable;
@@ -26,62 +31,462 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.app.Dialog;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
+import android.view.Window;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.os.Looper;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.VideoView;
 
 /**
- * Locked design system: deep navy, blue, violet, pink Liquid Glass.
- * No green anywhere. Compact cards, hairline borders, one primary
- * gradient button per screen.
+ * Owner palette restored (v1.14.12): the pre-v1.14.11 colours
+ * exactly as v1.14.10 — dark navy page gradient #10142B to
+ * #0B0E20 with navy cards, light #F6F7FB page with white
+ * cards, pink Pro pill and coral accents, gradient fills and
+ * backdrop glow as before. The v1.14.11 graphite palette was
+ * rejected by the owner and is gone.
  */
 public final class Ui {
     private Ui() {}
 
-    public static final int BLUE = 0xFF2F7BFF;
-    public static final int VIOLET = 0xFF7C5CFF;
-    public static final int PINK = 0xFFE84FA3;
+    /**
+     * v1.14.27 music auto-start fix. One registry for EVERY
+     * sound source in the app (tool mini player, fullscreen,
+     * Gallery viewer, Compare pair, audio preview sheet).
+     * Root cause before: MainActivity.onPause paused nothing,
+     * so a playing VideoView/MediaPlayer kept its audio going
+     * in the background, and VideoView's saved target state
+     * restarted it by itself when the surface came back on
+     * reopen. Now: background pauses everything registered,
+     * nothing resumes by itself (only a user play tap starts
+     * sound again), and starting one source pauses the rest,
+     * so exactly one sound can play at a time.
+     */
+    public static final class PlaybackGuard {
+        private PlaybackGuard() {}
+        private static final java.util.LinkedHashMap<Object, Runnable>
+            PAUSERS = new java.util.LinkedHashMap<>();
 
-    // Design tokens, one source for every screen and sheet.
-    public static final int RADIUS_CARD = 22;
+        // Step 28 audio focus + headphone-unplug pause, the
+        // official Android method (developer.android.com
+        // audio-focus guide): request focus right before
+        // playing, pause on any focus loss (call, other app,
+        // duck), abandon when playback stops, and pause on
+        // ACTION_AUDIO_BECOMING_NOISY (headphones unplugged).
+        // It lives in this one guard so every current player
+        // gets it, and the Media3 players of steps 29/30
+        // inherit the same behaviour through claim/pauseAll.
+        private static Context appContext;
+        private static android.media.AudioManager audioManager;
+        private static android.media.AudioFocusRequest
+            focusRequest;
+        private static boolean noisyRegistered;
+        private static final android.media.AudioManager
+            .OnAudioFocusChangeListener FOCUS_LISTENER =
+            change -> {
+                if (change == android.media.AudioManager
+                        .AUDIOFOCUS_LOSS
+                    || change == android.media.AudioManager
+                        .AUDIOFOCUS_LOSS_TRANSIENT
+                    || change == android.media.AudioManager
+                        .AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                    // Never auto-resume (owner rule): the next
+                    // play is the user's own tap.
+                    pauseAll();
+                }
+            };
+        private static final android.content.BroadcastReceiver
+            NOISY_RECEIVER =
+            new android.content.BroadcastReceiver() {
+                @Override public void onReceive(Context c,
+                        android.content.Intent intent) {
+                    if (android.media.AudioManager
+                            .ACTION_AUDIO_BECOMING_NOISY
+                            .equals(intent.getAction())) {
+                        pauseAll();
+                    }
+                }
+            };
+
+        /** Call once from MainActivity.onCreate. */
+        public static void init(Context context) {
+            if (context == null) return;
+            appContext = context.getApplicationContext();
+            audioManager = (android.media.AudioManager)
+                appContext.getSystemService(
+                    Context.AUDIO_SERVICE);
+        }
+
+        private static void requestFocusAndNoisy() {
+            if (appContext == null || audioManager == null) {
+                return;
+            }
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    if (focusRequest == null) {
+                        android.media.AudioAttributes attrs =
+                            new android.media.AudioAttributes
+                                .Builder()
+                                .setUsage(android.media
+                                    .AudioAttributes.USAGE_MEDIA)
+                                .setContentType(android.media
+                                    .AudioAttributes
+                                    .CONTENT_TYPE_MUSIC)
+                                .build();
+                        focusRequest =
+                            new android.media.AudioFocusRequest
+                                .Builder(android.media.AudioManager
+                                    .AUDIOFOCUS_GAIN)
+                                .setAudioAttributes(attrs)
+                                .setWillPauseWhenDucked(true)
+                                .setOnAudioFocusChangeListener(
+                                    FOCUS_LISTENER)
+                                .build();
+                    }
+                    audioManager.requestAudioFocus(focusRequest);
+                } else {
+                    // Android 7/7.1 legacy form (minSdk 24).
+                    audioManager.requestAudioFocus(
+                        FOCUS_LISTENER,
+                        android.media.AudioManager.STREAM_MUSIC,
+                        android.media.AudioManager
+                            .AUDIOFOCUS_GAIN);
+                }
+            } catch (Exception ignored) {}
+            if (!noisyRegistered) {
+                try {
+                    appContext.registerReceiver(NOISY_RECEIVER,
+                        new android.content.IntentFilter(
+                            android.media.AudioManager
+                                .ACTION_AUDIO_BECOMING_NOISY));
+                    noisyRegistered = true;
+                } catch (Exception ignored) {}
+            }
+        }
+
+        private static void abandonFocusAndNoisy() {
+            if (audioManager != null) {
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 26
+                            && focusRequest != null) {
+                        audioManager.abandonAudioFocusRequest(
+                            focusRequest);
+                    } else if (android.os.Build.VERSION
+                            .SDK_INT < 26) {
+                        audioManager.abandonAudioFocus(
+                            FOCUS_LISTENER);
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (noisyRegistered && appContext != null) {
+                try {
+                    appContext.unregisterReceiver(NOISY_RECEIVER);
+                } catch (Exception ignored) {}
+                noisyRegistered = false;
+            }
+        }
+
+        public static void register(Object owner, Runnable pause) {
+            if (owner == null || pause == null) return;
+            PAUSERS.put(owner, pause);
+        }
+
+        public static void unregister(Object owner) {
+            if (owner != null) PAUSERS.remove(owner);
+        }
+
+        /** Pause every registered source (app background,
+         *  focus loss, headphones unplugged) and release
+         *  audio focus: nothing is playing any more. */
+        public static void pauseAll() {
+            for (Runnable pause
+                    : new java.util.ArrayList<>(PAUSERS.values())) {
+                try { pause.run(); } catch (Exception ignored) {}
+            }
+            abandonFocusAndNoisy();
+        }
+
+        /** One sound at a time: starting owner pauses the
+         *  rest, and the app holds audio focus while it
+         *  plays so calls/other apps pause it cleanly. */
+        public static void claim(Object owner) {
+            for (java.util.Map.Entry<Object, Runnable> e
+                    : new java.util.ArrayList<>(PAUSERS.entrySet())) {
+                if (e.getKey() != owner) {
+                    try { e.getValue().run(); }
+                    catch (Exception ignored) {}
+                }
+            }
+            requestFocusAndNoisy();
+        }
+    }
+
+    // Step 28 one accent system: Samsung blue only;
+    // coral and pink are gone from the UI (brand
+    // marks of other platforms keep their own colours).
+    public static final int SELECTION_BLUE = 0xFF2F7CF6;
+    /** Deep blue behind small white text (contrast 4.5:1+). */
+    public static final int ACCENT_DEEP = 0xFF1A63D9;
+    /** Light blue accent text on the dark navy page. */
+    public static final int ACCENT_TEXT_DARK = 0xFF7FB0FF;
+    public static final int IVORY = 0xFFF6F7FB;
+    public static final int INK = 0xFF14161A;
+    public static final int ACCENT = SELECTION_BLUE;
+    /** Semantic error red only; never an accent. */
+    public static final int ERROR = 0xFFD92D20;
+    public static int accentText(Palette p) {
+        return p != null && p.dark
+            ? ACCENT_TEXT_DARK : ACCENT_DEEP;
+    }
+
+    // Design tokens, one source for every screen and sheet
+    // (Step 28 design system: colour above, type/spacing/
+    // shape here; Palette holds page/card/border/text).
     public static final int RADIUS_SHEET = 26;
-    public static final int RADIUS_CHIP = 999;
-    public static final int SPACE_PAGE = 20;
-    public static final int SPACE_SECTION = 16;
+    public static final int RADIUS_CARD = 22;
+    public static final int RADIUS_TILE = 20;
+    public static final int RADIUS_PILL = 999;
+    public static final int SPACE_PAGE = 8;
+    public static final int SPACE_XS = 4;
+    public static final int SPACE_S = 8;
+    public static final int SPACE_M = 12;
+    public static final int SPACE_L = 16;
+    public static final int SPACE_XL = 20;
+    public static final int SPACE_XXL = 24;
+    public static final float TYPE_TITLE = 20f;
+    public static final float TYPE_HEADING = 17f;
+    public static final float TYPE_BODY = 15f;
+    public static final float TYPE_LABEL = 13.5f;
+    public static final float TYPE_CAPTION = 12f;
+    public static final float TYPE_MIN = 11f;
     public static final int TOUCH_MIN = 48; // Material minimum touch target
+
+    /**
+     * Dialog body scroll area with a hard height cap. Short content
+     * wraps naturally; tall content scrolls inside the sheet instead
+     * of pushing the buttons off a small or landscape screen.
+     */
+    public static final class CappedScrollView extends ScrollView {
+        private final int maxHeightPx;
+        public CappedScrollView(Context c, int maxHeightDp) {
+            super(c);
+            maxHeightPx = dp(c, maxHeightDp);
+            setFillViewport(false);
+            setClipToPadding(false);
+            setVerticalScrollBarEnabled(false);
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
+            setSmoothScrollingEnabled(true);
+        }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int capped = MeasureSpec.makeMeasureSpec(
+                maxHeightPx, MeasureSpec.AT_MOST);
+            super.onMeasure(widthSpec, capped);
+        }
+    }
+
+    public static CappedScrollView cappedScroll(Context c, View body,
+            int maxHeightDp) {
+        CappedScrollView sv = new CappedScrollView(c, maxHeightDp);
+        body.setLayoutParams(new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        sv.addView(body);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        return sv;
+    }
 
     /** Opaque sheet surface. Background never shows through a sheet. */
     public static GradientDrawable sheetSurface(Context c, Palette p) {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            p.dark ? new int[]{0xFF202B40, 0xFF121A2B}
-                   : new int[]{0xFFFFFFFF, 0xFFF7F9FF});
+            p.dark ? new int[]{0xFF232842, 0xFF1D2240}
+                   : new int[]{0xFFFFFFFF, 0xFFFFFFFF});
         d.setCornerRadius(dp(c, RADIUS_SHEET));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
+        return d;
+    }
+
+    /** Compact popup-menu surface: same colours as the
+     *  sheet, gentler corner for the small card. */
+    public static GradientDrawable menuSurface(Context c,
+            Palette p) {
+        GradientDrawable d = sheetSurface(c, p);
+        d.setCornerRadius(dp(c, Logic.MENU_RADIUS_DP));
         return d;
     }
 
     public static final class Palette {
         public final boolean dark;
         public final int bgTop, bgBottom, text, muted, card, cardBorder, chip;
+        public final int secondary, elevated;
         Palette(boolean dark, int bgTop, int bgBottom, int text, int muted,
-                int card, int cardBorder, int chip) {
+                int card, int cardBorder, int chip,
+                int secondary, int elevated) {
             this.dark = dark; this.bgTop = bgTop; this.bgBottom = bgBottom;
             this.text = text; this.muted = muted; this.card = card;
             this.cardBorder = cardBorder; this.chip = chip;
+            this.secondary = secondary; this.elevated = elevated;
         }
     }
 
+    // Pre-v1.14.11 dark navy, exact v1.14.10: page gradient
+    // #10142B to #0B0E20, white text, muted #B9BED6, card
+    // #232842, border #343A5E, chip #2A3050.
     public static final Palette DARK = new Palette(true,
-        0xFF11182A, 0xFF090F1D, 0xFFF7F8FC, 0xFFB7C0D2,
-        0x20FFFFFF, 0x55FFFFFF, 0x26FFFFFF);
+        0xFF0F1329, 0xFF090C1A, 0xFFF4F5FA, 0xFFBFC5DC,
+        0xFF212747, 0xFF3D4470, 0xFF2E3558,
+        0xFF1D2240, 0xFF232842);
+    // v1.12.7 crisp modern light: cool #F6F7FB page, pure white
+    // cards, ink text, slate muted/borders (pre-v1.14.11).
+    // v1.14.39 owner: light mode looked washed out. Page a
+    // step deeper so white cards separate, muted text darker,
+    // borders/dividers/chips clearly visible. Dark unchanged.
     public static final Palette LIGHT = new Palette(false,
-        0xFFF4F6FC, 0xFFE9EDF8, 0xFF111827, 0xFF525D73,
-        0xFFFFFFFF, 0x3D465B78, 0xFFE9EDF7);
+        0xFFF2F4F7, 0xFFF2F4F7, 0xFF14161D, 0xFF4E5566,
+        0xFFFFFFFF, 0xFFD8DEE9, 0xFFE8ECF3,
+        0xFFE9EDF4, 0xFFFFFFFF);
+
+    /** Edge-to-edge window with no black strip (v1.14.35):
+     *  transparent status/navigation bars, no contrast scrim,
+     *  decor does not fit system windows, so the caller's own
+     *  background (white in light, dark in dark) runs to the
+     *  very bottom of the screen. Bar icons follow the theme.
+     *  Full-screen dialogs built on the black fullscreen theme
+     *  (audio player, tool fullscreen) otherwise stop above a
+     *  black navigation strip. MainActivity and GalleryViewer
+     *  already do the same for their windows. */
+    public static void edgeToEdgeWindow(Window window,
+                                        boolean dark) {
+        if (window == null) return;
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+        WindowManager.LayoutParams attrs =
+            window.getAttributes();
+        if (Build.VERSION.SDK_INT >= 28) {
+            attrs.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams
+                    .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        window.setAttributes(attrs);
+        View decor = window.getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        flags |= View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+        if (dark) {
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        } else {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        decor.setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+            decor.post(() -> {
+                WindowInsetsController controller =
+                    window.getInsetsController();
+                if (controller != null) {
+                    int mask = WindowInsetsController
+                            .APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController
+                            .APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    controller.setSystemBarsAppearance(
+                        dark ? 0 : mask, mask);
+                }
+            });
+        }
+    }
+
+    /** v1.14.38: one opaque, alpha-free full-screen dialog
+     *  window. The black fullscreen theme alone left the
+     *  dialog dim flag and theme window animation in play, so
+     *  the previous screen (viewer filmstrip and name) could
+     *  ghost over the player for a frame and read as double
+     *  text. Format OPAQUE, no dim, no window animation and
+     *  an opaque background are set before show(), then
+     *  edge-to-edge so no black strip sits at the bottom. */
+    public static void fullScreenDialogWindow(Window window,
+                                              int bgColor,
+                                              boolean dark) {
+        if (window == null) return;
+        window.setBackgroundDrawable(new ColorDrawable(bgColor));
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT);
+        WindowManager.LayoutParams attrs = window.getAttributes();
+        attrs.windowAnimations = 0;
+        attrs.dimAmount = 0f;
+        attrs.format = android.graphics.PixelFormat.OPAQUE;
+        attrs.flags &= ~WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+        attrs.flags |= WindowManager.LayoutParams
+            .FLAG_LAYOUT_IN_SCREEN;
+        // v1.14.40 owner pics: the black strip was still
+        // there under the audio player. A dialog window
+        // does not always extend into the gesture-bar area
+        // on OEM skins, and whatever it does not cover
+        // shows the black fullscreen theme. Layout with
+        // no limits plus an opaque decor and a navigation
+        // bar painted the exact background colour means
+        // the bottom is the app background in both
+        // themes, never black, covered or not.
+        attrs.flags |= WindowManager.LayoutParams
+            .FLAG_LAYOUT_NO_LIMITS;
+        window.setAttributes(attrs);
+        window.clearFlags(
+            WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.getDecorView().setBackgroundColor(bgColor);
+        edgeToEdgeWindow(window, dark);
+        window.setNavigationBarColor(bgColor);
+    }
 
     public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    /** v1.14.41 compact Samsung menu width: measured from
+     *  the longest label at menu text size, so the card
+     *  hugs its names with no empty right side, clamped
+     *  to the compact range and the screen. */
+    public static int menuWidthPx(Context c, String[] labels,
+            boolean hasIcon, boolean hasCount) {
+        Paint paint = new Paint();
+        paint.setTextSize(Logic.MENU_TEXT_SP
+            * c.getResources().getDisplayMetrics().scaledDensity);
+        float widest = 0f;
+        if (labels != null) {
+            for (String label : labels) {
+                if (label != null) {
+                    widest = Math.max(widest,
+                        paint.measureText(label));
+                }
+            }
+        }
+        float density = c.getResources()
+            .getDisplayMetrics().density;
+        int textDp = (int) Math.ceil(widest / density);
+        int widthDp = Logic.menuWidthDp(textDp, hasIcon,
+            hasCount);
+        int screenW = c.getResources()
+            .getDisplayMetrics().widthPixels;
+        return Math.min(screenW - dp(c, 24), dp(c, widthDp));
+    }
+
+    /** Tallest popup menu height in px (scrolls inside). */
+    public static int menuMaxHeightPx(Context c) {
+        float density = c.getResources()
+            .getDisplayMetrics().density;
+        int screenHdp = Math.round(c.getResources()
+            .getDisplayMetrics().heightPixels / density);
+        return dp(c, Logic.menuMaxHeightDp(screenHdp));
     }
 
     public static LinearLayout.LayoutParams lp(int w, int h) {
@@ -94,10 +499,11 @@ public final class Ui {
             ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
+    /** Primary surface: deep blue, white text stays readable. */
     public static GradientDrawable gradient(Context c, float radiusDp) {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            new int[]{BLUE, VIOLET, PINK});
+            new int[]{ACCENT_DEEP, 0xFF1557B8});
         d.setCornerRadius(dp(c, radiusDp));
         return d;
     }
@@ -105,8 +511,8 @@ public final class Ui {
     public static GradientDrawable glass(Context c, Palette p, float radiusDp) {
         GradientDrawable d = new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            p.dark ? new int[]{0x24FFFFFF, 0x14FFFFFF}
-                   : new int[]{0xFFFFFFFF, 0xFFF7F9FE});
+            p.dark ? new int[]{0xFF232842, 0xFF1D2240}
+                   : new int[]{0xFFFFFFFF, 0xFFFFFFFF});
         d.setCornerRadius(dp(c, radiusDp));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         return d;
@@ -117,6 +523,82 @@ public final class Ui {
         d.setColor(color);
         d.setCornerRadius(dp(c, radiusDp));
         return d;
+    }
+
+    /** Soft tint of the icon colour: tile stays clearly visible on
+     *  the #F6F7FB page and on white, premium duotone feel. */
+    public static GradientDrawable tintSurface(Context c, Palette p,
+            int color, float radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        int alpha = p.dark ? 0x33 : 0x1F;
+        d.setColor((alpha << 24) | (color & 0x00FFFFFF));
+        d.setCornerRadius(dp(c, radiusDp));
+        int borderAlpha = p.dark ? 0x55 : 0x38;
+        d.setStroke(Math.max(1, dp(c, 1)),
+            (borderAlpha << 24) | (color & 0x00FFFFFF));
+        return d;
+    }
+
+    /** Uniform icon-card surface (v1.14.0 two-tone artwork):
+     *  slate #25273B dark / #ECEEF6 light, as before. */
+    public static GradientDrawable iconTileSurface(Context c, Palette p,
+            float radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(p.dark ? 0xFF252B4A : 0xFFFFFFFF);
+        d.setCornerRadius(dp(c, radiusDp));
+        d.setStroke(Math.max(1, dp(c, 1)),
+            p.dark ? 0xFF3D4470 : 0xFFDCE1EC);
+        return d;
+    }
+
+    /** Exact main-dock surface, shared by every floating bar:
+     *  navy #1D2240 dark / white light (v1.14.10 slim dock). */
+    public static GradientDrawable floatingBarSurface(Context c,
+            Palette p) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(p.dark ? 0xFF1D2240 : 0xFFFFFFFF);
+        d.setCornerRadius(dp(c, 999));
+        d.setStroke(Math.max(1, dp(c, 1)),
+            p.dark ? 0xFF343A5E : 0xFFD9DEEA);
+        return d;
+    }
+
+    /** One Pro pill colour everywhere: Samsung blue
+     *  (v1.14.28 owner, pink did not look good), same on
+     *  Home, Compress and Files, both themes. */
+    public static GradientDrawable proPillSurface(Context c) {
+        return solid(c, ACCENT_DEEP, 999);
+    }
+
+    /** Card surface with hairline border, both themes. */
+    public static GradientDrawable cardSurface(Context c, Palette p,
+            float radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(p.card);
+        d.setCornerRadius(dp(c, radiusDp));
+        d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
+        return d;
+    }
+
+    /** Soft premium shadow that follows the rounded outline, so it
+     *  can never paint a grey rectangle/strip behind a surface. */
+    public static void softShadow(View v, Palette p, int elevationDp,
+            float radiusDp) {
+        v.setElevation(dp(v.getContext(), elevationDp));
+        v.setClipToOutline(true);
+        final float r = dp(v.getContext(), radiusDp);
+        v.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view,
+                    android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(),
+                    view.getHeight(), Math.min(r, view.getHeight() / 2f));
+            }
+        });
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            int shadow = p.dark ? 0xFF000000 : 0xFFB9BED6;
+            v.setOutlineAmbientShadowColor(shadow);
+            v.setOutlineSpotShadowColor(shadow);
+        }
     }
 
     public static TextView text(Context c, String s, float sizeSp, int color,
@@ -133,20 +615,11 @@ public final class Ui {
         return t;
     }
 
-    /** Gradient wordmark text via shader, measured after layout. */
-    public static TextView gradientText(Context c, String s, float sizeSp) {
-        TextView t = text(c, s, sizeSp, Color.WHITE, true);
-        Runnable paintShader = () -> {
-            float w = Math.max(1, t.getWidth());
-            t.getPaint().setShader(new LinearGradient(0, 0, w, 0,
-                new int[]{BLUE, VIOLET, PINK}, null, Shader.TileMode.CLAMP));
-            t.invalidate();
-        };
-        t.post(paintShader);
-        t.addOnLayoutChangeListener((v, l, top, r, b, ol, ot, orr, ob) -> {
-            if (r - l != orr - ol) paintShader.run();
-        });
-        return t;
+    /** Accent value text, readable in both themes. The old ink
+     *  shader made percent and estimate values invisible on dark. */
+    public static TextView gradientText(Context c, Palette p, String s,
+                                        float sizeSp) {
+        return text(c, s, sizeSp, p.text, true);
     }
 
     public static TextView sectionLabel(Context c, Palette p, String s) {
@@ -198,10 +671,10 @@ public final class Ui {
         int pad = dp(c, 16);
         l.setPadding(pad, pad, pad, pad);
         l.setLayoutParams(matchWrap());
-        l.setElevation(dp(c, p.dark ? 8 : 7));
+        l.setElevation(dp(c, 1)); // border defines the card; a bigger shadow replays over scroll every frame
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            l.setOutlineAmbientShadowColor(p.dark ? 0xFF000000 : 0xFF52627A);
-            l.setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFF52627A);
+            l.setOutlineAmbientShadowColor(p.dark ? 0xFF000000 : 0xFFB9BED6);
+            l.setOutlineSpotShadowColor(p.dark ? 0xFF000000 : 0xFFB9BED6);
         }
         pressable(l);
         return l;
@@ -211,9 +684,9 @@ public final class Ui {
                                          View.OnClickListener click) {
         TextView b = text(c, label, 15.5f, Color.WHITE, true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(gradient(c, 17));
+        b.setBackground(gradient(c, 999));
         b.setLayoutParams(lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 54)));
-        ripple(b, null, 17);
+        ripple(b, null, 999);
         pressable(b);
         b.setOnClickListener(v -> {
             if (c instanceof MainActivity) ((MainActivity) c).haptic(v);
@@ -231,8 +704,8 @@ public final class Ui {
         TextView b = text(c, label, 15.5f, p.muted, true);
         b.setGravity(Gravity.CENTER);
         GradientDrawable d = new GradientDrawable();
-        d.setColor(p.dark ? 0x14FFFFFF : 0x0F14142E);
-        d.setCornerRadius(dp(c, 17));
+        d.setColor(p.secondary);
+        d.setCornerRadius(dp(c, 999));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         b.setBackground(d);
         b.setLayoutParams(lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 54)));
@@ -241,18 +714,180 @@ public final class Ui {
         return b;
     }
 
+    /**
+     * Approved Files premium button, exact no-line preview shape:
+     * blue gradient pill (Step 28), short label in
+     * the middle, ink arrow circle on
+     * the right. No logo inside the button (v1.11.3: logo only
+     * on Home). Same in both themes.
+     */
+    public static FrameLayout premiumCompressButton(Context c, String label,
+            View.OnClickListener click) {
+        FrameLayout button = new FrameLayout(c);
+        GradientDrawable surface = new GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{0xFF2F7CF6, ACCENT_DEEP, 0xFF1557B8});
+        surface.setCornerRadius(dp(c, 999));
+        surface.setStroke(Math.max(1, dp(c, 1)), 0x59FFFFFF);
+        button.setBackground(surface);
+        button.setElevation(dp(c, 3));
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            button.setOutlineAmbientShadowColor(0x732F7CF6);
+            button.setOutlineSpotShadowColor(0x732F7CF6);
+        }
+        button.setClipToOutline(true);
+        button.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view,
+                    android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(),
+                    view.getHeight(), view.getHeight() / 2f);
+            }
+        });
+        button.setLayoutParams(lp(ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(c, 58)));
+        button.setContentDescription(label);
+
+        LinearLayout row = row(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(c, 7), 0, dp(c, 7), 0);
+
+        // Balanced empty slot where the logo mark used to sit, so
+        // the label stays centred against the arrow circle.
+        View slot = new View(c);
+        slot.setLayoutParams(lp(dp(c, 42), dp(c, 42)));
+        row.addView(slot);
+
+        TextView text = text(c, label, 15.5f, Color.WHITE, true);
+        text.setLetterSpacing(0.01f);
+        text.setGravity(Gravity.CENTER);
+        text.setSingleLine(true);
+        text.setLayoutParams(new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(text);
+
+        TextView arrow = text(c, "\u2192", 19, Color.WHITE, true);
+        arrow.setGravity(Gravity.CENTER);
+        GradientDrawable arrowSurface = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xFF272C37, INK});
+        arrowSurface.setCornerRadius(dp(c, 999));
+        arrowSurface.setStroke(Math.max(1, dp(c, 1)), 0x33FFFFFF);
+        arrow.setBackground(arrowSurface);
+        arrow.setElevation(dp(c, 2));
+        arrow.setLayoutParams(lp(dp(c, 42), dp(c, 42)));
+        row.addView(arrow);
+
+        button.addView(row, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        foregroundRipple(button, 999);
+        pressable(button);
+        button.setOnClickListener(v -> {
+            if (c instanceof MainActivity) ((MainActivity) c).haptic(v);
+            click.onClick(v);
+        });
+        button.setClickable(true);
+        return button;
+    }
+
+    /**
+     * Finished empty illustration (v1.12.9): own folder + music
+     * artwork, dashed halo and sparkles, clean in both themes.
+     */
+    public static final class FilesEmptyArtView extends View {
+        private final Palette palette;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        public FilesEmptyArtView(Context c, Palette p) {
+            super(c); palette = p;
+            setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w=getWidth(),h=getHeight(),cx=w/2f,cy=h/2f;
+            float u=Math.min(w,h)/240f;
+            canvas.save(); canvas.translate(cx-120*u,cy-120*u);
+            canvas.scale(u,u);
+            // dashed halo
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2f);
+            paint.setPathEffect(new android.graphics.DashPathEffect(
+                new float[]{7f,7f},0f));
+            paint.setColor(palette.dark?0x66FFFFFF:0x336A7086);
+            canvas.drawCircle(150,104,62,paint);
+            paint.setPathEffect(null);
+            // sparkles + dots
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFFFB800);
+            Path sp=new Path();
+            sp.moveTo(62,58);sp.lineTo(67,72);sp.lineTo(81,77);
+            sp.lineTo(67,82);sp.lineTo(62,96);sp.lineTo(57,82);
+            sp.lineTo(43,77);sp.lineTo(57,72);sp.close();
+            canvas.drawPath(sp,paint);
+            paint.setColor(0xFFFF4B4B);canvas.drawCircle(178,48,4,paint);
+            paint.setColor(0xFF6C5CE7);canvas.drawCircle(92,42,3.5f,paint);
+            paint.setColor(0xFF2F7BFF);canvas.drawCircle(196,150,3.5f,paint);
+            // folder back tab (Samsung blue family, v1.14.31:
+            // Output empty art carries no pink accent)
+            paint.setShader(new LinearGradient(40,80,200,190,
+                new int[]{0xFF6FA8FF,0xFF2F7CF6},null,Shader.TileMode.CLAMP));
+            Path back=new Path();
+            back.moveTo(42,96);back.lineTo(42,84);
+            back.quadTo(42,74,52,74);back.lineTo(96,74);
+            back.lineTo(112,90);back.lineTo(188,90);
+            back.quadTo(198,90,198,100);back.lineTo(198,178);
+            back.quadTo(198,190,186,190);back.lineTo(54,190);
+            back.quadTo(42,190,42,178);back.close();
+            paint.setShadowLayer(14,0,7,palette.dark?0x66000000:0x2E6A7086);
+            canvas.drawPath(back,paint);paint.clearShadowLayer();
+            // folder front (navy/blue)
+            paint.setShader(new LinearGradient(40,104,200,196,
+                palette.dark?new int[]{0xFF2B3A8F,0xFF1D2240}
+                            :new int[]{0xFF3D5AFE,0xFF27348B},
+                null,Shader.TileMode.CLAMP));
+            Path front=new Path();
+            front.moveTo(36,112);front.lineTo(204,112);
+            front.lineTo(192,184);front.quadTo(190,196,178,196);
+            front.lineTo(54,196);front.quadTo(42,196,40,184);
+            front.close();canvas.drawPath(front,paint);
+            paint.setShader(null);
+            // gloss sweep
+            paint.setColor(0x22FFFFFF);
+            Path gloss=new Path();
+            gloss.moveTo(70,112);gloss.lineTo(118,112);
+            gloss.lineTo(92,196);gloss.lineTo(58,196);gloss.close();
+            canvas.save();canvas.clipPath(front);
+            canvas.drawPath(gloss,paint);canvas.restore();
+            // music note badge
+            paint.setColor(0xFFFFC53D);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(7f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawLine(126,158,126,116,paint);
+            canvas.drawLine(126,116,156,108,paint);
+            canvas.drawLine(156,108,156,150,paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawOval(new RectF(108,150,130,168),paint);
+            canvas.drawOval(new RectF(138,142,160,160),paint);
+            Path beam=new Path();
+            beam.moveTo(126,116);beam.lineTo(156,108);
+            beam.lineTo(156,122);beam.lineTo(126,130);beam.close();
+            canvas.drawPath(beam,paint);
+            canvas.restore();
+        }
+    }
+
     public static TextView tonalButton(Context c, Palette p, String label,
                                        View.OnClickListener click) {
         TextView b = text(c, label, 13.5f, p.text, true);
         b.setGravity(Gravity.CENTER);
         GradientDrawable d = new GradientDrawable();
         d.setColor(p.chip);
-        d.setCornerRadius(dp(c, 14));
+        d.setCornerRadius(dp(c, 999));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         b.setBackground(slimSurface(c, d, Logic.TONAL_VISUAL_INSET_DP));
         b.setSingleLine(true);
         b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, TOUCH_MIN)));
-        slimRipple(b, p, 14, Logic.TONAL_VISUAL_INSET_DP);
+        slimRipple(b, p, 999, Logic.TONAL_VISUAL_INSET_DP);
         b.setPadding(dp(c, Logic.TONAL_H_PADDING_DP), 0,
             dp(c, Logic.TONAL_H_PADDING_DP), 0);
         pressable(b);
@@ -273,7 +908,7 @@ public final class Ui {
         TextView b = tonalButton(c, p, label, click);
         b.setTextSize(15.5f);
         GradientDrawable d = new GradientDrawable();
-        d.setColor(p.dark ? 0x1FFFFFFF : 0x1414142E);
+        d.setColor(p.secondary);
         d.setCornerRadius(dp(c, Logic.DIALOG_BUTTON_RADIUS_DP));
         d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
         b.setBackground(d);
@@ -316,8 +951,8 @@ public final class Ui {
             if (animator != null) animator.cancel();
             if (!animate) { fraction = target; invalidate(); return; }
             animator = ValueAnimator.ofFloat(fraction, target);
-            animator.setDuration(180);
-            animator.setInterpolator(new DecelerateInterpolator());
+            animator.setDuration(Logic.MOTION_SMALL_MS);
+            animator.setInterpolator(emphasizedInterpolator());
             animator.addUpdateListener(a -> {
                 fraction = (float) a.getAnimatedValue();
                 invalidate();
@@ -343,9 +978,9 @@ public final class Ui {
             canvas.save();
             canvas.translate(left, top);
             if (fraction > 0.02f) {
-                paint.setShader(new LinearGradient(0, 0, w, h,
-                    new int[]{BLUE, VIOLET, PINK}, null,
-                    Shader.TileMode.CLAMP));
+                // Violet toggle track, as before v1.14.11.
+                paint.setShader(null);
+                paint.setColor(SELECTION_BLUE);
             } else {
                 paint.setShader(null);
                 paint.setColor(Logic.toggleTrackColor(false, true));
@@ -360,45 +995,124 @@ public final class Ui {
                 dp(getContext(), 1), 0x55000000);
             canvas.drawCircle(cx, r, knobR, paint);
             paint.clearShadowLayer();
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(getContext(), 2));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setColor(on ? VIOLET : 0xFF8A8AA8);
-            float s = knobR * 0.42f;
-            if (on) {
-                canvas.drawLine(cx - s, r, cx - s * 0.25f, r + s * 0.8f, paint);
-                canvas.drawLine(cx - s * 0.25f, r + s * 0.8f,
-                    cx + s, r - s * 0.8f, paint);
-            } else {
-                canvas.drawLine(cx - s * 0.7f, r - s * 0.7f,
-                    cx + s * 0.7f, r + s * 0.7f, paint);
-                canvas.drawLine(cx + s * 0.7f, r - s * 0.7f,
-                    cx - s * 0.7f, r + s * 0.7f, paint);
-            }
             canvas.restore();
         }
     }
 
-    /** Brand seek bar: violet thumb and progress, never system teal. */
+    /** Samsung-blue seek bar (v1.14.40 owner pics): the
+     *  volume slider was a red/orange line because this
+     *  helper painted coral, and the seek track was the
+     *  thin system default with a washed thumb. Every
+     *  slider in the app now gets the same thick rounded
+     *  track, clear Samsung-blue filled part and a solid
+     *  blue thumb with a white ring, dark and light. */
     public static void styleSeekBar(SeekBar bar, Palette p) {
-        bar.setProgressTintList(ColorStateList.valueOf(PINK));
-        bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-        bar.setProgressBackgroundTintList(
-            ColorStateList.valueOf(p.dark ? 0x66FFFFFF : 0x443D465B));
+        Context c = bar.getContext();
+        int trackH = dp(c, 6);
+        GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setColor(p.dark ? 0xFF3A4066 : 0xFFCBD3E6);
+        trackBg.setCornerRadius(trackH / 2f);
+        trackBg.setSize(0, trackH);
+        GradientDrawable trackFill = new GradientDrawable();
+        trackFill.setColor(SELECTION_BLUE);
+        trackFill.setCornerRadius(trackH / 2f);
+        trackFill.setSize(0, trackH);
+        ClipDrawable progress = new ClipDrawable(trackFill,
+            Gravity.LEFT, ClipDrawable.HORIZONTAL);
+        LayerDrawable layers = new LayerDrawable(
+            new android.graphics.drawable.Drawable[]{
+                trackBg, progress});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        bar.setProgressDrawable(layers);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(SELECTION_BLUE);
+        thumb.setStroke(Math.max(1, dp(c, 2)), Color.WHITE);
+        thumb.setSize(dp(c, 20), dp(c, 20));
+        bar.setThumb(thumb);
+        bar.setProgressTintList(
+            ColorStateList.valueOf(SELECTION_BLUE));
+        bar.setProgressBackgroundTintList(ColorStateList
+            .valueOf(p.dark ? 0xFF3A4066 : 0xFFCBD3E6));
         bar.setSplitTrack(false);
-        bar.setPadding(dp(bar.getContext(), 14), 0,
-            dp(bar.getContext(), 14), 0);
+        bar.setPadding(dp(c, 14), dp(c, 10),
+            dp(c, 14), dp(c, 10));
+    }
+
+    /** Repaint a chip selected/unselected in place, no rebuild. */
+    public static void paintChip(Context c, Palette p, TextView b,
+                                 boolean selected) {
+        // Instant clear state: a press scale/ripple left on the
+        // tapped chip beside the white selected chip read as
+        // two white/faded chips (owner video v1.14.8).
+        resetView(b);
+        b.setPressed(false);
+        b.setTextColor(selected ? (p.dark ? INK : Color.WHITE) : p.text);
+        android.graphics.drawable.Drawable surface;
+        if (selected) {
+            surface = solid(c, p.dark ? Color.WHITE : INK,
+                Logic.CHIP_RADIUS_DP);
+        } else {
+            GradientDrawable d = new GradientDrawable();
+            d.setColor(p.chip);
+            d.setCornerRadius(dp(c, Logic.CHIP_RADIUS_DP));
+            d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
+            surface = d;
+        }
+        b.setBackground(slimSurface(c, surface,
+            Logic.CHIP_VISUAL_INSET_DP));
+        b.setSelected(selected);
+        CharSequence label = b.getText();
+        b.setContentDescription(label
+            + (selected ? ", selected" : ""));
+        slimRipple(b, p, Logic.CHIP_RADIUS_DP,
+            Logic.CHIP_VISUAL_INSET_DP);
+        b.setPadding(dp(c, Logic.CHIP_H_PADDING_DP), 0,
+            dp(c, Logic.CHIP_H_PADDING_DP), 0);
+    }
+
+    /** Restyle a chip in place (Output Folder selection):
+     *  same surface/text rules as chip(), no screen rebuild,
+     *  so the side-scroll position never jumps. */
+    public static void styleChip(TextView b, Palette p,
+                                 boolean selected) {
+        Context c = b.getContext();
+        b.setTextColor(selected ? (p.dark ? INK : Color.WHITE) : p.text);
+        android.graphics.drawable.Drawable surface;
+        if (selected) {
+            surface = solid(c, p.dark ? Color.WHITE : INK,
+                Logic.CHIP_RADIUS_DP);
+        } else {
+            GradientDrawable d = new GradientDrawable();
+            d.setColor(p.chip);
+            d.setCornerRadius(dp(c, Logic.CHIP_RADIUS_DP));
+            d.setStroke(Math.max(1, dp(c, 1)), p.cardBorder);
+            surface = d;
+        }
+        // Fresh ripple over the new surface; padding preserved
+        // by setBackgroundKeepPadding inside ripple().
+        setBackgroundKeepPadding(b, slimSurface(c, surface,
+            Logic.CHIP_VISUAL_INSET_DP));
+        slimRipple(b, p, Logic.CHIP_RADIUS_DP,
+            Logic.CHIP_VISUAL_INSET_DP);
+        b.setSelected(selected);
+        String label = b.getText() == null ? ""
+            : b.getText().toString();
+        b.setContentDescription(label
+            + (selected ? ", selected" : ""));
+        resetView(b);
     }
 
     public static TextView chip(Context c, Palette p, String label,
                                 boolean selected, View.OnClickListener click) {
         TextView b = text(c, label, Logic.CHIP_TEXT_SP,
-            selected ? Color.WHITE : p.text, true);
+            selected ? (p.dark ? INK : Color.WHITE) : p.text, true);
         b.setGravity(Gravity.CENTER);
         b.setSingleLine(true);
         android.graphics.drawable.Drawable surface;
         if (selected) {
-            surface = gradient(c, Logic.CHIP_RADIUS_DP);
+            surface = solid(c, p.dark ? Color.WHITE : INK, Logic.CHIP_RADIUS_DP);
         } else {
             GradientDrawable d = new GradientDrawable();
             d.setColor(p.chip);
@@ -437,98 +1151,61 @@ public final class Ui {
 
     public static TextView passBadge(Context c, Palette p, boolean pass,
                                      String label) {
-        TextView b = text(c, label, 11, Color.WHITE, true);
+        TextView b = text(c, label, 9, Color.WHITE, true);
         b.setGravity(Gravity.CENTER);
         boolean dark = p == null || p.dark;
         GradientDrawable badge = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            pass ? (dark ? new int[]{0x402F7BFF, 0x40E84FA3}
-                         : new int[]{0x2E2F7BFF, 0x38E84FA3})
-                 : new int[]{0x406B4FA1, 0x406B4FA1});
-        badge.setCornerRadius(dp(c, 10));
+            pass ? new int[]{0x14FF5A3C, 0x14FF5A3C}
+                 : new int[]{0x1414161A, 0x1414161A});
+        badge.setCornerRadius(dp(c, 7));
         badge.setStroke(Math.max(1, dp(c, 1)),
-            pass ? (dark ? PINK : 0xFFC2187A) : 0xFF6B4FA1);
+            pass ? accentText(p) : (dark ? 0xFFA8A29E : INK));
         b.setBackground(badge);
-        b.setTextColor(pass ? (dark ? 0xFFF0A6CE : 0xFFB0126B)
-                            : (dark ? Color.WHITE : 0xFF4A3577));
-        b.setPadding(dp(c, 11), dp(c, 5), dp(c, 11), dp(c, 5));
+        b.setTextColor(pass ? accentText(p)
+            : (dark ? 0xFFA8A29E : INK));
+        b.setPadding(dp(c, 7), dp(c, 3), dp(c, 7), dp(c, 3));
         b.setLayoutParams(lp(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
         return b;
     }
 
-    /** Gradient icon tile with a white system glyph. */
-    public static FrameLayout iconTile(Context c, int drawableRes, int sizeDp) {
-        FrameLayout f = new FrameLayout(c);
-        GradientDrawable d = new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            new int[]{0x592F7BFF, 0x59E84FA3});
-        d.setCornerRadius(dp(c, sizeDp * 0.32f));
-        d.setStroke(Math.max(1, dp(c, 1)), 0x24FFFFFF);
-        f.setBackground(d);
-        f.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
-        ImageView iv = new ImageView(c);
-        iv.setImageResource(drawableRes);
-        iv.setColorFilter(Color.WHITE);
-        int pad = dp(c, sizeDp * 0.26f);
-        iv.setPadding(pad, pad, pad, pad);
-        f.addView(iv, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT));
-        return f;
-    }
 
-    /** Ambient backdrop: vertical navy gradient plus soft colour glows. */
-    public static final class Backdrop extends FrameLayout {
+    /**
+     * Backdrop: navy/light page gradient with soft glow, as
+     * before v1.14.11. Standalone hardware-layer
+     * view behind the content, never the content parent, so
+     * scrolling never replays a full-screen fill.
+     */
+    public static final class Backdrop extends View {
         private Palette from;
         private Palette to;
         private float blend = 1f;
         private ValueAnimator animator;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private LinearGradient cachedBg;
+        private RadialGradient cachedGlowA, cachedGlowB;
+        private int cachedGlowKey;
+        private int cachedW, cachedH, cachedTop, cachedBottom;
         public Backdrop(Context c, Palette p) {
             super(c);
             from = p;
             to = p;
             setWillNotDraw(false);
+            setLayerType(View.LAYER_TYPE_NONE, null);
+            setImportantForAccessibility(
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
-        /** Crossfade the whole backdrop between themes, never a blink. */
+        /** Theme switch is instant: a 220ms full-screen crossfade
+         *  redrew three gradient fills every frame and read as lag
+         *  plus a half-dark half-light ghost. Same final design. */
         public void setPalette(Palette p, boolean animate) {
-            if (p == to && blend >= 1f) return;
             if (animator != null) animator.cancel();
-            from = currentPalette();
+            animator = null;
+            from = p;
             to = p;
-            if (!animate) {
-                blend = 1f;
-                from = p;
-                invalidate();
-                return;
-            }
-            blend = 0f;
-            animator = ValueAnimator.ofFloat(0f, 1f);
-            animator.setDuration(220);
-            animator.setInterpolator(new DecelerateInterpolator());
-            animator.addUpdateListener(a -> {
-                blend = (float) a.getAnimatedValue();
-                invalidate();
-            });
-            animator.addListener(new android.animation.AnimatorListenerAdapter() {
-                @Override public void onAnimationEnd(
-                        android.animation.Animator animation) {
-                    // Never rest at a partial blend: that is a
-                    // half-dark, half-light ghost backdrop.
-                    blend = 1f;
-                    from = to;
-                    invalidate();
-                }
-            });
-            animator.start();
-        }
-        private Palette currentPalette() {
-            if (blend >= 1f) return to;
-            return new Palette(blend > 0.5f ? to.dark : from.dark,
-                lerpColor(from.bgTop, to.bgTop, blend),
-                lerpColor(from.bgBottom, to.bgBottom, blend),
-                to.text, to.muted, to.card, to.cardBorder, to.chip);
+            blend = 1f;
+            invalidate();
         }
         private static int lerpColor(int a, int b, float t) {
             return Color.argb(
@@ -542,82 +1219,132 @@ public final class Ui {
             int w = getWidth(), h = getHeight();
             int top = lerpColor(from.bgTop, to.bgTop, blend);
             int bottom = lerpColor(from.bgBottom, to.bgBottom, blend);
-            paint.setShader(new LinearGradient(0, 0, 0, h,
-                top, bottom, Shader.TileMode.CLAMP));
+            // Shaders are cached: allocating fresh gradients on every
+            // backdrop draw made scrolling frames pay for it.
+            if (cachedBg == null || cachedW != w || cachedH != h
+                    || cachedTop != top || cachedBottom != bottom) {
+                cachedBg = new LinearGradient(0, 0, 0, h,
+                    top, bottom, Shader.TileMode.CLAMP);
+                cachedW = w; cachedH = h;
+                cachedTop = top; cachedBottom = bottom;
+            }
+            paint.setShader(cachedBg);
             canvas.drawRect(0, 0, w, h, paint);
+            // Soft ambient glow, exact pre-v1.14.11 strength:
+            // no glow strip behind the floating dock.
             float darkMix = (from.dark ? 1f - blend : 0f)
                 + (to.dark ? blend : 0f);
-            float a = 0.035f + 0.025f * darkMix;
-            glow(canvas, w * 0.05f, h * 0.02f, w * 0.85f, BLUE, a);
-            glow(canvas, w * 1.0f, h * 0.32f, w * 0.8f, PINK, a * 0.8f);
-            glow(canvas, w * 0.4f, h * 1.02f, w * 0.9f, VIOLET, a * 0.7f);
+            float alpha = 0.035f + darkMix * 0.025f;
+            int key = Math.round(alpha * 1000f);
+            if (cachedGlowA == null || cachedGlowKey != key) {
+                cachedGlowKey = key;
+                cachedGlowA = glowShader(w * 0.05f, h * 0.02f,
+                    w * 0.85f, 0xFFEEF0F6, alpha);
+                cachedGlowB = glowShader(w * 1.0f, h * 0.32f,
+                    w * 0.8f, ACCENT, alpha * 0.35f);
+            }
+            paint.setShader(cachedGlowA);
+            canvas.drawCircle(w * 0.05f, h * 0.02f, w * 0.85f, paint);
+            paint.setShader(cachedGlowB);
+            canvas.drawCircle(w * 1.0f, h * 0.32f, w * 0.8f, paint);
+            paint.setShader(null);
         }
-        private void glow(Canvas canvas, float x, float y, float r,
-                          int color, float alpha) {
-            int c = Color.argb((int) (alpha * 255), Color.red(color),
+        private RadialGradient glowShader(float x, float y,
+                float radius, int color, float alpha) {
+            int a = Math.round(alpha * 255f);
+            int start = Color.argb(a, Color.red(color),
                 Color.green(color), Color.blue(color));
-            paint.setShader(new RadialGradient(x, y, r,
-                c, Color.TRANSPARENT, Shader.TileMode.CLAMP));
-            canvas.drawCircle(x, y, r, paint);
+            return new RadialGradient(x, y, radius, start,
+                Color.TRANSPARENT, Shader.TileMode.CLAMP);
         }
     }
 
     /**
-     * Logo A: white play triangle squeezed between two rounded bars on a
-     * blue to violet to pink gradient. squeeze 0..1 animates the bars in.
+     * Exact approved logo: white type in light theme, dark type in
+     * dark theme. Blue squeeze bars in both; play is ink on white
+     * and ivory on dark. Same identity and geometry in both modes.
      */
     public static final class LogoView extends View {
-        private float squeeze = 0f;
+        private final boolean dark;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        public LogoView(Context c) { super(c); }
-        public void setSqueeze(float s) { squeeze = s; invalidate(); }
+        private final RectF rect = new RectF();
+        private final RectF bar = new RectF();
+        private final Path play = new Path();
+        private final Path gloss = new Path();
+        private LinearGradient bodyShader;
+        private LinearGradient glossShader;
+        private int cachedW, cachedH;
+        public LogoView(Context c) { this(c, false); }
+        public LogoView(Context c, boolean dark) {
+            super(c);
+            this.dark = dark;
+        }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
             float r = w * 0.27f;
-            RectF rect = new RectF(0, 0, w, h);
-            paint.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{BLUE, VIOLET, PINK}, null, Shader.TileMode.CLAMP));
+            if (cachedW != (int) w || cachedH != (int) h) {
+                cachedW = (int) w; cachedH = (int) h;
+                bodyShader = new LinearGradient(0, 0, 0, h,
+                    dark ? new int[]{0xFF232842, 0xFF1D2240}
+                         : new int[]{0xFFFFFFFF, 0xFFEEF0F6},
+                    null, Shader.TileMode.CLAMP);
+                glossShader = new LinearGradient(0, 0, 0, h * 0.45f,
+                    dark ? 0x14FFFFFF : 0x66FFFFFF,
+                    Color.TRANSPARENT, Shader.TileMode.CLAMP);
+                play.reset();
+                play.moveTo(w * 0.415f, h * 0.375f);
+                play.lineTo(w * 0.665f, h * 0.5f);
+                play.lineTo(w * 0.415f, h * 0.625f);
+                play.quadTo(w * 0.385f, h * 0.64f, w * 0.385f, h * 0.60f);
+                play.lineTo(w * 0.385f, h * 0.40f);
+                play.quadTo(w * 0.385f, h * 0.36f, w * 0.415f, h * 0.375f);
+                play.close();
+                // Top gloss as its own rounded-top path: no clipPath,
+                // which forces an offscreen pass in the GPU pipeline.
+                gloss.reset();
+                gloss.moveTo(0, h * 0.45f);
+                gloss.lineTo(0, r);
+                gloss.quadTo(0, 0, r, 0);
+                gloss.lineTo(w - r, 0);
+                gloss.quadTo(w, 0, w, r);
+                gloss.lineTo(w, h * 0.45f);
+                gloss.close();
+            }
+            rect.set(0, 0, w, h);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(bodyShader);
             canvas.drawRoundRect(rect, r, r, paint);
-            // top glass light
-            paint.setShader(new LinearGradient(0, 0, 0, h * 0.45f,
-                0x33FFFFFF, Color.TRANSPARENT, Shader.TileMode.CLAMP));
-            canvas.save();
-            Path clip = new Path();
-            clip.addRoundRect(rect, r, r, Path.Direction.CW);
-            canvas.clipPath(clip);
-            canvas.drawRect(0, 0, w, h * 0.45f, paint);
-            canvas.restore();
+            paint.setShader(glossShader);
+            canvas.drawPath(gloss, paint);
             paint.setShader(null);
-            paint.setColor(Color.WHITE);
+            paint.setColor(ACCENT);
             float barW = w * 0.52f, barH = h * 0.085f, cx = w / 2f;
-            float topY = h * (0.215f + 0.045f * squeeze);
-            float botY = h * (0.70f - 0.045f * squeeze);
-            canvas.drawRoundRect(new RectF(cx - barW / 2, topY,
-                cx + barW / 2, topY + barH), barH / 2, barH / 2, paint);
-            canvas.drawRoundRect(new RectF(cx - barW / 2, botY,
-                cx + barW / 2, botY + barH), barH / 2, barH / 2, paint);
-            Path play = new Path();
-            play.moveTo(w * 0.415f, h * 0.375f);
-            play.lineTo(w * 0.665f, h * 0.5f);
-            play.lineTo(w * 0.415f, h * 0.625f);
-            play.quadTo(w * 0.385f, h * 0.64f, w * 0.385f, h * 0.60f);
-            play.lineTo(w * 0.385f, h * 0.40f);
-            play.quadTo(w * 0.385f, h * 0.36f, w * 0.415f, h * 0.375f);
-            play.close();
+            float topY = h * 0.215f;
+            float botY = h * 0.70f;
+            bar.set(cx - barW / 2, topY, cx + barW / 2, topY + barH);
+            canvas.drawRoundRect(bar, barH / 2, barH / 2, paint);
+            bar.set(cx - barW / 2, botY, cx + barW / 2, botY + barH);
+            canvas.drawRoundRect(bar, barH / 2, barH / 2, paint);
+            paint.setColor(dark ? IVORY : INK);
             canvas.drawPath(play, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, w * 0.008f));
-            paint.setColor(0x40FFFFFF);
+            paint.setColor(dark ? 0xFF343A5E : 0xFFDDE1EE);
             canvas.drawRoundRect(rect, r, r, paint);
             paint.setStyle(Paint.Style.FILL);
         }
     }
 
-    public static LogoView logo(Context c, int sizeDp) {
-        LogoView v = new LogoView(c);
+    public static LogoView logo(Context c, Palette p, int sizeDp) {
+        LogoView v = new LogoView(c, p != null && p.dark);
         v.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
         return v;
+    }
+
+    public static LogoView logo(Context c, int sizeDp) {
+        return logo(c, LIGHT, sizeDp);
     }
 
     /** Letterspaced small label, board style. */
@@ -645,13 +1372,164 @@ public final class Ui {
      */
     public static void resetView(View v) {
         if (v == null) return;
+        ValueAnimator motion = MOTION_ANIMATORS.remove(v);
+        if (motion != null) motion.cancel();
+        // Only touch properties that actually differ. The transform
+        // setters invalidate the view even when set to the value it
+        // already has, and pressable() calls this on scroll moves:
+        // unconditional resets redrew the row under the finger on
+        // every move event, fighting the scroll itself.
+        // v1.14.26: cancel the view animator even at rest. The
+        // early return left a running animator alive across
+        // background/reopen; it resumed mid-flight over the
+        // settled screen as a double/ghost copy.
         v.animate().cancel();
+        if (v.getAlpha() == Logic.REST_ALPHA
+                && v.getScaleX() == Logic.REST_SCALE
+                && v.getScaleY() == Logic.REST_SCALE
+                && v.getTranslationX() == Logic.REST_TRANSLATION
+                && v.getTranslationY() == Logic.REST_TRANSLATION) {
+            v.animate().setListener(null);
+            return;
+        }
         v.animate().setListener(null);
+        if (v.getAlpha() != Logic.REST_ALPHA) {
+            v.setAlpha(Logic.REST_ALPHA);
+        }
+        if (v.getScaleX() != Logic.REST_SCALE) {
+            v.setScaleX(Logic.REST_SCALE);
+        }
+        if (v.getScaleY() != Logic.REST_SCALE) {
+            v.setScaleY(Logic.REST_SCALE);
+        }
+        if (v.getTranslationX() != Logic.REST_TRANSLATION) {
+            v.setTranslationX(Logic.REST_TRANSLATION);
+        }
+        if (v.getTranslationY() != Logic.REST_TRANSLATION) {
+            v.setTranslationY(Logic.REST_TRANSLATION);
+        }
+    }
+
+    // Cached once: motion lambdas call this every frame, and
+    // allocating a fresh PathInterpolator per frame was pure
+    // GC churn during tab/segment animations (v1.14.6 lag fix).
+    private static final PathInterpolator EMPHASIZED =
+        new PathInterpolator(Logic.EMPHASIZED_X1,
+            Logic.EMPHASIZED_Y1, Logic.EMPHASIZED_X2,
+            Logic.EMPHASIZED_Y2);
+
+    /** Material 3 emphasized easing: cubic-bezier(0.2, 0, 0, 1). */
+    public static PathInterpolator emphasizedInterpolator() {
+        return EMPHASIZED;
+    }
+
+    // One tracked motion animator per view. resetView cancels it,
+    // so rapid tab taps can never leave partial alpha/scale behind.
+    private static final java.util.WeakHashMap<View, ValueAnimator>
+        MOTION_ANIMATORS = new java.util.WeakHashMap<>();
+
+    private static void restoreMotion(View v) {
         v.setAlpha(Logic.REST_ALPHA);
         v.setScaleX(Logic.REST_SCALE);
         v.setScaleY(Logic.REST_SCALE);
         v.setTranslationX(Logic.REST_TRANSLATION);
         v.setTranslationY(Logic.REST_TRANSLATION);
+    }
+
+    /**
+     * Material 3 shared-axis X for tabs/segments. Callers remove
+     * the outgoing content before calling this, so the incoming
+     * fade is sequential over the opaque theme background and
+     * the two contents never overlap. Dock/chrome stays still.
+     */
+    public static void sharedAxisIn(Context c, View v, int direction,
+                                    boolean motionEnabled) {
+        // v1.14.39: instant swap, no travel/scale ghost.
+        if (v != null) { resetView(v); restoreMotion(v); }
+    }
+
+    /**
+     * Clean list slide for picker All <-> Folder (v1.14.7):
+     * translation only, alpha stays 1 the whole time. The old
+     * shared-axis fade set alpha 0 on the entire multi-screen
+     * list column, which forces a huge offscreen layer and
+     * showed as a blank/faded ghost with double rows while
+     * chunks landed mid-fade. Callers remove the old rows in
+     * the same frame and delay chunks until this ends.
+     * Tracked animator: a rapid re-switch cancels cleanly.
+     */
+    public static void listSlideIn(Context c, View v, int direction,
+                                   boolean motionEnabled) {
+        listSlideIn(c, v, direction, motionEnabled,
+            Logic.LIST_SLIDE_DP);
+    }
+
+    public static void listSlideIn(Context c, View v, int direction,
+                                   boolean motionEnabled, int slideDp) {
+        // v1.14.39: folder/list navigation swaps instantly;
+        // a travelling list read as double rows/names.
+        if (v != null) { resetView(v); restoreMotion(v); }
+    }
+
+    /** Shared-axis Y settle for ordinary forward/back navigation. */
+    public static void sharedAxisYIn(Context c, View v, int travelDp,
+                                     boolean motionEnabled) {
+        // v1.14.39: instant swap, no travel/scale ghost.
+        if (v != null) { resetView(v); restoreMotion(v); }
+    }
+
+    /** Material 3 fade-through for sheets: scale .96 + fade. */
+    public static void fadeThroughIn(View v, boolean motionEnabled) {
+        // v1.14.39: instant swap, no travel/scale ghost.
+        if (v != null) { resetView(v); restoreMotion(v); }
+    }
+
+    /** v1.14.42 ghost root fix: entrance/exit/settle are
+     *  instant at rest. Any travelling copy of text or a
+     *  bar over the screen read as double/ghost in the
+     *  owner video, so no view ever moves or scales to
+     *  appear, disappear or settle. Alpha stays 1. */
+    public static void riseIn(Context c, View v, boolean motion) {
+        if (v != null) { resetView(v); restoreMotion(v); }
+    }
+
+    public static void fadeOutThen(Context c, View v,
+            boolean motion, Runnable done) {
+        if (v != null) { resetView(v); restoreMotion(v); }
+        if (done != null) done.run();
+    }
+
+    public static void settleIn(View v, boolean motion) {
+        if (v != null) { resetView(v); restoreMotion(v); }
+    }
+
+
+    /** Soft show/hide for small chrome (player controls, clear
+     *  search): fade only, layout slot never moves, no ghost.
+     *  Reduce motion or no change = instant. */
+    public static void fadeVisibility(View v, boolean show,
+            boolean motion) {
+        if (v == null) return;
+        // v1.14.22: no alpha fade on chrome either; a fading
+        // control over moving content reads as ghost text.
+        // Show/hide is instant, alpha stays 1, layout slot
+        // never moves.
+        v.animate().cancel();
+        v.setAlpha(Logic.REST_ALPHA);
+        v.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    /** Progress that glides instead of jumping (API 24+). */
+    public static void smoothProgress(
+            android.widget.ProgressBar bar, int value,
+            boolean motion) {
+        if (bar == null) return;
+        int v = Math.max(0, Math.min(bar.getMax(), value));
+        if (motion && !bar.isIndeterminate()) {
+            bar.setProgress(v, true);
+        } else {
+            bar.setProgress(v);
+        }
     }
 
     /** Reset a whole subtree before it leaves the window. */
@@ -685,7 +1563,7 @@ public final class Ui {
         mask.setCornerRadius(dp(v.getContext(), radiusDp));
         boolean dark = p == null || p.dark;
         RippleDrawable ripple = new RippleDrawable(
-            ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14142E),
+            ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14161A),
             v.getBackground(), mask);
         setBackgroundKeepPadding(v, ripple);
     }
@@ -704,7 +1582,7 @@ public final class Ui {
             : maskShape;
         boolean dark = p == null || p.dark;
         setBackgroundKeepPadding(v, new RippleDrawable(
-            ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14142E),
+            ColorStateList.valueOf(dark ? 0x2EFFFFFF : 0x1F14161A),
             v.getBackground(), mask));
     }
 
@@ -718,16 +1596,15 @@ public final class Ui {
             ColorStateList.valueOf(0x33FFFFFF), null, mask));
     }
 
-    /**
-     * Gentle press scale, the way premium apps answer a touch.
-     * Small controls only: scaling a large card blurs its text and
-     * shows the backdrop at its edges, which reads as a blurry
-     * double screen on hold. Large surfaces answer with the clipped
-     * ripple alone. Every exit path (up, cancel, drag out, detach)
-     * restores scale 1, so a cancelled animator can never leave a
-     * view shrunk or translucent.
-     */
+    /** v1.14.42: press answer is the clipped ripple only.
+     *  The old press scale shrank rows/buttons under the
+     *  finger and, mid-scroll, painted a second offset
+     *  copy of the text (owner video double/ghost).
+     *  pressable now only guarantees rest transform on
+     *  attach/detach, so nothing can stay scaled. */
     public static void pressable(View v) {
+        if (v == null) return;
+        resetView(v);
         v.addOnAttachStateChangeListener(
             new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View view) {
@@ -737,56 +1614,210 @@ public final class Ui {
                     resetView(view);
                 }
             });
-        v.setOnTouchListener((view, event) -> {
-            if (!view.isClickable() || !view.isEnabled()) return false;
-            boolean reduce = view.getContext() instanceof MainActivity
-                && !((MainActivity) view.getContext()).motionEnabled();
-            if (reduce) return false;
-            float density = view.getResources().getDisplayMetrics().density;
-            float target = Logic.pressScaleFor(
-                Math.round(view.getWidth() / density),
-                Math.round(view.getHeight() / density));
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    if (target >= 1f) break;
-                    view.animate().cancel();
-                    view.setAlpha(Logic.REST_ALPHA);
-                    view.animate().scaleX(target).scaleY(target)
-                        .setDuration(90)
-                        .setInterpolator(new DecelerateInterpolator())
-                        .start();
-                    break;
-                case MotionEvent.ACTION_MOVE: {
-                    float x = event.getX(), y = event.getY();
-                    boolean inside = x >= 0 && y >= 0
-                        && x <= view.getWidth() && y <= view.getHeight();
-                    if (!inside) settlePress(view);
-                    break;
-                }
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    settlePress(view);
-                    break;
-                default:
-                    break;
-            }
-            return false;
-        });
     }
 
-    private static void settlePress(View view) {
-        view.animate().cancel();
-        view.setAlpha(Logic.REST_ALPHA);
-        if (view.getScaleX() == 1f && view.getScaleY() == 1f) return;
-        view.animate().scaleX(1f).scaleY(1f)
-            .setDuration(140)
-            .setInterpolator(new DecelerateInterpolator())
-            .withEndAction(() -> resetView(view))
-            .start();
+
+    /** One blue accent family for every tool/action icon
+     *  (Step 28): shades of the Samsung blue only, so Home,
+     *  menus and players read as one system in both themes. */
+    public static int iconColorFor(String name) {
+        if (name == null) return ACCENT;
+        switch (name) {
+            case "scan": case "search": case "info":
+            case "videoMerger": case "batchAudio":
+            case "platform": return SELECTION_BLUE;
+            case "custom": case "compare": case "codec":
+            case "batch": case "gif": case "resetTone":
+            case "settings": case "sliders":
+                return ACCENT_DEEP;
+            case "volume": case "ringtone": case "presets":
+            case "audioSpeed": case "videoSpeed":
+                return 0xFF4D94FF;
+            case "image": case "resize": case "history":
+            case "clock": case "activity":
+                return 0xFF1B7FD4;
+            default: return SELECTION_BLUE;
+        }
+    }
+
+    /** Compact icon-only action: 40dp drawn circle inside a
+     *  48dp touch box, label only as accessibility text. The old
+     *  full 48dp grey/tint circle read huge in picker headers. */
+    public static FrameLayout iconAction(Context c, Palette p,
+            String icon, String label, int color,
+            View.OnClickListener click) {
+        FrameLayout f = new FrameLayout(c);
+        f.setLayoutParams(lp(dp(c, TOUCH_MIN), dp(c, TOUCH_MIN)));
+        f.setBackground(new InsetDrawable(
+            tintSurface(c, p, color, 999),
+            dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 4)));
+        f.setContentDescription(label);
+        IconView iv = icon(c, icon, 20, color);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            dp(c, 20), dp(c, 20), Gravity.CENTER);
+        f.addView(iv, lp);
+        ripple(f, p, 999);
+        pressable(f);
+        f.setClickable(true);
+        f.setOnClickListener(v -> {
+            if (c instanceof MainActivity) {
+                ((MainActivity) c).hapticTick(v);
+            }
+            click.onClick(v);
+        });
+        return f;
+    }
+
+    /** Faded back action (v1.14.7 owner: mazeed fade): same
+     *  40dp drawn circle inside a 48dp touch box as iconAction,
+     *  so it sits on the same centre line and height family as
+     *  the 40dp Device pill, but the surface, hairline and
+     *  chevron are all softer/faded in both themes. */
+    public static FrameLayout fadedBackAction(Context c, Palette p,
+            View.OnClickListener click) {
+        FrameLayout f = new FrameLayout(c);
+        f.setLayoutParams(lp(dp(c, TOUCH_MIN), dp(c, TOUCH_MIN)));
+        GradientDrawable surface = new GradientDrawable();
+        int fillAlpha = p.dark ? 0x1A : 0x12;
+        surface.setColor((fillAlpha << 24)
+            | (p.text & 0x00FFFFFF));
+        surface.setCornerRadius(dp(c, 999));
+        int borderAlpha = p.dark ? 0x2E : 0x24;
+        surface.setStroke(Math.max(1, dp(c, 1)),
+            (borderAlpha << 24) | (p.text & 0x00FFFFFF));
+        f.setBackground(new InsetDrawable(surface,
+            dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 4)));
+        f.setContentDescription("Back");
+        int chevron = ((p.dark ? 0xB8 : 0xA6) << 24)
+            | (p.text & 0x00FFFFFF);
+        IconView iv = icon(c, "back", 20, chevron);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            dp(c, 20), dp(c, 20), Gravity.CENTER);
+        f.addView(iv, lp);
+        ripple(f, p, 999);
+        pressable(f);
+        f.setClickable(true);
+        f.setOnClickListener(v -> {
+            if (c instanceof MainActivity) {
+                ((MainActivity) c).hapticTick(v);
+            }
+            click.onClick(v);
+        });
+        return f;
+    }
+
+
+    /** Samsung-style selection circle: the blue disc fills
+     *  with a soft scale and the tick draws itself along its
+     *  path; clearing reverses just as softly. Alpha stays 1,
+     *  so it can never ghost or double. */
+    public static final class CheckCircleView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int ringColor;
+        private float progress = 0f;
+        private boolean checked = false;
+        private ValueAnimator animator;
+        public CheckCircleView(Context c, Palette p) {
+            super(c);
+            ringColor = p.muted;
+            setImportantForAccessibility(
+                IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        public boolean isChecked() { return checked; }
+        public void setChecked(boolean value, boolean animate) {
+            if (value == checked && progress == (value ? 1f : 0f)) return;
+            checked = value;
+            if (animator != null) animator.cancel();
+            float target = value ? 1f : 0f;
+            if (!animate) { progress = target; invalidate(); return; }
+            animator = ValueAnimator.ofFloat(progress, target);
+            animator.setDuration(240);
+            animator.setInterpolator(emphasizedInterpolator());
+            animator.addUpdateListener(an -> {
+                progress = (Float) an.getAnimatedValue();
+                invalidate();
+            });
+            animator.start();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float r = Math.min(cx, cy) - dp(getContext(), 1);
+            if (progress < 1f) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(getContext(), 2));
+                paint.setColor(ringColor);
+                canvas.drawCircle(cx, cy, r, paint);
+            }
+            if (progress > 0f) {
+                float eased = Math.min(1f, progress * 1.6f);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(SELECTION_BLUE);
+                canvas.drawCircle(cx, cy, r * (0.55f + 0.45f * eased), paint);
+                float tick = Math.max(0f, (progress - 0.35f) / 0.65f);
+                if (tick > 0f) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(getContext(), 2.4f));
+                    paint.setStrokeCap(Paint.Cap.ROUND);
+                    paint.setStrokeJoin(Paint.Join.ROUND);
+                    paint.setColor(Color.WHITE);
+                    float x1 = cx - r * 0.42f, y1 = cy + r * 0.02f;
+                    float x2 = cx - r * 0.13f, y2 = cy + r * 0.34f;
+                    float x3 = cx + r * 0.46f, y3 = cy - r * 0.34f;
+                    Path path = new Path();
+                    path.moveTo(x1, y1);
+                    if (tick < 0.45f) {
+                        float t = tick / 0.45f;
+                        path.lineTo(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+                    } else {
+                        float t = (tick - 0.45f) / 0.55f;
+                        path.lineTo(x2, y2);
+                        path.lineTo(x2 + (x3 - x2) * t, y2 + (y3 - y2) * t);
+                    }
+                    canvas.drawPath(path, paint);
+                }
+            }
+        }
+    }
+
+    /** Slim dock-style bar action: icon over small label, no
+     *  giant coloured circle. 56x54dp, touch target over 48dp. */
+    public static LinearLayout slimBarAction(Context c, Palette p,
+            String icon, String label, int color,
+            View.OnClickListener click) {
+        return slimBarAction(c, p, icon, label, color, p.text,
+            click);
+    }
+
+    /** Slim bar action with its own label colour, for the dark
+     *  Files selection pill that stays dark in light theme. */
+    public static LinearLayout slimBarAction(Context c, Palette p,
+            String icon, String label, int color, int labelColor,
+            View.OnClickListener click) {
+        LinearLayout f = column(c);
+        f.setGravity(Gravity.CENTER);
+        f.setLayoutParams(lp(dp(c, 56), dp(c, 54)));
+        f.setContentDescription(label);
+        f.addView(icon(c, icon, 20, color));
+        TextView t = text(c, label, 10.5f, labelColor, false);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setIncludeFontPadding(false);
+        f.addView(t);
+        ripple(f, p, 999);
+        pressable(f);
+        f.setClickable(true);
+        f.setOnClickListener(v -> {
+            if (c instanceof MainActivity) {
+                ((MainActivity) c).hapticTick(v);
+            }
+            click.onClick(v);
+        });
+        return f;
     }
 
     /**
-     * One consistent gradient line-icon set drawn on canvas, replacing
+     * Premium filled-duotone icon set drawn on canvas, replacing
      * dated system glyphs. Names: compress, trim, convert, history,
      * home, files, settings, bell, play, scan, batch, custom, resize,
      * audio, gif, speed, compare, search, chevron, share, trash, check,
@@ -794,9 +1825,13 @@ public final class Ui {
      */
     public static final class IconView extends View {
         private String name;
-        public void setIconName(String n) { name = n; invalidate(); }
-        private final int color; // 0 = gradient
+        public void setIconName(String n) {
+            if (!n.equals(name)) { name = n; invalidate(); }
+        }
+        private final int color; // 0 = accent coral
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint duo = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
         public IconView(Context c, String name, int color) {
             super(c);
             this.name = name;
@@ -809,18 +1844,18 @@ public final class Ui {
             canvas.translate((w - 24 * u) / 2f, (h - 24 * u) / 2f);
             canvas.scale(u, u);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.9f);
+            paint.setStrokeWidth(2.3f);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
-            if (color == 0) {
-                paint.setShader(new LinearGradient(0, 0, 24, 24,
-                    new int[]{BLUE, VIOLET, PINK}, null,
-                    Shader.TileMode.CLAMP));
-            } else {
-                paint.setShader(null);
-                paint.setColor(color);
-            }
-            Path p = new Path();
+            // Solid colour, no shader on any icon draw.
+            paint.setShader(null);
+            int main = color == 0 ? ACCENT : color;
+            paint.setColor(main);
+            duo.setStyle(Paint.Style.FILL);
+            duo.setShader(null);
+            duo.setColor((0x38 << 24) | (main & 0x00FFFFFF));
+            Path p = path;
+            p.reset();
             switch (name) {
                 case "compress":
                     line(canvas, 5, 5, 19, 5); line(canvas, 5, 19, 19, 19);
@@ -838,21 +1873,64 @@ public final class Ui {
                     canvas.drawPath(p, paint); break;
                 case "history":
                 case "clock":
+                    fillDuoCircle(canvas, 12, 12, 8.5f);
                     circle(canvas, 12, 12, 8.5f);
                     line(canvas, 12, 7.5f, 12, 12); line(canvas, 12, 12, 15.5f, 14);
                     break;
                 case "home":
                     p.moveTo(4, 11); p.lineTo(12, 4); p.lineTo(20, 11);
                     p.moveTo(6.5f, 9.5f); p.lineTo(6.5f, 20); p.lineTo(17.5f, 20);
-                    p.lineTo(17.5f, 9.5f);
-                    canvas.drawPath(p, paint); break;
+                    p.lineTo(17.5f, 9.5f); p.close();
+                    fillDuo(canvas, p); canvas.drawPath(p, paint); break;
                 case "files":
                 case "folder":
                     p.moveTo(3.5f, 7); p.lineTo(9, 7); p.lineTo(11, 9.5f);
                     p.lineTo(20.5f, 9.5f); p.lineTo(20.5f, 18.5f);
                     p.lineTo(3.5f, 18.5f); p.close();
-                    canvas.drawPath(p, paint); break;
-                case "settings":
+                    fillDuo(canvas, p); canvas.drawPath(p, paint);
+                    line(canvas, 3.5f, 12, 20.5f, 12); break;
+                case "settings": { // real gear: 8 filled teeth + hub hole
+                    Path gear = new Path();
+                    gear.setFillType(Path.FillType.EVEN_ODD);
+                    for (int i = 0; i < 8; i++) {
+                        double a = Math.PI * i / 4.0;
+                        double step = Math.PI / 4.0;
+                        float[][] pts = {
+                            {7.1f, (float) (a - step * 0.30)},
+                            {9.6f, (float) (a - step * 0.16)},
+                            {9.6f, (float) (a + step * 0.16)},
+                            {7.1f, (float) (a + step * 0.30)}};
+                        for (float[] pt : pts) {
+                            float x = 12 + (float) Math.cos(pt[1]) * pt[0];
+                            float y = 12 + (float) Math.sin(pt[1]) * pt[0];
+                            if (i == 0 && pt == pts[0]) gear.moveTo(x, y);
+                            else gear.lineTo(x, y);
+                        }
+                    }
+                    gear.close();
+                    gear.addCircle(12, 12, 3.1f, Path.Direction.CW);
+                    fillPath(canvas, gear); break; }
+                case "videoToAudio": // clean film frame + music note
+                    // Film frame, bold outline, sprocket ticks, play.
+                    rect(canvas, 2.8f, 5.2f, 14.6f, 18.8f, 2.4f);
+                    line(canvas, 5.6f, 7.2f, 5.6f, 8.6f);
+                    line(canvas, 5.6f, 11.3f, 5.6f, 12.7f);
+                    line(canvas, 5.6f, 15.4f, 5.6f, 16.8f);
+                    p.moveTo(8.6f, 9.2f); p.lineTo(12.4f, 12);
+                    p.lineTo(8.6f, 14.8f); p.close();
+                    fillPath(canvas, p); p.reset();
+                    // Music note: filled heads, stem and beam.
+                    p.moveTo(17.6f, 15.6f); p.lineTo(17.6f, 6.4f);
+                    p.lineTo(21.6f, 5.2f); p.lineTo(21.6f, 14.2f);
+                    canvas.drawPath(p, paint); p.reset();
+                    p.moveTo(17.6f, 6.4f); p.lineTo(21.6f, 5.2f);
+                    p.lineTo(21.6f, 8.2f); p.lineTo(17.6f, 9.4f);
+                    p.close(); fillPath(canvas, p); p.reset();
+                    Paint.Style oldNote = paint.getStyle();
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawOval(new RectF(14.2f, 14.6f, 18.0f, 17.8f), paint);
+                    canvas.drawOval(new RectF(18.2f, 13.2f, 22.0f, 16.4f), paint);
+                    paint.setStyle(oldNote); break;
                 case "sliders":
                     line(canvas, 4, 7, 20, 7); line(canvas, 4, 12, 20, 12);
                     line(canvas, 4, 17, 20, 17);
@@ -863,11 +1941,21 @@ public final class Ui {
                     p.cubicTo(6, 7, 8.5f, 4.5f, 12, 4.5f);
                     p.cubicTo(15.5f, 4.5f, 18, 7, 18, 11);
                     p.lineTo(18, 16); p.lineTo(20, 18.5f); p.lineTo(4, 18.5f);
-                    p.close(); canvas.drawPath(p, paint);
-                    line(canvas, 10, 21, 14, 21); break;
+                    p.close(); fillDuo(canvas, p);
+                    canvas.drawPath(p, paint);
+                    line(canvas, 10, 21, 14, 21);
+                    fillDuoCircle(canvas, 12, 21, 1.2f); break;
                 case "play":
                     p.moveTo(8, 5.5f); p.lineTo(19, 12); p.lineTo(8, 18.5f);
                     p.close(); fillPath(canvas, p); break;
+                case "stop": {
+                    Paint.Style oldStop = paint.getStyle();
+                    paint.setStyle(Paint.Style.FILL);
+                    canvas.drawRoundRect(new RectF(6.5f, 6.5f, 17.5f, 17.5f),
+                        2f, 2f, paint);
+                    paint.setStyle(oldStop);
+                    break;
+                }
                 case "pause": {
                     Paint.Style oldStyle = paint.getStyle();
                     paint.setStyle(Paint.Style.FILL);
@@ -897,43 +1985,60 @@ public final class Ui {
                     p.moveTo(9, 20); p.lineTo(4, 20); p.lineTo(4, 15);
                     canvas.drawPath(p, paint); break;
                 case "scan":
-                    circle(canvas, 11, 11, 6.5f);
-                    line(canvas, 16, 16, 20.5f, 20.5f); break;
+                    fc(canvas,10.5f,10.5f,7f,0xFF2563EB);
+                    fc(canvas,10.5f,10.5f,4.6f,0xFF93C5FD);
+                    sline(canvas,6.8f,10.5f,14.2f,10.5f,0xFFFFFFFF,2f);
+                    sline(canvas,15.8f,15.8f,20.8f,20.8f,0xFF38BDF8,3.4f);
+                    fpoly(canvas,0xFFFACC15,18.6f,2.8f,19.4f,5.2f,21.8f,6,19.4f,6.8f,18.6f,9.2f,17.8f,6.8f,15.4f,6,17.8f,5.2f); break;
                 case "batch":
-                    rect(canvas, 4, 8, 13, 20, 2.5f);
-                    p.moveTo(8, 8); p.lineTo(8, 5.5f);
-                    p.quadTo(8, 4, 9.5f, 4); p.lineTo(18.5f, 4);
-                    p.quadTo(20, 4, 20, 5.5f); p.lineTo(20, 15);
-                    canvas.drawPath(p, paint); break;
+                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF6D28D9);
+                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFFA78BFA);
+                    fpoly(canvas,0xFFFFFFFF,7.8f,11.6f,12.4f,14.7f,7.8f,17.8f);
+                    plusBadge(canvas,18.8f,18.8f); break;
                 case "custom":
-                    line(canvas, 12, 4, 12, 20); line(canvas, 4, 12, 20, 12);
-                    circle(canvas, 12, 12, 8.5f); break;
+                    fc(canvas,12,12,8.6f,0xFF4D94FF);
+                    fc(canvas,12,12,5.4f,0xFFFFF7E6);
+                    sline(canvas,12,12,15.8f,8.2f,0xFF2F7CF6,2.2f);
+                    fc(canvas,12,12,1.9f,0xFF2F7CF6);
+                    sline(canvas,12,1.8f,12,4.2f,0xFF2F7CF6,2.2f);
+                    sline(canvas,12,19.8f,12,22.2f,0xFF2F7CF6,2.2f);
+                    sline(canvas,1.8f,12,4.2f,12,0xFF2F7CF6,2.2f);
+                    sline(canvas,19.8f,12,22.2f,12,0xFF2F7CF6,2.2f); break;
                 case "resize":
-                    p.moveTo(9, 4); p.lineTo(4, 4); p.lineTo(4, 9);
-                    p.moveTo(15, 20); p.lineTo(20, 20); p.lineTo(20, 15);
-                    p.moveTo(4, 4); p.lineTo(10, 10);
-                    p.moveTo(20, 20); p.lineTo(14, 14);
-                    canvas.drawPath(p, paint); break;
+                    frr(canvas,3.5f,3.5f,15.5f,15.5f,3.4f,0xFF0891B2);
+                    fc(canvas,8,8,2f,0xFFFACC15);
+                    fpoly(canvas,0xFF38BDF8,5,14,9.5f,9.5f,12,12,14,10,14.5f,14.5f,5,14.5f);
+                    sline(canvas,20.5f,20.5f,13.5f,20.5f,0xFF38BDF8,2.3f);
+                    sline(canvas,20.5f,20.5f,20.5f,13.5f,0xFF38BDF8,2.3f);
+                    sline(canvas,20.5f,20.5f,14.8f,14.8f,0xFF38BDF8,2.3f); break;
                 case "audio":
                     p.moveTo(4, 10); p.lineTo(8, 10); p.lineTo(14, 5);
                     p.lineTo(14, 19); p.lineTo(8, 14); p.lineTo(4, 14);
-                    p.close(); canvas.drawPath(p, paint);
+                    p.close(); fillDuo(canvas, p);
+                    canvas.drawPath(p, paint);
                     p.reset();
                     p.moveTo(17, 9); p.quadTo(19.5f, 12, 17, 15);
                     canvas.drawPath(p, paint); break;
-                case "gif":
-                    rect(canvas, 3.5f, 5, 20.5f, 19, 3);
-                    p.moveTo(10, 9.5f); p.lineTo(15.5f, 12); p.lineTo(10, 14.5f);
-                    p.close(); fillPath(canvas, p); break;
+                case "gif": {
+                    frr(canvas,2.8f,5,21.2f,19,4.2f,0xFF7C4DFF);
+                    fill.setStyle(Paint.Style.FILL); fill.setColor(0xFFFFFFFF);
+                    fill.setTextSize(7.2f); fill.setFakeBoldText(true);
+                    fill.setTextAlign(Paint.Align.CENTER);
+                    canvas.drawText("GIF",12,14.6f,fill);
+                    fill.setFakeBoldText(false); break; }
                 case "speed":
                     p.moveTo(4, 18); p.arcTo(new RectF(4, 5, 20, 21), 180, 180);
                     canvas.drawPath(p, paint);
                     line(canvas, 12, 13, 16, 8.5f);
                     circle(canvas, 12, 13, 1.4f); break;
                 case "compare":
-                    rect(canvas, 3.5f, 5, 11, 19, 2);
-                    rect(canvas, 13, 5, 20.5f, 19, 2); break;
+                    frr(canvas,3,4.5f,11.2f,19.5f,2.6f,0xFF4D94FF);
+                    frr(canvas,12.8f,4.5f,21,19.5f,2.6f,0xFF38BDF8);
+                    sline(canvas,12,3.2f,12,20.8f,0xFFFFFFFF,2f);
+                    fpoly(canvas,0xFFFFFFFF,8.6f,10.2f,5.6f,12,8.6f,13.8f);
+                    fpoly(canvas,0xFFFFFFFF,15.4f,10.2f,18.4f,12,15.4f,13.8f); break;
                 case "search":
+                    fillDuoCircle(canvas, 11, 11, 6.5f);
                     circle(canvas, 11, 11, 6.5f);
                     line(canvas, 16, 16, 20.5f, 20.5f); break;
                 case "back":
@@ -958,20 +2063,15 @@ public final class Ui {
                 case "check":
                     p.moveTo(4.5f, 12.5f); p.lineTo(9.5f, 17.5f);
                     p.lineTo(19.5f, 6.5f); canvas.drawPath(p, paint); break;
-                case "plus":
-                    line(canvas, 12, 5, 12, 19); line(canvas, 5, 12, 19, 12);
-                    break;
                 case "spark":
-                    p.moveTo(12, 3.5f); p.lineTo(14, 10); p.lineTo(20.5f, 12);
-                    p.lineTo(14, 14); p.lineTo(12, 20.5f); p.lineTo(10, 14);
-                    p.lineTo(3.5f, 12); p.lineTo(10, 10); p.close();
-                    canvas.drawPath(p, paint); break;
+                    fpoly(canvas,0xFF4D94FF,12,2.8f,14.2f,9.8f,21.2f,12,14.2f,14.2f,12,21.2f,9.8f,14.2f,2.8f,12,9.8f,9.8f);
+                    fc(canvas,12,12,2.2f,0xFFFFFFFF); break;
                 case "star":
                     p.moveTo(12, 4); p.lineTo(14.6f, 9.6f); p.lineTo(20.5f, 10.2f);
                     p.lineTo(16, 14); p.lineTo(17.4f, 20); p.lineTo(12, 16.8f);
                     p.lineTo(6.6f, 20); p.lineTo(8, 14); p.lineTo(3.5f, 10.2f);
                     p.lineTo(9.4f, 9.6f); p.close();
-                    canvas.drawPath(p, paint); break;
+                    fillDuo(canvas, p); canvas.drawPath(p, paint); break;
                 case "info":
                     circle(canvas, 12, 12, 8.5f);
                     line(canvas, 12, 11, 12, 16.5f);
@@ -983,18 +2083,15 @@ public final class Ui {
                     line(canvas, 4, 12, 19, 12);
                     p.moveTo(14, 6); p.lineTo(20, 12); p.lineTo(14, 18);
                     canvas.drawPath(p, paint); break;
-                case "shield":
-                    p.moveTo(12, 3.5f); p.lineTo(19, 6);
-                    p.lineTo(19, 12);
-                    p.cubicTo(19, 16.5f, 16, 19.5f, 12, 21);
-                    p.cubicTo(8, 19.5f, 5, 16.5f, 5, 12);
-                    p.lineTo(5, 6); p.close();
-                    canvas.drawPath(p, paint);
-                    p.reset();
-                    p.moveTo(8.8f, 12); p.lineTo(11.2f, 14.4f);
-                    p.lineTo(15.4f, 9.6f);
-                    canvas.drawPath(p, paint);
-                    break;
+                case "shield": {
+                    Path sh=new Path(); sh.moveTo(12,3.2f); sh.lineTo(19.2f,5.8f);
+                    sh.lineTo(19.2f,12); sh.cubicTo(19.2f,16.6f,16.2f,19.8f,12,21.2f);
+                    sh.cubicTo(7.8f,19.8f,4.8f,16.6f,4.8f,12);
+                    sh.lineTo(4.8f,5.8f); sh.close();
+                    fill.setStyle(Paint.Style.FILL); fill.setColor(0xFF00A37E);
+                    canvas.drawPath(sh,fill);
+                    spath(canvas,polyPath(8.6f,12.2f,11.2f,14.8f,15.8f,9.4f),0xFFFFFFFF,2.2f);
+                    break; }
                 case "lock":
                     rect(canvas, 5, 10.5f, 19, 20, 2.5f);
                     p.moveTo(8, 10.5f); p.lineTo(8, 8);
@@ -1007,9 +2104,326 @@ public final class Ui {
                 case "gauge":
                     rect(canvas, 4, 6, 20, 18, 3);
                     line(canvas, 4, 12, 20, 12); break;
+
+                case "music":
+                    note(canvas,7.5f,10.5f,0xFFA855F7,0xFF38BDF8);
+                    note(canvas,13.5f,13f,0xFF38BDF8,0xFF38BDF8); break;
+                case "shuffle":
+                    p.moveTo(3.5f, 6.5f); p.cubicTo(9, 6.5f, 15, 17.5f, 20.5f, 17.5f);
+                    canvas.drawPath(p, paint); p.reset();
+                    p.moveTo(3.5f, 17.5f); p.cubicTo(9, 17.5f, 15, 6.5f, 20.5f, 6.5f);
+                    canvas.drawPath(p, paint); p.reset();
+                    p.moveTo(17.6f, 3.8f); p.lineTo(20.7f, 6.5f); p.lineTo(17.6f, 9.2f);
+                    canvas.drawPath(p, paint); p.reset();
+                    p.moveTo(17.6f, 14.8f); p.lineTo(20.7f, 17.5f); p.lineTo(17.6f, 20.2f);
+                    canvas.drawPath(p, paint); break;
+                case "repeat":
+                    p.moveTo(6.5f, 9.5f); p.cubicTo(6.5f, 6, 9, 4.5f, 12, 4.5f);
+                    p.lineTo(18.5f, 4.5f); canvas.drawPath(p, paint); p.reset();
+                    p.moveTo(15.8f, 2.2f); p.lineTo(18.7f, 4.5f); p.lineTo(15.8f, 6.8f);
+                    canvas.drawPath(p, paint); p.reset();
+                    p.moveTo(17.5f, 14.5f); p.cubicTo(17.5f, 18, 15, 19.5f, 12, 19.5f);
+                    p.lineTo(5.5f, 19.5f); canvas.drawPath(p, paint); p.reset();
+                    p.moveTo(8.2f, 17.2f); p.lineTo(5.3f, 19.5f); p.lineTo(8.2f, 21.8f);
+                    canvas.drawPath(p, paint); break;
+                case "heart":
+                case "heartFill":
+                    p.moveTo(12, 20.2f);
+                    p.cubicTo(5.5f, 15.8f, 3.2f, 12.4f, 3.2f, 9.2f);
+                    p.cubicTo(3.2f, 6.2f, 5.4f, 4.2f, 8.1f, 4.2f);
+                    p.cubicTo(9.9f, 4.2f, 11.3f, 5.2f, 12, 6.6f);
+                    p.cubicTo(12.7f, 5.2f, 14.1f, 4.2f, 15.9f, 4.2f);
+                    p.cubicTo(18.6f, 4.2f, 20.8f, 6.2f, 20.8f, 9.2f);
+                    p.cubicTo(20.8f, 12.4f, 18.5f, 15.8f, 12, 20.2f);
+                    p.close();
+                    if ("heartFill".equals(name)) fillPath(canvas, p);
+                    else canvas.drawPath(p, paint);
+                    break;
+                case "queue":
+                    line(canvas, 8.5f, 6, 20.5f, 6);
+                    line(canvas, 8.5f, 12, 20.5f, 12);
+                    line(canvas, 8.5f, 18, 20.5f, 18);
+                    p.moveTo(3.8f, 4.2f); p.lineTo(6.4f, 6); p.lineTo(3.8f, 7.8f);
+                    p.close(); fillPath(canvas, p); p.reset();
+                    circle(canvas, 5.1f, 12, 0.7f);
+                    circle(canvas, 5.1f, 18, 0.7f); break;
+                case "image":
+                    frr(canvas,3,4.5f,21,19.5f,4.2f,0xFF0891B2);
+                    fc(canvas,16.8f,9.2f,2.6f,0xFFFACC15);
+                    fpoly(canvas,0xFF38BDF8,4.2f,18.3f,9.8f,11.8f,13.4f,15.2f,15.8f,13,19.8f,18.3f); break;
+                case "open":
+                    p.moveTo(10, 5); p.lineTo(5, 5); p.lineTo(5, 19);
+                    p.lineTo(19, 19); p.lineTo(19, 14);
+                    canvas.drawPath(p, paint); p.reset();
+                    line(canvas, 13, 5, 19, 5); line(canvas, 19, 5, 19, 11);
+                    line(canvas, 19, 5, 11, 13); break;
+                case "select":
+                    fillDuoRect(canvas, 4, 4, 20, 20, 5);
+                    rect(canvas, 4, 4, 20, 20, 5);
+                    p.moveTo(8, 12.5f); p.lineTo(11, 15.5f);
+                    p.lineTo(16.5f, 8.5f); canvas.drawPath(p, paint); break;
+                case "sort":
+                    line(canvas, 7, 5, 7, 17);
+                    p.moveTo(4, 14); p.lineTo(7, 19); p.lineTo(10, 14);
+                    canvas.drawPath(p, paint); p.reset();
+                    line(canvas, 17, 19, 17, 7);
+                    p.moveTo(14, 10); p.lineTo(17, 5); p.lineTo(20, 10);
+                    canvas.drawPath(p, paint); break;
+                case "menu":
+                    line(canvas, 4, 7, 20, 7);
+                    line(canvas, 4, 12, 20, 12);
+                    line(canvas, 4, 17, 20, 17); break;
+                case "video":
+                    fillDuoRect(canvas, 3, 6, 16, 18, 3);
+                    rect(canvas, 3, 6, 16, 18, 3);
+                    p.moveTo(16, 10.5f); p.lineTo(21, 7.5f);
+                    p.lineTo(21, 16.5f); p.lineTo(16, 13.5f); p.close();
+                    fillDuo(canvas, p); canvas.drawPath(p, paint); break;
+
+                // ---- v1.14.0 detailed two-tone tool icons ----
+                case "compressVideo":
+                    spath(canvas,polyPath(7.5f,3.5f,3.5f,3.5f,3.5f,20.5f,7.5f,20.5f),0xFFFFB020,2.4f);
+                    spath(canvas,polyPath(16.5f,3.5f,20.5f,3.5f,20.5f,20.5f,16.5f,20.5f),0xFFFFB020,2.4f);
+                    sline(canvas,12,4.5f,12,9.5f,0xFF2F7CF6,2.2f);
+                    fpoly(canvas,0xFF2F7CF6,9.4f,8.2f,14.6f,8.2f,12,11.4f);
+                    sline(canvas,12,19.5f,12,14.5f,0xFF2F7CF6,2.2f);
+                    fpoly(canvas,0xFF2F7CF6,9.4f,15.8f,14.6f,15.8f,12,12.6f); break;
+                case "audioCompress": {
+                    sline(canvas,7,3.8f,10,6.8f,0xFF8B5CF6,2.1f);
+                    sline(canvas,17,3.8f,14,6.8f,0xFF8B5CF6,2.1f);
+                    sline(canvas,7,20.2f,10,17.2f,0xFF8B5CF6,2.1f);
+                    sline(canvas,17,20.2f,14,17.2f,0xFF8B5CF6,2.1f);
+                    int[] bc={0xFF38BDF8,0xFF8B5CF6,0xFF38BDF8,0xFF38BDF8};
+                    float[] bh={5,9,7,4};
+                    for(int i=0;i<4;i++) frr(canvas,5.4f+i*3.7f,12-bh[i]/2,8f+i*3.7f,12+bh[i]/2,1.3f,bc[i]);
+                    break; }
+                case "platform":
+                    frr(canvas,3,5,21,19,4.5f,0xFF0E9F8A);
+                    fpoly(canvas,0xFFFFFFFF,9.6f,8.8f,15.6f,12,9.6f,15.2f);
+                    fc(canvas,18.6f,18.6f,4.3f,0xFF1B7FD4);
+                    spath(canvas,polyPath(16.7f,18.7f,18.1f,20.1f,20.7f,17.1f),0xFFFFFFFF,1.7f); break;
+                case "videoCutter":
+                    frr(canvas,2.8f,4.5f,16.5f,19.5f,2.6f,0xFF3730A3);
+                    for(int i=0;i<3;i++){ frr(canvas,4.6f,6.4f+i*4.6f,6.4f,9f+i*4.6f,0.8f,0xFFE0E7FF);
+                        frr(canvas,12.7f,6.4f+i*4.6f,14.5f,9f+i*4.6f,0.8f,0xFFE0E7FF); }
+                    fpoly(canvas,0xFF38BDF8,8.2f,9.4f,11.8f,12,8.2f,14.6f);
+                    scissors(canvas,14.6f,13.8f); break;
+                case "audioCutter":
+                    note(canvas,7.5f,9.5f,0xFFA855F7,0xFF38BDF8);
+                    scissors(canvas,3.4f,14.6f); break;
+                case "videoMerger":
+                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF2563EB);
+                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF38BDF8);
+                    fpoly(canvas,0xFFFFFFFF,7.8f,11.6f,12.4f,14.7f,7.8f,17.8f);
+                    plusBadge(canvas,18.8f,18.8f); break;
+                case "audioMerger":
+                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFFD97706);
+                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF4D94FF);
+                    note(canvas,5.6f,12.6f,0xFFFFFFFF,0xFFFFE9C2);
+                    plusBadge(canvas,18.8f,18.8f); break;
+                case "batchAudio":
+                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF1D4ED8);
+                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF38BDF8);
+                    note(canvas,5.6f,12.6f,0xFFFFFFFF,0xFFDBEAFE);
+                    plusBadge(canvas,18.8f,18.8f); break;
+                case "codec":
+                    fpoly(canvas,0xFFA78BFA,4.5f,9.5f,7,4,20.5f,4,19.5f,9.5f);
+                    sline(canvas,9.5f,4.6f,11.6f,9f,0xFFFFFFFF,1.9f);
+                    sline(canvas,15f,4.6f,17.1f,9f,0xFFFFFFFF,1.9f);
+                    frr(canvas,3.5f,9.5f,20.5f,20.5f,3f,0xFF7C4DFF);
+                    spath(canvas,arcPath(8.4f,11.4f,15.6f,18.6f,-40,190),0xFFFFFFFF,1.9f);
+                    fpoly(canvas,0xFFFFFFFF,15.9f,10.6f,16.4f,14.2f,13.2f,12.6f);
+                    fpoly(canvas,0xFFFFD166,8.1f,19.4f,7.6f,15.8f,10.8f,17.4f); break;
+                case "heroConverter": // clean white clapperboard | music square, side by side
+                    // Left: clapperboard, cut-out play triangle.
+                    fpoly(canvas,0xFFFFFFFF,2f,8f,3.2f,4.6f,11.4f,4.6f,10.6f,8f);
+                    sline(canvas,5.4f,5f,4.6f,7.6f,0xFF1A63D9,1.5f);
+                    sline(canvas,8.6f,5f,7.8f,7.6f,0xFF1A63D9,1.5f);
+                    frr(canvas,1.6f,8.6f,11f,19.4f,1.8f,0xFFFFFFFF);
+                    fpoly(canvas,0xFF1A63D9,5f,11.2f,8.7f,14f,5f,16.8f);
+                    // Right: rounded square, cut-out music note. Clear gap, no overlap.
+                    frr(canvas,13f,4.6f,22.4f,19.4f,2.6f,0xFFFFFFFF);
+                    sline(canvas,18.6f,15.6f,18.6f,8.2f,0xFF1A63D9,2f);
+                    fpoly(canvas,0xFF1A63D9,18.6f,8.2f,21f,7.2f,21f,10.4f,18.6f,11.2f);
+                    foval(canvas,15.2f,13.8f,19.2f,17f,0xFF1A63D9); break;
+                case "videoSpeed":
+                    frr(canvas,2.8f,5.5f,21.2f,18.5f,4.2f,0xFF0EA5E9);
+                    fpoly(canvas,0xFFFFFFFF,7.2f,9,11.4f,12,7.2f,15);
+                    fpoly(canvas,0xFFBAE6FD,12.6f,9,16.8f,12,12.6f,15); break;
+                case "audioSpeed": {
+                    Path g=new Path(); g.moveTo(3.5f,18.5f);
+                    g.arcTo(new RectF(3.5f,5.5f,20.5f,22.5f),180,180); g.close();
+                    fill.setStyle(Paint.Style.FILL); fill.setColor(0xFFFB7185);
+                    canvas.drawPath(g,fill);
+                    sline(canvas,12,16.5f,16.8f,9.5f,0xFFFFFFFF,2.2f);
+                    fc(canvas,12,16.8f,2.2f,0xFFFFFFFF);
+                    sline(canvas,6,14.5f,7.8f,15.6f,0xFFFFE4E6,1.8f);
+                    sline(canvas,18,14.5f,16.2f,15.6f,0xFFFFE4E6,1.8f); break; }
+                case "toM4a":
+                    spath(canvas,arcPath(3.8f,3.8f,20.2f,20.2f,55,285),0xFF1B7FD4,2.4f);
+                    fpoly(canvas,0xFF1B7FD4,3.4f,13.5f,3.2f,18.6f,8.2f,16.2f);
+                    frr(canvas,8.2f,9.8f,10.2f,14.6f,1f,0xFF38BDF8);
+                    frr(canvas,11.2f,7.6f,13.2f,16.8f,1f,0xFFA855F7);
+                    frr(canvas,14.2f,10.4f,16.2f,14f,1f,0xFF4D94FF); break;
+                case "volume":
+                    // v1.14.40: clean Samsung-blue family,
+                    // no pink/purple arcs.
+                    fpoly(canvas,0xFF2F7CF6,3.5f,9.8f,7.5f,9.8f,13,5.5f,13,18.5f,7.5f,14.2f,3.5f,14.2f);
+                    spath(canvas,arcPath(13.5f,8.5f,20.5f,15.5f,-55,110),0xFF2F7CF6,2.1f);
+                    spath(canvas,arcPath(11.5f,5.8f,23f,18.2f,-55,110),0xFF7FB2FA,2.1f); break;
+                case "fade": {
+                    int[] fc2={0xFF475569,0xFF64748B,0xFF38BDF8,0xFF1B7FD4};
+                    float[] fh={6,10,14,18};
+                    for(int i=0;i<4;i++) frr(canvas,4.4f+i*4.4f,20-fh[i],7.2f+i*4.4f,20,1.4f,fc2[i]);
+                    break; }
+                case "cover":
+                    frr(canvas,3.5f,3.5f,20.5f,20.5f,4.5f,0xFFDB2777);
+                    fc(canvas,12,12,6.4f,0xFF1F2937);
+                    fc(canvas,12,12,2.4f,0xFFF9A8D4);
+                    fc(canvas,9.8f,9.8f,1.1f,0xFFFFFFFF); break;
+                case "ringtone": case "resetTone": {
+                    Path b=new Path(); b.moveTo(6.5f,16.5f); b.lineTo(6.5f,11);
+                    b.cubicTo(6.5f,7.2f,8.8f,5f,12,5f);
+                    b.cubicTo(15.2f,5f,17.5f,7.2f,17.5f,11);
+                    b.lineTo(17.5f,16.5f); b.lineTo(19.5f,18.8f);
+                    b.lineTo(4.5f,18.8f); b.close();
+                    fill.setStyle(Paint.Style.FILL);
+                    fill.setColor("ringtone".equals(name)?0xFF38BDF8:ACCENT_DEEP);
+                    canvas.drawPath(b,fill);
+                    fc(canvas,12,20.6f,2f,"ringtone".equals(name)?0xFFFACC15:SELECTION_BLUE);
+                    if("ringtone".equals(name)){
+                        spath(canvas,arcPath(1.5f,6,9,17.5f,120,120),0xFF7DD3FC,2f);
+                        spath(canvas,arcPath(15,6,22.5f,17.5f,-60,120),0xFF7DD3FC,2f);
+                    } else {
+                        spath(canvas,arcPath(14.5f,2.8f,21.8f,10.1f,-30,240),SELECTION_BLUE,2.1f);
+                        fpoly(canvas,SELECTION_BLUE,21.9f,8.8f,21.7f,12.4f,18.4f,10.2f);
+                    }
+                    break; }
+                case "presets":
+                    sline(canvas,4,7,20,7,0xFF64748B,2.4f);
+                    sline(canvas,4,12,20,12,0xFF64748B,2.4f);
+                    sline(canvas,4,17,20,17,0xFF64748B,2.4f);
+                    fc(canvas,9,7,3f,0xFF38BDF8); fc(canvas,9,7,1.3f,0xFFFFFFFF);
+                    fc(canvas,15.5f,12,3f,0xFFA855F7); fc(canvas,15.5f,12,1.3f,0xFFFFFFFF);
+                    fc(canvas,7.5f,17,3f,0xFF1B7FD4); fc(canvas,7.5f,17,1.3f,0xFFFFFFFF); break;
+                case "activity":
+                    spath(canvas,polyPath(3,12,8,12,10.5f,5.5f,14,18.5f,16.2f,12,21,12),0xFF1B7FD4,2.4f);
+                    fc(canvas,21,12,1.7f,0xFF38BDF8); break;
+                case "download":
+                    line(canvas, 12, 4, 12, 15);
+                    p.moveTo(6.5f, 10.5f); p.lineTo(12, 16);
+                    p.lineTo(17.5f, 10.5f);
+                    canvas.drawPath(p, paint); p.reset();
+                    line(canvas, 5, 20, 19, 20); break;
+                case "more":
+                    fc(canvas, 12, 5.5f, 1.9f, main);
+                    fc(canvas, 12, 12, 1.9f, main);
+                    fc(canvas, 12, 18.5f, 1.9f, main); break;
+                case "phone":
+                    rect(canvas, 7, 3, 17, 21, 2.6f);
+                    line(canvas, 10.5f, 18.2f, 13.5f, 18.2f); break;
+                case "imageLine":
+                    rect(canvas, 3.5f, 5, 20.5f, 19, 3);
+                    circle(canvas, 16.4f, 9.4f, 1.7f);
+                    p.moveTo(4.5f, 18); p.lineTo(10, 12);
+                    p.lineTo(13.4f, 15.4f); p.lineTo(15.8f, 13.2f);
+                    p.lineTo(19.5f, 18);
+                    canvas.drawPath(p, paint); break;
+                case "videoLine":
+                    rect(canvas, 3.5f, 6, 20.5f, 18, 3.4f);
+                    p.moveTo(10.2f, 9.4f); p.lineTo(15.6f, 12);
+                    p.lineTo(10.2f, 14.6f); p.close();
+                    fillPath(canvas, p); break;
+                case "folderYellow":
+                    // Preview folder: warm yellow body, lighter
+                    // front face, no outline clutter.
+                    fpoly(canvas, 0xFFF2B705,
+                        3,7, 9.4f,7, 11.6f,9.6f, 21,9.6f,
+                        21,18.6f, 3,18.6f);
+                    frr(canvas, 3, 11.2f, 21, 18.8f, 2.2f,
+                        0xFFFFC61A);
+                    sline(canvas, 5.4f, 14.6f, 18.6f, 14.6f,
+                        0xFFE8A90C, 1.7f); break;
+                case "move":
+                    rect(canvas, 3.5f, 6, 20.5f, 18, 3);
+                    line(canvas, 12, 9, 12, 15);
+                    p.moveTo(9, 12.5f); p.lineTo(12, 15.5f); p.lineTo(15, 12.5f);
+                    canvas.drawPath(p, paint); break;
+                case "copy":
+                    rect(canvas, 8, 8, 20, 20, 2.6f);
+                    p.moveTo(16, 8); p.lineTo(16, 6.6f);
+                    p.quadTo(16, 4, 13.4f, 4); p.lineTo(6.6f, 4);
+                    p.quadTo(4, 4, 4, 6.6f); p.lineTo(4, 13.4f);
+                    p.quadTo(4, 16, 6.6f, 16); p.lineTo(8, 16);
+                    canvas.drawPath(p, paint); break;
+                case "rename":
+                    p.moveTo(4, 20); p.lineTo(5.2f, 15.8f); p.lineTo(16.8f, 4.2f);
+                    p.lineTo(19.8f, 7.2f); p.lineTo(8.2f, 18.8f); p.close();
+                    canvas.drawPath(p, paint);
+                    line(canvas, 14.8f, 6.2f, 17.8f, 9.2f); break;
+                case "grid":
+                    rect(canvas, 4, 4, 10.5f, 10.5f, 2);
+                    rect(canvas, 13.5f, 4, 20, 10.5f, 2);
+                    rect(canvas, 4, 13.5f, 10.5f, 20, 2);
+                    rect(canvas, 13.5f, 13.5f, 20, 20, 2); break;
                 default:
+                    fillDuoCircle(canvas, 12, 12, 7);
                     circle(canvas, 12, 12, 7);
             }
+        }
+
+        // ---- v1.14.0 two-tone tool artwork helpers ----
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private void frr(Canvas c,float l,float t,float r,float b,float rad,int col){
+            fill.setStyle(Paint.Style.FILL); fill.setColor(col);
+            c.drawRoundRect(new RectF(l,t,r,b),rad,rad,fill); }
+        private void fc(Canvas c,float x,float y,float rad,int col){
+            fill.setStyle(Paint.Style.FILL); fill.setColor(col);
+            c.drawCircle(x,y,rad,fill); }
+        private void foval(Canvas c,float l,float t,float r,float b,int col){
+            fill.setStyle(Paint.Style.FILL); fill.setColor(col);
+            c.drawOval(new RectF(l,t,r,b),fill); }
+        private void fpoly(Canvas c,int col,float... pts){
+            Path q=new Path(); q.moveTo(pts[0],pts[1]);
+            for(int i=2;i<pts.length;i+=2) q.lineTo(pts[i],pts[i+1]);
+            q.close(); fill.setStyle(Paint.Style.FILL); fill.setColor(col);
+            c.drawPath(q,fill); }
+        private void sline(Canvas c,float x1,float y1,float x2,float y2,int col,float w){
+            fill.setStyle(Paint.Style.STROKE); fill.setColor(col);
+            fill.setStrokeWidth(w); fill.setStrokeCap(Paint.Cap.ROUND);
+            fill.setStrokeJoin(Paint.Join.ROUND); c.drawLine(x1,y1,x2,y2,fill); }
+        private void spath(Canvas c,Path q,int col,float w){
+            fill.setStyle(Paint.Style.STROKE); fill.setColor(col);
+            fill.setStrokeWidth(w); fill.setStrokeCap(Paint.Cap.ROUND);
+            fill.setStrokeJoin(Paint.Join.ROUND); c.drawPath(q,fill); }
+        private void scissors(Canvas c,float ox,float oy){
+            sline(c,ox,oy,ox+6.5f,oy+6.5f,0xFF1A63D9,1.9f);
+            sline(c,ox+6.5f,oy,ox,oy+6.5f,0xFF1A63D9,1.9f);
+            fc(c,ox-0.6f,oy-0.6f,1.9f,0xFF1A63D9);
+            fc(c,ox+7.1f,oy-0.6f,1.9f,0xFF1A63D9);
+            fc(c,ox-0.6f,oy-0.6f,0.85f,0xFFFFFFFF);
+            fc(c,ox+7.1f,oy-0.6f,0.85f,0xFFFFFFFF); }
+        private void plusBadge(Canvas c,float x,float y){
+            fc(c,x,y,4.1f,0xFF1B7FD4);
+            sline(c,x-2f,y,x+2f,y,0xFFFFFFFF,1.7f);
+            sline(c,x,y-2f,x,y+2f,0xFFFFFFFF,1.7f); }
+        private void note(Canvas c,float x,float y,int col,int accent){
+            sline(c,x+4.6f,y+5.6f,x+4.6f,y-5.4f,col,2f);
+            fpoly(c,accent,x+4.6f,y-5.4f,x+9f,y-7f,x+9f,y-3.4f,x+4.6f,y-1.8f);
+            foval(c,x-1.2f,y+3.4f,x+5.2f,y+8f,col); }
+        private Path polyPath(float... pts){
+            Path q=new Path(); q.moveTo(pts[0],pts[1]);
+            for(int i=2;i<pts.length;i+=2) q.lineTo(pts[i],pts[i+1]);
+            return q; }
+        private Path arcPath(float l,float t,float r,float b,float st,float sw){
+            Path q=new Path(); q.arcTo(new RectF(l,t,r,b),st,sw); return q; }
+        private void fillDuo(Canvas c, Path p) { c.drawPath(p, duo); }
+        private void fillDuoCircle(Canvas c, float x, float y, float r) {
+            c.drawCircle(x, y, r, duo);
+        }
+        private void fillDuoRect(Canvas c, float l, float t, float r,
+                                 float b, float rad) {
+            c.drawRoundRect(new RectF(l, t, r, b), rad, rad, duo);
         }
         private void line(Canvas c, float x1, float y1, float x2, float y2) {
             c.drawLine(x1, y1, x2, y2, paint);
@@ -1041,76 +2455,90 @@ public final class Ui {
         return v;
     }
 
-    /** Glass icon tile with a gradient line icon, board style. */
+    /** Colourful filled-duotone icon tile, same everywhere. */
     public static FrameLayout iconTile2(Context c, Palette p, String name,
                                         int sizeDp) {
         FrameLayout f = new FrameLayout(c);
-        GradientDrawable d = new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            p.dark ? new int[]{0x2E2F7BFF, 0x2EE84FA3}
-                   : new int[]{0x592F7BFF, 0x59E84FA3});
-        d.setCornerRadius(dp(c, sizeDp * 0.32f));
-        d.setStroke(Math.max(1, dp(c, 1)),
-            p.dark ? 0x33FFFFFF : 0x407C5CFF);
-        f.setBackground(d);
+        int color = iconColorFor(name);
+        f.setBackground(iconTileSurface(c, p, sizeDp * 0.28f));
         f.setLayoutParams(lp(dp(c, sizeDp), dp(c, sizeDp)));
-        IconView iv = icon(c, name, Math.round(sizeDp * 0.58f));
+        IconView iv = icon(c, name, Math.round(sizeDp * 0.70f), color);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-            dp(c, Math.round(sizeDp * 0.58f)),
-            dp(c, Math.round(sizeDp * 0.58f)));
+            dp(c, Math.round(sizeDp * 0.70f)),
+            dp(c, Math.round(sizeDp * 0.70f)));
         lp.gravity = Gravity.CENTER;
         f.addView(iv, lp);
         return f;
     }
 
     /**
-     * Platform Pass hero background: rich gradient, big translucent
-     * play ribbon sweeping from the right, soft glow, hairline border.
+     * Platform Pass hero background: dark gradient body,
+     * translucent play ribbon sweeping from the right, gloss
+     * and hairline border, as before v1.14.11.
      */
     public static final class HeroView extends FrameLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final boolean flip;
+        private final RectF rect = new RectF();
+        private final Path clip = new Path();
+        private final Path ribbon = new Path();
+        private final Path play = new Path();
+        private LinearGradient bodyShader, ribbonShader, glossShader;
+        private int cachedW, cachedH;
         public HeroView(Context c) { this(c, false); }
         public HeroView(Context c, boolean flip) {
             super(c);
             this.flip = flip;
             setWillNotDraw(false);
-            setElevation(dp(c, 10));
+            // Soft premium shadow kept, at a quarter of the old
+            // elevation: a 10dp shadow over scrolling content is
+            // re-composited every frame for almost no visual gain.
+            setElevation(dp(c, 4));
             pressable(this);
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
             float r = dp(getContext(), 26);
-            RectF rect = new RectF(0, 0, w, h);
-            Path clip = new Path();
-            clip.addRoundRect(rect, r, r, Path.Direction.CW);
+            if (cachedW != (int) w || cachedH != (int) h) {
+                cachedW = (int) w; cachedH = (int) h;
+                bodyShader = new LinearGradient(
+                    flip ? w : 0, 0, flip ? 0 : w, h,
+                    new int[]{0xFF24272F, 0xFF14161A},
+                    new float[]{0f, 1f},
+                    Shader.TileMode.CLAMP);
+                ribbonShader = new LinearGradient(w * 0.55f, h, w, 0,
+                    new int[]{0x00FFFFFF, 0x59FFFFFF, 0x26FFFFFF},
+                    null, Shader.TileMode.CLAMP);
+                glossShader = new LinearGradient(0, 0, 0, h * 0.5f,
+                    0x33FFFFFF, Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP);
+                clip.reset();
+                rect.set(0, 0, w, h);
+                clip.addRoundRect(rect, r, r, Path.Direction.CW);
+                ribbon.reset();
+                ribbon.moveTo(w * 0.58f, h * 1.05f);
+                ribbon.cubicTo(w * 0.72f, h * 0.55f, w * 0.80f,
+                    h * 0.42f, w * 1.02f, h * 0.30f);
+                ribbon.lineTo(w * 1.02f, h * 0.72f);
+                ribbon.cubicTo(w * 0.86f, h * 0.82f, w * 0.76f,
+                    h * 0.95f, w * 0.72f, h * 1.05f);
+                ribbon.close();
+                play.reset();
+                play.moveTo(w * 0.79f, h * 0.27f);
+                play.lineTo(w * 0.93f, h * 0.50f);
+                play.lineTo(w * 0.79f, h * 0.73f);
+                play.close();
+            }
+            rect.set(0, 0, w, h);
             canvas.save();
             canvas.clipPath(clip);
-            paint.setShader(new LinearGradient(flip ? w : 0, 0, flip ? 0 : w, h,
-                new int[]{0xFF173FA8, 0xFF2563EB, 0xFF6D3DF5, 0xFFD6338F},
-                new float[]{0f, 0.35f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(bodyShader);
             canvas.drawRect(rect, paint);
-            // sweeping play ribbon
-            Path ribbon = new Path();
-            ribbon.moveTo(w * 0.58f, h * 1.05f);
-            ribbon.cubicTo(w * 0.72f, h * 0.55f, w * 0.80f, h * 0.42f,
-                w * 1.02f, h * 0.30f);
-            ribbon.lineTo(w * 1.02f, h * 0.72f);
-            ribbon.cubicTo(w * 0.86f, h * 0.82f, w * 0.76f, h * 0.95f,
-                w * 0.72f, h * 1.05f);
-            ribbon.close();
-            paint.setShader(new LinearGradient(w * 0.55f, h, w, 0,
-                new int[]{0x00FFFFFF, 0x59FFFFFF, 0x26FFFFFF}, null,
-                Shader.TileMode.CLAMP));
+            paint.setShader(ribbonShader);
             canvas.drawPath(ribbon, paint);
-            // play triangle ghost, kept small and soft so the card
-            // never looks like a big empty triangle
-            Path play = new Path();
-            play.moveTo(w * 0.79f, h * 0.27f);
-            play.lineTo(w * 0.93f, h * 0.50f);
-            play.lineTo(w * 0.79f, h * 0.73f);
-            play.close();
             paint.setShader(null);
             paint.setColor(0x1FFFFFFF);
             canvas.drawPath(play, paint);
@@ -1119,9 +2547,7 @@ public final class Ui {
             paint.setColor(0x2EFFFFFF);
             canvas.drawPath(play, paint);
             paint.setStyle(Paint.Style.FILL);
-            // top light
-            paint.setShader(new LinearGradient(0, 0, 0, h * 0.5f,
-                0x2EFFFFFF, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+            paint.setShader(glossShader);
             canvas.drawRect(0, 0, w, h * 0.5f, paint);
             canvas.restore();
             paint.setShader(null);
@@ -1133,37 +2559,6 @@ public final class Ui {
         }
     }
 
-    /** Bottom wave glow for splash, board style. */
-    public static final class WaveView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        public WaveView(Context c) { super(c); }
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float w = getWidth(), h = getHeight();
-            Path wave = new Path();
-            wave.moveTo(0, h);
-            wave.cubicTo(w * 0.25f, h * 0.25f, w * 0.45f, h * 0.9f,
-                w * 0.72f, h * 0.45f);
-            wave.cubicTo(w * 0.88f, h * 0.2f, w * 0.96f, h * 0.35f, w, h * 0.3f);
-            wave.lineTo(w, h);
-            wave.close();
-            paint.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{0x332F7BFF, 0x337C5CFF, 0x33E84FA3}, null,
-                Shader.TileMode.CLAMP));
-            canvas.drawPath(wave, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, w * 0.004f));
-            paint.setShader(new LinearGradient(0, 0, w, 0,
-                new int[]{BLUE, VIOLET, PINK}, null, Shader.TileMode.CLAMP));
-            Path edge = new Path();
-            edge.moveTo(0, h);
-            edge.cubicTo(w * 0.25f, h * 0.25f, w * 0.45f, h * 0.9f,
-                w * 0.72f, h * 0.45f);
-            edge.cubicTo(w * 0.88f, h * 0.2f, w * 0.96f, h * 0.35f, w, h * 0.3f);
-            canvas.drawPath(edge, paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
-    }
 
 
     /**
@@ -1173,56 +2568,116 @@ public final class Ui {
      */
     public static final class FlowLayout extends ViewGroup {
         private final int hGap;
+        private final int fitGap;
         private final int vGap;
+        private int[] lastPlan;
         public FlowLayout(Context c) {
             super(c);
             hGap = dp(c, 8);
+            fitGap = dp(c, Logic.CHIP_FIT_GAP_DP);
             // Chip touch boxes already carry the slim visual inset;
             // another row gap made stacked chips look oversized.
             vGap = dp(c, Logic.FLOW_ROW_GAP_DP);
         }
-        @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int maxW = MeasureSpec.getSize(widthSpec)
-                - getPaddingLeft() - getPaddingRight();
-            int x = 0, y = 0, rowH = 0;
+
+        /** Visible children in order. */
+        private java.util.List<View> kids() {
+            java.util.List<View> out = new java.util.ArrayList<>();
             for (int i = 0; i < getChildCount(); i++) {
                 View child = getChildAt(i);
-                if (child.getVisibility() == GONE) continue;
-                measureChild(child, widthSpec, heightSpec);
-                int cw = child.getMeasuredWidth();
-                int ch = child.getMeasuredHeight();
-                if (x > 0 && x + cw > maxW) {
-                    x = 0;
-                    y += rowH + vGap;
-                    rowH = 0;
-                }
-                x += cw + hGap;
-                rowH = Math.max(rowH, ch);
+                if (child.getVisibility() != GONE) out.add(child);
             }
-            int height = y + rowH + getPaddingTop() + getPaddingBottom();
+            return out;
+        }
+
+        /** v1.14.17: chips per line from Logic.chipRowPlan, so a
+         *  short row fits one equal line and a long row wraps
+         *  balanced, never one orphan chip underneath. */
+        private int[] plan(java.util.List<View> kids, int maxW) {
+            float density = getResources().getDisplayMetrics().density;
+            int totalDp = 0, longest = 0;
+            int unspecified = MeasureSpec.makeMeasureSpec(
+                0, MeasureSpec.UNSPECIFIED);
+            for (View child : kids) {
+                child.measure(unspecified, unspecified);
+                totalDp += Math.round(
+                    child.getMeasuredWidth() / density);
+                if (child instanceof TextView) {
+                    CharSequence t = ((TextView) child).getText();
+                    if (t != null) {
+                        longest = Math.max(longest, t.length());
+                    }
+                }
+            }
+            totalDp += Math.round(hGap / density)
+                * Math.max(0, kids.size() - 1);
+            return Logic.chipRowPlan(kids.size(), totalDp,
+                Math.round(maxW / density), longest);
+        }
+
+
+        @Override protected void onMeasure(int widthSpec,
+                                           int heightSpec) {
+            int maxW = MeasureSpec.getSize(widthSpec)
+                - getPaddingLeft() - getPaddingRight();
+            java.util.List<View> kids = kids();
+            if (kids.isEmpty()) {
+                setMeasuredDimension(MeasureSpec.getSize(widthSpec),
+                    resolveSize(getPaddingTop() + getPaddingBottom(),
+                        heightSpec));
+                return;
+            }
+            int[] plan = plan(kids, maxW);
+            lastPlan = plan;
+            int y = 0, index = 0;
+            for (int perRow : plan) {
+                int rowH = 0;
+                // v1.14.24: every row fills the full width with
+                // equal pills. Natural widths left small round
+                // chips hugging the left with empty space right
+                // (owner Video & Audio screenshot).
+                int cellW = (maxW - fitGap * (perRow - 1)) / perRow;
+                for (int j = 0; j < perRow && index < kids.size();
+                        j++, index++) {
+                    View child = kids.get(index);
+                    child.measure(
+                        MeasureSpec.makeMeasureSpec(
+                            cellW, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(
+                            dp(getContext(),
+                                Logic.CHIP_HEIGHT_DP),
+                            MeasureSpec.EXACTLY));
+                    rowH = Math.max(rowH,
+                        child.getMeasuredHeight());
+                }
+                y += rowH + vGap;
+            }
+            int height = y - vGap + getPaddingTop()
+                + getPaddingBottom();
             setMeasuredDimension(MeasureSpec.getSize(widthSpec),
                 resolveSize(height, heightSpec));
         }
-        @Override protected void onLayout(boolean changed, int l, int t,
-                                          int r, int b) {
+
+        @Override protected void onLayout(boolean changed, int l,
+                                          int t, int r, int b) {
             int maxW = r - l - getPaddingLeft() - getPaddingRight();
-            int x = getPaddingLeft();
-            int y = getPaddingTop();
-            int rowH = 0;
-            for (int i = 0; i < getChildCount(); i++) {
-                View child = getChildAt(i);
-                if (child.getVisibility() == GONE) continue;
-                int cw = child.getMeasuredWidth();
-                int ch = child.getMeasuredHeight();
-                if (x > getPaddingLeft()
-                        && x - getPaddingLeft() + cw > maxW) {
-                    x = getPaddingLeft();
-                    y += rowH + vGap;
-                    rowH = 0;
+            java.util.List<View> kids = kids();
+            if (kids.isEmpty()) return;
+            int[] plan = lastPlan != null ? lastPlan
+                : plan(kids, maxW);
+            int y = getPaddingTop(), index = 0;
+            for (int perRow : plan) {
+                int x = getPaddingLeft(), rowH = 0;
+                int cellW = (maxW - fitGap * (perRow - 1)) / perRow;
+                for (int j = 0; j < perRow && index < kids.size();
+                        j++, index++) {
+                    View child = kids.get(index);
+                    int ch = child.getMeasuredHeight();
+                    child.layout(x, y, x + cellW, y + ch);
+                    x += cellW + fitGap;
+                    rowH = Math.max(rowH, ch);
                 }
-                child.layout(x, y, x + cw, y + ch);
-                x += cw + hGap;
-                rowH = Math.max(rowH, ch);
+                y += rowH + vGap;
             }
         }
     }
@@ -1236,8 +2691,8 @@ public final class Ui {
     }
 
     /**
-     * Premium in-app back button: glass circle, gradient hairline ring,
-     * clean chevron. Same on every screen.
+     * Premium in-app back button: solid layered circle, faded
+     * coral hairline ring, clean chevron. Same on every screen.
      */
     public static final class BackButton extends FrameLayout {
         private final Palette palette;
@@ -1250,7 +2705,7 @@ public final class Ui {
             setLayoutParams(lp(dp(c, TOUCH_MIN), dp(c, TOUCH_MIN)));
             setElevation(dp(c, 5));
             IconView chevron = icon(c, "back", 22,
-                p.dark ? Color.WHITE : 0xFF14142E);
+                p.dark ? 0xD9FFFFFF : 0xCC14161A);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 dp(c, 22), dp(c, 22));
             lp.gravity = Gravity.CENTER;
@@ -1260,16 +2715,13 @@ public final class Ui {
             float w = getWidth(), h = getHeight();
             float r = Math.min(w, h) / 2f - 1f;
             paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new LinearGradient(0, 0, w, h,
-                palette.dark ? new int[]{0x2EFFFFFF, 0x14FFFFFF}
-                             : new int[]{0xE6FFFFFF, 0xB3FFFFFF},
-                null, Shader.TileMode.CLAMP));
+            paint.setShader(null);
+            paint.setColor(palette.elevated);
             canvas.drawCircle(w / 2f, h / 2f, r, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, dp(getContext(), 1)));
-            paint.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{0x802F7BFF, 0x807C5CFF, 0x80E84FA3}, null,
-                Shader.TileMode.CLAMP));
+            paint.setShader(null);
+            paint.setColor(0x592F7CF6);
             canvas.drawCircle(w / 2f, h / 2f, r, paint);
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(null);
@@ -1297,14 +2749,15 @@ public final class Ui {
                 case "telegram": return 0xFF2AABEE;
                 case "facebook": return 0xFF3B82F6;
                 case "messenger": return 0xFFA855F7;
-                case "instagram": return PINK;
+                case "instagram": return 0xFFE1306C; // Instagram brand
                 case "tiktok": return 0xFFFE2C55;
                 case "discord": return 0xFF5865F2;
                 case "youtube": return 0xFFFF4E45;
-                case "whatsapp": return 0xFF1287C9;
+                case "whatsapp": return 0xFF25D366;
                 case "github": return 0xFF9D8CFF;
                 case "x": return 0xFFB9B9D9;
-                default: return VIOLET;
+                case "linkedin": return 0xFF0A66C2;
+                default: return ACCENT;
             }
         }
         @Override protected void onDraw(Canvas canvas) {
@@ -1314,7 +2767,7 @@ public final class Ui {
             canvas.translate((w - 24 * u) / 2f, (h - 24 * u) / 2f);
             canvas.scale(u, u);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.9f);
+            paint.setStrokeWidth(2.3f);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setShader(null);
@@ -1380,6 +2833,16 @@ public final class Ui {
                     p.moveTo(17.5f, 7.5f); p.lineTo(8, 11.8f);
                     p.lineTo(11.2f, 13.2f); p.lineTo(12.4f, 16.8f);
                     p.lineTo(14.6f, 14.2f); p.lineTo(17.5f, 7.5f);
+                    canvas.drawPath(p, paint);
+                    break;
+                }
+                case "linkedin": {
+                    rect(canvas, 4, 4, 20, 20, 3.5f);
+                    dot(canvas, 8.2f, 8.4f);
+                    canvas.drawLine(8.2f, 11.5f, 8.2f, 17, paint);
+                    p.moveTo(11.5f, 17); p.lineTo(11.5f, 11.5f);
+                    p.cubicTo(13.5f, 10.2f, 16.5f, 11.2f,
+                        16.5f, 14); p.lineTo(16.5f, 17);
                     canvas.drawPath(p, paint);
                     break;
                 }
@@ -1501,6 +2964,7 @@ public final class Ui {
         private final TextView time;
         private final IconView playBtn;
         private IconView centerPlay;
+        private IconView editStop;
         private final Handler handler = new Handler(Looper.getMainLooper());
         private boolean scrubbing;
         private final Uri uri;
@@ -1511,6 +2975,9 @@ public final class Ui {
         // shows and hides instantly, never a ghost fade.
         private android.media.MediaPlayer mediaPlayer;
         private float speed = 1f;
+        private float pitch = 1f; // Step 15 preview pitch
+        private boolean toolSpeedLocked = false;
+        private boolean toolMuted = false;
         private TextView speedChip;
         private LinearLayout controlBar;
         private android.widget.ProgressBar bufferingView;
@@ -1518,10 +2985,24 @@ public final class Ui {
         private long lastControlTouchMs =
             android.os.SystemClock.elapsedRealtime();
         private AspectOverlay aspectOverlay;
+        private boolean aspectEdit = false;
         private long rangeStartMs = -1;
         private long rangeEndMs = -1;
+        // v1.11.4: pending seek target. The decoder reports a
+        // stale/0 position while a large-file seek is in flight;
+        // the UI and skip buttons must use the target, never fall
+        // back to start. Cleared on seek complete.
+        private long pendingSeekMs = -1;
+        private long lastPreviewSeekMs = 0;
+        private boolean errorRetried = false;
+        // v1.14.27: fullscreen stage, so background can pause it
+        // too and its dismiss never resumes inline by itself.
+        private VideoView fullscreenVideo;
+        private boolean fullscreenUserPaused = false;
 
-        interface PanListener { void onPan(float panX, float panY); }
+        interface PanListener {
+            void onPan(float panX, float panY, float cropScale);
+        }
         /** True while the activity moves this player into a rebuilt
          *  screen, so detach must not kill playback or flash black. */
         boolean reuseDetach = false;
@@ -1534,30 +3015,97 @@ public final class Ui {
                 dp(getContext(), heightDp)));
         }
 
-        /** Seek the preview, used by trim handles and manual time. */
-        public void seekToMs(long ms) {
-            poster.setVisibility(GONE);
-            video.seekTo((int) Math.max(0, ms));
+        /** Exact aspect-fit box, centred in its column. Width is
+         *  real dp (not MATCH_PARENT) so portrait video narrows
+         *  with its height cap instead of showing black side bars. */
+        void setPlayerSize(int widthDp, int heightDp) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                dp(getContext(), widthDp), dp(getContext(), heightDp));
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            setLayoutParams(lp);
+        }
+
+        /** Stop: pause and return to the start, poster back on. */
+        public void stopNow() {
+            video.pause();
+            stopRange();
+            seekInternal(0);
+            poster.setVisibility(VISIBLE);
             showControls();
             update();
         }
 
+        /** Seek the preview, used by trim handles and manual time. */
+        public void seekToMs(long ms) {
+            poster.setVisibility(GONE);
+            seekInternal(ms);
+            showControls();
+            update();
+        }
+
+        /** One seek path: closest-sync (keyframe) on API 26+, the
+         *  MediaPlayer equivalent of Media3 CLOSEST_SYNC, with the
+         *  target preserved until the decoder lands there. */
+        private void seekInternal(long ms) {
+            long dur = video.getDuration();
+            long target = Math.max(0, dur > 0 ? Math.min(ms, dur) : ms);
+            pendingSeekMs = target;
+            if (bufferingView != null) {
+                bufferingView.setVisibility(VISIBLE);
+            }
+            try {
+                if (mediaPlayer != null
+                        && android.os.Build.VERSION.SDK_INT >= 26) {
+                    mediaPlayer.seekTo(target,
+                        android.media.MediaPlayer.SEEK_CLOSEST_SYNC);
+                } else {
+                    video.seekTo((int) target);
+                }
+            } catch (Exception ignored) {
+                try { video.seekTo((int) target); }
+                catch (Exception ignored2) {}
+            }
+            update();
+        }
+
         public int positionMs() {
-            return Math.max(0, video.getCurrentPosition());
+            return (int) Logic.displayPositionMs(pendingSeekMs,
+                video.getCurrentPosition());
         }
 
         public boolean isPlayingNow() { return video.isPlaying(); }
 
-        /** Preview at the chosen Speed tool value, live. */
+        /** Preview at the chosen Speed tool value, live.
+         *  Locks the player chip to the tool value so preview
+         *  and export can never diverge (Step 08 critic). */
         public void setPreviewSpeed(float value) {
+            // Pitch explicitly back to natural, so an
+            // Audio Speed pitch never leaks into another
+            // tool's preview (Step 15 critic).
+            setPreviewSpeedPitch(value, 0);
+        }
+
+        /** Step 15: preview at the exact chosen speed and
+         *  pitch semitones, chip locked to the tool value
+         *  so preview and export can never diverge. */
+        public boolean setPreviewSpeedPitch(float value,
+                int semitones) {
+            toolSpeedLocked = true;
             speed = Logic.clampSpeed(value);
+            pitch = Logic.pitchFactor(semitones);
             if (speedChip != null) {
                 speedChip.setText(Logic.playerSpeedLabel(speed));
             }
-            applySpeed();
+            return applySpeed();
         }
 
-        public float previewSpeed() { return speed; }
+
+        /** Step 15: leaving Audio Speed resets pitch to
+         *  natural so it never leaks into another tool. */
+        public void resetPreviewPitch() {
+            pitch = 1f;
+            applySpeed();
+        }
 
         public void pauseNow() {
             video.pause();
@@ -1571,7 +3119,8 @@ public final class Ui {
             rangeStartMs = startMs;
             rangeEndMs = endMs;
             poster.setVisibility(GONE);
-            video.seekTo((int) Math.max(0, startMs));
+            seekInternal(startMs);
+            PlaybackGuard.claim(this);
             video.start();
             showControls();
             update();
@@ -1580,6 +3129,15 @@ public final class Ui {
         public void stopRange() {
             rangeStartMs = -1;
             rangeEndMs = -1;
+        }
+
+        /** Step 12: selection moved while looping; update
+         *  the loop bounds without restarting playback. */
+        public void setRangeMs(long startMs, long endMs) {
+            if (rangeActive()) {
+                rangeStartMs = startMs;
+                rangeEndMs = endMs;
+            }
         }
 
         public boolean rangeActive() { return rangeEndMs > rangeStartMs
@@ -1593,37 +3151,56 @@ public final class Ui {
         public void setAspectOverlay(int aspect, int fitMode,
                                      int srcW, int srcH,
                                      float panX, float panY,
+                                     float cropScale,
                                      PanListener listener) {
             if (aspect == 0 || srcW <= 0 || srcH <= 0) {
+                aspectEdit = false;
                 if (aspectOverlay != null) {
                     aspectOverlay.setVisibility(GONE);
                 }
+                if (editStop != null) editStop.setVisibility(GONE);
+                if (controlBar != null) {
+                    controlBar.setVisibility(VISIBLE);
+                }
+                update();
                 return;
             }
+            // Crop editor: seek bar hidden so drag/pinch never
+            // fights it, but direct play/pause + stop stay visible
+            // on the player (user: screen se direct play/stop nahi
+            // tha). Buttons are separate touch targets above the
+            // overlay, frame drag still works everywhere else.
+            aspectEdit = true;
+            if (controlBar != null) controlBar.setVisibility(GONE);
             if (aspectOverlay == null) {
                 aspectOverlay = new AspectOverlay(getContext());
                 FrameLayout.LayoutParams olp =
                     new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT);
-                olp.setMargins(0, 0, 0, dp(getContext(), 76));
+                olp.setMargins(0, 0, 0, 0);
                 addView(aspectOverlay, olp);
-                // Controls bar stays on top of the overlay.
-                if (controlBar != null) bringChildToFront(controlBar);
-            if (centerPlay != null) bringChildToFront(centerPlay);
-            if (controlBar != null) bringChildToFront(controlBar);
             }
             aspectOverlay.setVisibility(VISIBLE);
             aspectOverlay.configure(aspect, fitMode, srcW, srcH,
-                panX, panY, listener);
+                panX, panY, cropScale, listener);
+            if (centerPlay != null) bringChildToFront(centerPlay);
+            if (editStop != null) {
+                editStop.setVisibility(VISIBLE);
+                bringChildToFront(editStop);
+            }
+            update();
         }
 
         /** Crop and fit frame drawn over the live video. */
         final class AspectOverlay extends View {
             private int aspect, fitMode, srcW, srcH;
-            private float panX, panY;
+            private float panX, panY, cropScale = 1f;
             private PanListener listener;
             private float downX, downY, startPanX, startPanY;
+            private float startScale = 1f, pinchStartSpan = 0f;
+            private int dragMode = 0; // 0 pan, 1 corner, 2 pinch
+            private int cornerSignX = 1, cornerSignY = 1;
             private boolean dragged;
             private final Paint scrim = new Paint();
             private final Paint border = new Paint();
@@ -1631,8 +3208,8 @@ public final class Ui {
 
             AspectOverlay(Context c) {
                 super(c);
-                scrim.setColor(0x8C05050F);
-                border.setColor(VIOLET);
+                scrim.setColor(0x8C14161A);
+                border.setColor(ACCENT);
                 border.setStyle(Paint.Style.STROKE);
                 border.setStrokeWidth(dp(c, 2));
                 border.setAntiAlias(true);
@@ -1640,11 +3217,11 @@ public final class Ui {
                 labelPaint.setTextSize(dp(c, 12));
                 labelPaint.setTypeface(Typeface.DEFAULT_BOLD);
                 labelPaint.setAntiAlias(true);
-                setContentDescription("Aspect preview, drag to pan");
+                setContentDescription("Crop frame, drag to move, pinch or corner to resize");
             }
 
             void configure(int aspect, int fitMode, int srcW, int srcH,
-                           float panX, float panY,
+                           float panX, float panY, float cropScale,
                            PanListener listener) {
                 this.aspect = aspect;
                 this.fitMode = fitMode;
@@ -1652,11 +3229,12 @@ public final class Ui {
                 this.srcH = srcH;
                 this.panX = panX;
                 this.panY = panY;
+                this.cropScale = Logic.clampCropScale(cropScale);
                 this.listener = listener;
                 // Blur preview keeps the fill visible under a
                 // lighter scrim; crop and matte mask solidly.
                 scrim.setColor(fitMode == Logic.FIT_BLUR
-                    ? 0x5905050F : 0x8C05050F);
+                    ? 0x5914161A : 0x8C14161A);
                 invalidate();
             }
 
@@ -1672,7 +3250,7 @@ public final class Ui {
             private RectF frameRect(RectF video) {
                 if (fitMode == Logic.FIT_CROP) {
                     int[] r = Logic.cropRect(srcW, srcH, aspect,
-                        panX, panY);
+                        panX, panY, cropScale);
                     float sx = video.width() / srcW;
                     float sy = video.height() / srcH;
                     return new RectF(video.left + r[0] * sx,
@@ -1700,26 +3278,76 @@ public final class Ui {
                     tt + inner[3] * th);
             }
 
+            private RectF targetRect(RectF video) {
+                double ratio = Logic.aspectRatio(aspect);
+                float tw, th;
+                if (video.width() / video.height() > ratio) {
+                    th = video.height();
+                    tw = (float) (th * ratio);
+                } else {
+                    tw = video.width();
+                    th = (float) (tw / ratio);
+                }
+                float tl = video.centerX() - tw / 2f;
+                float tt = video.centerY() - th / 2f;
+                return new RectF(tl, tt, tl + tw, tt + th);
+            }
+
+            private void dimOutside(Canvas canvas, RectF outer,
+                                    RectF inner, Paint paint) {
+                canvas.drawRect(outer.left, outer.top,
+                    outer.right, inner.top, paint);
+                canvas.drawRect(outer.left, inner.bottom,
+                    outer.right, outer.bottom, paint);
+                canvas.drawRect(outer.left, inner.top,
+                    inner.left, inner.bottom, paint);
+                canvas.drawRect(inner.right, inner.top,
+                    outer.right, inner.bottom, paint);
+            }
+
             @Override protected void onDraw(Canvas canvas) {
                 super.onDraw(canvas);
                 if (srcW <= 0 || getWidth() <= 0) return;
                 RectF video = videoRect();
                 RectF frame = frameRect(video);
-                // Solid scrim outside the kept frame. This is a
-                // static mask, not an animated alpha fade.
-                canvas.drawRect(video.left, video.top,
-                    video.right, frame.top, scrim);
-                canvas.drawRect(video.left, frame.bottom,
-                    video.right, video.bottom, scrim);
-                canvas.drawRect(video.left, frame.top,
-                    frame.left, frame.bottom, scrim);
-                canvas.drawRect(frame.right, frame.top,
-                    video.right, frame.bottom, scrim);
+                if (fitMode == Logic.FIT_CROP) {
+                    // Dim everything the encoder will cut away.
+                    dimOutside(canvas, video, frame, scrim);
+                } else {
+                    // Accurate fit preview: target canvas, sharp
+                    // whole frame inside; Matte bars solid, Blur
+                    // fill stays visible under a light scrim.
+                    RectF target = targetRect(video);
+                    dimOutside(canvas, video, target, scrim);
+                    Paint fill = new Paint();
+                    fill.setColor(fitMode == Logic.FIT_MATTE
+                        ? 0xFF14161A : 0x4014161A);
+                    dimOutside(canvas, target, frame, fill);
+                    canvas.drawRect(target, border);
+                }
                 canvas.drawRect(frame, border);
+                if (fitMode == Logic.FIT_CROP) {
+                    // Corner resize handles, aspect locked.
+                    Paint handle = new Paint();
+                    handle.setColor(Color.WHITE);
+                    handle.setAntiAlias(true);
+                    float r = dp(getContext(), 7);
+                    canvas.drawCircle(frame.left, frame.top, r, handle);
+                    canvas.drawCircle(frame.right, frame.top, r, handle);
+                    canvas.drawCircle(frame.left, frame.bottom, r, handle);
+                    canvas.drawCircle(frame.right, frame.bottom, r, handle);
+                    Paint dot = new Paint();
+                    dot.setColor(ACCENT);
+                    dot.setAntiAlias(true);
+                    float dr = dp(getContext(), 4);
+                    canvas.drawCircle(frame.left, frame.top, dr, dot);
+                    canvas.drawCircle(frame.right, frame.top, dr, dot);
+                    canvas.drawCircle(frame.left, frame.bottom, dr, dot);
+                    canvas.drawCircle(frame.right, frame.bottom, dr, dot);
+                }
                 String label = Logic.aspectLabel(aspect) + " "
                     + Logic.fitLabel(fitMode)
-                    + (fitMode == Logic.FIT_CROP
-                        ? " \u00b7 drag to pan" : "");
+                    + (fitMode == Logic.FIT_CROP ? " \u00b7 drag" : "");
                 float tw = labelPaint.measureText(label)
                     + dp(getContext(), 16);
                 float lx = Math.max(video.left + dp(getContext(), 8),
@@ -1728,7 +3356,7 @@ public final class Ui {
                 float ly = Math.max(video.top + dp(getContext(), 8),
                     frame.top + dp(getContext(), 8));
                 Paint chipBg = new Paint();
-                chipBg.setColor(0xCC0B0B22);
+                chipBg.setColor(0xCC14161A);
                 chipBg.setAntiAlias(true);
                 canvas.drawRoundRect(lx, ly, lx + tw,
                     ly + dp(getContext(), 24), dp(getContext(), 12),
@@ -1737,49 +3365,125 @@ public final class Ui {
                     ly + dp(getContext(), 16), labelPaint);
             }
 
+            private void disallowIntercept(boolean disallow) {
+                android.view.ViewParent parent = getParent();
+                while (parent != null) {
+                    parent.requestDisallowInterceptTouchEvent(disallow);
+                    parent = parent.getParent();
+                }
+            }
+
+            private void notifyPan() {
+                invalidate();
+                if (listener != null) {
+                    listener.onPan(panX, panY, cropScale);
+                }
+            }
+
             @Override public boolean onTouchEvent(MotionEvent e) {
-                if (fitMode != Logic.FIT_CROP) return false;
+                if (fitMode != Logic.FIT_CROP) {
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        toggle();
+                    }
+                    return true;
+                }
                 RectF video = videoRect();
+                RectF frame = frameRect(video);
                 int[] r = Logic.cropRect(srcW, srcH, aspect,
-                    panX, panY);
+                    panX, panY, cropScale);
                 float travelX = (srcW - r[2]) * video.width() / srcW;
                 float travelY = (srcH - r[3]) * video.height() / srcH;
                 switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
+                    case MotionEvent.ACTION_DOWN: {
                         downX = e.getX();
                         downY = e.getY();
                         startPanX = panX;
                         startPanY = panY;
+                        startScale = cropScale;
                         dragged = false;
-                        if (getParent() != null) {
-                            getParent()
-                                .requestDisallowInterceptTouchEvent(true);
+                        dragMode = 0;
+                        float hit = dp(getContext(), 28);
+                        float[][] corners = {
+                            {frame.left, frame.top, -1, -1},
+                            {frame.right, frame.top, 1, -1},
+                            {frame.left, frame.bottom, -1, 1},
+                            {frame.right, frame.bottom, 1, 1}};
+                        for (float[] c : corners) {
+                            if (Math.abs(e.getX() - c[0]) <= hit
+                                    && Math.abs(e.getY() - c[1]) <= hit) {
+                                dragMode = 1;
+                                cornerSignX = (int) c[2];
+                                cornerSignY = (int) c[3];
+                                break;
+                            }
+                        }
+                        disallowIntercept(true);
+                        return true;
+                    }
+                    case MotionEvent.ACTION_POINTER_DOWN: {
+                        if (e.getPointerCount() >= 2) {
+                            dragMode = 2;
+                            dragged = true;
+                            startScale = cropScale;
+                            pinchStartSpan = Math.max(1f,
+                                (float) Math.hypot(
+                                    e.getX(0) - e.getX(1),
+                                    e.getY(0) - e.getY(1)));
                         }
                         return true;
-                    case MotionEvent.ACTION_MOVE:
-                        if (Math.abs(e.getX() - downX) > dp(getContext(), 4)
+                    }
+                    case MotionEvent.ACTION_MOVE: {
+                        if (dragMode == 2
+                                && e.getPointerCount() >= 2) {
+                            float span = Math.max(1f,
+                                (float) Math.hypot(
+                                    e.getX(0) - e.getX(1),
+                                    e.getY(0) - e.getY(1)));
+                            cropScale = Logic.cropScaleAfterPinch(
+                                startScale, span / pinchStartSpan);
+                            notifyPan();
+                            return true;
+                        }
+                        if (Math.abs(e.getX() - downX)
+                                    > dp(getContext(), 3)
                                 || Math.abs(e.getY() - downY)
-                                    > dp(getContext(), 4)) {
+                                    > dp(getContext(), 3)) {
                             dragged = true;
                         }
-                        if (dragged) {
+                        if (dragged && dragMode == 1) {
+                            cropScale =
+                                Logic.cropScaleAfterCornerDrag(
+                                    startScale, e.getX() - downX,
+                                    e.getY() - downY,
+                                    frame.width(), frame.height(),
+                                    cornerSignX, cornerSignY);
+                            notifyPan();
+                        } else if (dragged) {
+                            // Both axes, bounds-clamped by pan maths;
+                            // zoomed window has travel on each axis.
                             panX = Logic.panAfterDrag(startPanX,
                                 e.getX() - downX, travelX);
                             panY = Logic.panAfterDrag(startPanY,
                                 e.getY() - downY, travelY);
-                            invalidate();
-                            if (listener != null) {
-                                listener.onPan(panX, panY);
-                            }
+                            notifyPan();
                         }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_POINTER_UP:
+                        // Re-anchor so lifting one pinch finger does
+                        // not jump the frame.
+                        downX = e.getX(0);
+                        downY = e.getY(0);
+                        startPanX = panX;
+                        startPanY = panY;
+                        startScale = cropScale;
+                        dragMode = 0;
                         return true;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
-                        if (getParent() != null) {
-                            getParent()
-                                .requestDisallowInterceptTouchEvent(false);
-                        }
+                        disallowIntercept(false);
                         if (!dragged) toggle();
+                        dragMode = 0;
                         return true;
                     default:
                         return super.onTouchEvent(e);
@@ -1790,7 +3494,7 @@ public final class Ui {
         public PlayerView(Context c, Palette p, Uri uri, int heightDp) {
             super(c);
             this.uri = uri;
-            setBackground(solid(c, 0xFF05050F, 18));
+            setBackground(solid(c, INK, Logic.PLAYER_RADIUS_DP));
             setClipToOutline(true);
             video = new VideoView(c);
             video.setVideoURI(uri);
@@ -1802,8 +3506,8 @@ public final class Ui {
             // play, and stays black when the phone decoder cannot
             // read the video at its original size.
             poster = new ImageView(c);
-            poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            poster.setBackground(gradient(c, 18));
+            poster.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            poster.setBackground(gradient(c, Logic.PLAYER_RADIUS_DP));
             addView(poster, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
@@ -1818,12 +3522,12 @@ public final class Ui {
             controlBar = bar;
             GradientDrawable scrim = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x0005050F, 0xB305050F, 0xE605050F});
+                new int[]{0x0014161A, 0xB314161A, 0xE614161A});
             bar.setBackground(scrim);
             bar.setPadding(dp(c, 10), dp(c, 14), dp(c, 10), dp(c, 8));
             seek = new SeekBar(c);
             styleSeekBar(seek, p);
-            seek.setMax(1000);
+            seek.setMax(Logic.SEEK_BAR_MAX);
             seek.setContentDescription("Seek");
             seek.setLayoutParams(lp(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1833,26 +3537,32 @@ public final class Ui {
             controls.setGravity(Gravity.CENTER_VERTICAL);
             View back = iconCtrl(c, "rewind", "Back 10 seconds");
             playBtn = new IconView(c, "play", Color.WHITE);
-            playBtn.setLayoutParams(lp(dp(c, 52), dp(c, TOUCH_MIN)));
-            playBtn.setPadding(dp(c, 12), dp(c, 9), dp(c, 12), dp(c, 9));
+            playBtn.setLayoutParams(lp(dp(c, 44), dp(c, TOUCH_MIN)));
+            playBtn.setPadding(dp(c, 11), dp(c, 9), dp(c, 11), dp(c, 9));
             playBtn.setContentDescription("Play or pause");
             playBtn.setClickable(true);
             pressable(playBtn);
             View fwd = iconCtrl(c, "forward", "Forward 10 seconds");
-            time = text(c, "0:00 / 0:00", 12, Color.WHITE, true);
+            View stop = iconCtrl(c, "stop", "Stop");
+            time = text(c, "0:00 / 0:00", 11, Color.WHITE, true);
             time.setSingleLine(true);
-            time.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            time.setPadding(dp(c, 8), 0, dp(c, 8), 0);
+            // Full h:mm:ss always (was 0:09 / 3:5...): no ellipsize,
+            // slimmer controls give the label its width.
+            time.setPadding(dp(c, 4), 0, dp(c, 4), 0);
             speedChip = text(c, Logic.playerSpeedLabel(speed), 12.5f,
                 Color.WHITE, true);
             speedChip.setGravity(Gravity.CENTER);
             speedChip.setMinHeight(dp(c, TOUCH_MIN));
-            speedChip.setMinWidth(dp(c, 52));
+            speedChip.setMinWidth(dp(c, 40));
             speedChip.setBackground(solid(c, 0x33FFFFFF, 999));
-            speedChip.setPadding(dp(c, 10), 0, dp(c, 10), 0);
+            speedChip.setPadding(dp(c, 6), 0, dp(c, 6), 0);
             speedChip.setContentDescription("Playback speed");
             pressable(speedChip);
             speedChip.setOnClickListener(v -> {
+                if (toolSpeedLocked) {
+                    showControls();
+                    return;
+                }
                 speed = Logic.nextPlayerSpeed(speed);
                 speedChip.setText(Logic.playerSpeedLabel(speed));
                 applySpeed();
@@ -1862,6 +3572,7 @@ public final class Ui {
             controls.addView(back);
             controls.addView(playBtn);
             controls.addView(fwd);
+            controls.addView(stop);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             time.setLayoutParams(tlp);
@@ -1877,7 +3588,7 @@ public final class Ui {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(c, heightDp)));
 
             centerPlay = new IconView(c, "play", Color.WHITE);
-            centerPlay.setBackground(gradient(c, 999));
+            centerPlay.setBackground(solid(c, 0xB314161A, 999));
             centerPlay.setPadding(dp(c, 20), dp(c, 20), dp(c, 20), dp(c, 20));
             centerPlay.setContentDescription("Play");
             centerPlay.setClickable(true);
@@ -1886,9 +3597,22 @@ public final class Ui {
             FrameLayout.LayoutParams cpLp = new FrameLayout.LayoutParams(
                 dp(c, 68), dp(c, 68), Gravity.CENTER);
             addView(centerPlay, cpLp);
+            editStop = new IconView(c, "stop", Color.WHITE);
+            editStop.setBackground(solid(c, 0xB314161A, 999));
+            editStop.setPadding(dp(c, 12), dp(c, 12),
+                dp(c, 12), dp(c, 12));
+            editStop.setContentDescription("Stop");
+            editStop.setClickable(true);
+            pressable(editStop);
+            editStop.setOnClickListener(v -> stopNow());
+            editStop.setVisibility(GONE);
+            FrameLayout.LayoutParams esLp = new FrameLayout.LayoutParams(
+                dp(c, 44), dp(c, 44), Gravity.CENTER);
+            esLp.setMargins(dp(c, 104), 0, 0, 0);
+            addView(editStop, esLp);
             bufferingView = new android.widget.ProgressBar(c);
             bufferingView.getIndeterminateDrawable().setColorFilter(
-                VIOLET, android.graphics.PorterDuff.Mode.SRC_IN);
+                ACCENT, android.graphics.PorterDuff.Mode.SRC_IN);
             bufferingView.setVisibility(GONE);
             bufferingView.setContentDescription("Buffering");
             FrameLayout.LayoutParams bufLp = new FrameLayout.LayoutParams(
@@ -1897,8 +3621,9 @@ public final class Ui {
             bringChildToFront(centerPlay);
             bringChildToFront(controlBar);
 
-            back.setOnClickListener(v -> { showControls(); skip(-10_000); });
-            fwd.setOnClickListener(v -> { showControls(); skip(10_000); });
+            stop.setOnClickListener(v -> { showControls(); stopNow(); });
+            back.setOnClickListener(v -> { showControls(); skip(-Logic.SEEK_SKIP_MS); });
+            fwd.setOnClickListener(v -> { showControls(); skip(Logic.SEEK_SKIP_MS); });
             playBtn.setOnClickListener(v -> toggle());
             // Single tap shows or hides controls, double tap left or
             // right skips 10 seconds, double tap centre plays/pauses.
@@ -1937,6 +3662,7 @@ public final class Ui {
             video.setOnPreparedListener(mp -> {
                 mediaPlayer = mp;
                 applySpeed();
+                applyPreviewVolume();
                 mp.setOnInfoListener((player, what, extra) -> {
                     if (what == android.media.MediaPlayer
                             .MEDIA_INFO_VIDEO_RENDERING_START) {
@@ -1947,10 +3673,34 @@ public final class Ui {
                         buffering ? VISIBLE : GONE);
                     return false;
                 });
-                if (video.getCurrentPosition() == 0) video.seekTo(1);
+                mp.setOnSeekCompleteListener(player -> {
+                    pendingSeekMs = -1;
+                    buffering = false;
+                    if (bufferingView != null) {
+                        bufferingView.setVisibility(GONE);
+                    }
+                    update();
+                });
+                if (pendingSeekMs > 0) {
+                    // Rebuild/recovery: land where the user was,
+                    // never back at the start.
+                    seekInternal(pendingSeekMs);
+                } else if (video.getCurrentPosition() == 0) {
+                    video.seekTo(1);
+                }
                 update();
             });
             video.setOnErrorListener((mp, what, extra) -> {
+                long keepMs = Logic.displayPositionMs(pendingSeekMs,
+                    video.getCurrentPosition());
+                if (!errorRetried && keepMs > 0) {
+                    // One recovery attempt at the same position.
+                    errorRetried = true;
+                    pendingSeekMs = keepMs;
+                    mediaPlayer = null;
+                    video.setVideoURI(uri);
+                    return true;
+                }
                 // Keep the poster and say so, never a black box
                 // with a system error dialog over it.
                 previewFailed = true;
@@ -1968,10 +3718,21 @@ public final class Ui {
                     @Override public void onProgressChanged(
                             SeekBar s, int progress, boolean fromUser) {
                         if (fromUser && video.getDuration() > 0) {
-                            time.setText(Logic.playerTime(
-                                progress * video.getDuration() / 1000)
+                            long targetMs = Logic.seekProgressMs(
+                                progress, video.getDuration());
+                            time.setText(Logic.playerTime(targetMs)
                                 + " / " + Logic.playerTime(
                                     video.getDuration()));
+                            // Throttled preview seek while scrubbing;
+                            // a seek per tick resets the decoder and
+                            // large files stick or jump to start.
+                            long now = android.os.SystemClock
+                                .elapsedRealtime();
+                            if (Logic.seekPreviewDue(
+                                    lastPreviewSeekMs, now)) {
+                                lastPreviewSeekMs = now;
+                                seekInternal(targetMs);
+                            }
                         }
                     }
                     @Override public void onStartTrackingTouch(SeekBar s) {
@@ -1981,19 +3742,52 @@ public final class Ui {
                     @Override public void onStopTrackingTouch(SeekBar s) {
                         scrubbing = false;
                         if (video.getDuration() > 0) {
-                            video.seekTo(s.getProgress()
-                                * video.getDuration() / 1000);
+                            seekInternal(Logic.seekProgressMs(
+                                s.getProgress(), video.getDuration()));
                         }
                         update();
                     }
                 });
             handler.post(ticker);
+            PlaybackGuard.register(this, this::pauseForBackground);
+        }
+
+        /**
+         * v1.14.27: app background / another source claimed the
+         * sound. Pause inline and fullscreen, clear the trim
+         * loop, and leave the target state paused so the
+         * surface coming back on reopen cannot restart music
+         * by itself. Only a user play tap starts it again.
+         */
+        public void pauseForBackground() {
+            try { video.pause(); } catch (Exception ignored) {}
+            stopRange();
+            if (fullscreenVideo != null) {
+                try { fullscreenVideo.pause(); }
+                catch (Exception ignored) {}
+                fullscreenUserPaused = true;
+            }
+            showControls();
+            update();
+        }
+
+        /** Release for good: unregister, stop, drop the player. */
+        public void releasePlayer() {
+            PlaybackGuard.unregister(this);
+            handler.removeCallbacks(ticker);
+            if (fullscreenVideo != null) {
+                try { fullscreenVideo.stopPlayback(); }
+                catch (Exception ignored) {}
+                fullscreenVideo = null;
+            }
+            try { video.stopPlayback(); } catch (Exception ignored) {}
+            mediaPlayer = null;
         }
 
         private View iconCtrl(Context c, String name, String desc) {
             IconView t = new IconView(c, name, Color.WHITE);
-            t.setLayoutParams(lp(dp(c, 52), dp(c, TOUCH_MIN)));
-            t.setPadding(dp(c, 13), dp(c, 10), dp(c, 13), dp(c, 10));
+            t.setLayoutParams(lp(dp(c, 40), dp(c, TOUCH_MIN)));
+            t.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
             t.setContentDescription(desc);
             t.setClickable(true);
             pressable(t);
@@ -2016,7 +3810,7 @@ public final class Ui {
                         && Logic.trimLoopRestart(
                             video.getCurrentPosition(),
                             rangeStartMs, rangeEndMs)) {
-                    video.seekTo((int) rangeStartMs);
+                    seekInternal(rangeStartMs);
                 }
                 if (Logic.controlsHideDue(video.isPlaying(),
                         lastControlTouchMs,
@@ -2028,38 +3822,77 @@ public final class Ui {
             }
         };
 
+        private boolean playerMotion() {
+            return !(getContext() instanceof MainActivity)
+                || ((MainActivity) getContext()).motionEnabled();
+        }
+
         private void showControls() {
             lastControlTouchMs =
                 android.os.SystemClock.elapsedRealtime();
-            if (controlBar != null) {
-                controlBar.setVisibility(VISIBLE);
+            if (controlBar != null && !aspectEdit) {
+                fadeVisibility(controlBar, true, playerMotion());
             }
         }
 
         private void hideControls() {
             if (controlBar != null && video.isPlaying()) {
-                controlBar.setVisibility(GONE);
+                fadeVisibility(controlBar, false, playerMotion());
             }
         }
 
-        private void applySpeed() {
+        /** Step 08: preview mute mirrors the export mute. */
+        public void setPreviewMuted(boolean muted) {
+            toolMuted = muted;
+            applyPreviewVolume();
+        }
+
+        private void applyPreviewVolume() {
             if (mediaPlayer == null) return;
             try {
-                mediaPlayer.setPlaybackParams(
-                    mediaPlayer.getPlaybackParams().setSpeed(speed));
+                float v = toolMuted ? 0f : 1f;
+                mediaPlayer.setVolume(v, v);
             } catch (Exception ignored) {}
+        }
+
+        private boolean applySpeed() {
+            if (mediaPlayer == null) return true;
+            try {
+                // Pitch is explicit: 1.0 unless Audio Speed
+                // chose semitones, never a stale value
+                // (Step 08/15 honesty). Failure is reported,
+                // never silently claimed as previewing.
+                mediaPlayer.setPlaybackParams(
+                    mediaPlayer.getPlaybackParams()
+                        .setSpeed(speed).setPitch(pitch));
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         private void update() {
             int dur = Math.max(0, video.getDuration());
-            int pos = Math.max(0, video.getCurrentPosition());
-            if (!scrubbing && dur > 0) seek.setProgress(pos * 1000 / dur);
+            long pos = Logic.displayPositionMs(pendingSeekMs,
+                video.getCurrentPosition());
+            if (!scrubbing && dur > 0) {
+                seek.setProgress(Logic.seekBarProgress(pos, dur));
+            }
             time.setText(Logic.playerTime(pos) + " / "
                 + Logic.playerTime(dur));
             playBtn.setIconName(video.isPlaying() ? "pause" : "play");
             if (centerPlay != null) {
-                centerPlay.setVisibility(video.isPlaying() || previewFailed
-                    ? GONE : VISIBLE);
+                centerPlay.setVisibility(previewFailed ? GONE
+                    : aspectEdit || !video.isPlaying()
+                        ? VISIBLE : GONE);
+                centerPlay.setIconName(video.isPlaying()
+                    ? "pause" : "play");
+                centerPlay.setContentDescription(video.isPlaying()
+                    ? "Pause" : "Play");
+            }
+            if (editStop != null) {
+                editStop.setVisibility(aspectEdit && !previewFailed
+                    ? VISIBLE : GONE);
             }
         }
 
@@ -2076,6 +3909,7 @@ public final class Ui {
                 video.pause();
                 stopRange();
             } else {
+                PlaybackGuard.claim(this);
                 video.start();
             }
             showControls();
@@ -2083,8 +3917,13 @@ public final class Ui {
         }
 
         private void skip(int deltaMs) {
-            video.seekTo(Logic.seekClamp(video.getCurrentPosition(),
-                deltaMs, video.getDuration()));
+            // Base on the pending target while a seek is in
+            // flight, so repeated +-10s taps keep moving instead
+            // of re-seeking from a stale position.
+            long base = Logic.displayPositionMs(pendingSeekMs,
+                video.getCurrentPosition());
+            seekInternal(Logic.seekClamp((int) base, deltaMs,
+                video.getDuration()));
             update();
         }
 
@@ -2096,15 +3935,18 @@ public final class Ui {
             video.pause();
             Dialog dialog = new Dialog(c,
                 android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        dialog.setCancelable(true);
             FrameLayout root = new FrameLayout(c);
             root.setBackgroundColor(Color.BLACK);
             VideoView big = new VideoView(c);
+            fullscreenVideo = big;
+            fullscreenUserPaused = false;
             big.setVideoURI(uri);
             root.addView(big, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
             TextView close = ctrl(c, "Close", "Close fullscreen");
-            close.setBackground(solid(c, 0xB30B0B22, 999));
+            close.setBackground(solid(c, 0xB314161A, 999));
             close.setPadding(dp(c, 18), 0, dp(c, 18), 0);
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -2114,16 +3956,27 @@ public final class Ui {
             root.addView(close, clp);
             close.setOnClickListener(v -> dialog.dismiss());
             big.setOnClickListener(v -> {
-                if (big.isPlaying()) big.pause(); else big.start();
+                if (big.isPlaying()) {
+                    big.pause();
+                    fullscreenUserPaused = true;
+                } else {
+                    PlaybackGuard.claim(this);
+                    fullscreenUserPaused = false;
+                    big.start();
+                }
             });
             big.setOnErrorListener((mp, what, extra) -> true);
             big.setOnPreparedListener(mp -> {
                 try {
                     mp.setPlaybackParams(
-                        mp.getPlaybackParams().setSpeed(speed));
+                        mp.getPlaybackParams().setSpeed(speed)
+                            .setPitch(pitch));
                 } catch (Exception ignored) {}
                 big.seekTo(pos);
-                if (wasPlaying) big.start();
+                if (wasPlaying && !fullscreenUserPaused) {
+                    PlaybackGuard.claim(this);
+                    big.start();
+                }
             });
             dialog.setOnDismissListener(d -> {
                 fullscreenOpen = false;
@@ -2131,17 +3984,30 @@ public final class Ui {
                 // where inline playback was before it opened.
                 int returnPos = Logic.fullscreenReturnPosition(pos,
                     big.getCurrentPosition(), big.getDuration());
-                boolean resume = big.isPlaying() || wasPlaying;
+                // v1.14.27: resume inline only if fullscreen was
+                // actually playing at close. The old
+                // "|| wasPlaying" restarted music the user had
+                // just paused in fullscreen (and after a
+                // background pause) all by itself.
+                boolean resume = big.isPlaying()
+                    && !fullscreenUserPaused;
                 big.stopPlayback();
-                video.seekTo(returnPos);
+                fullscreenVideo = null;
+                seekInternal(returnPos);
                 if (resume) {
+                    PlaybackGuard.claim(this);
                     poster.setVisibility(GONE);
                     video.start();
                 }
                 update();
             });
             dialog.setContentView(root);
+            Ui.fullScreenDialogWindow(dialog.getWindow(),
+                Color.BLACK, true);
             dialog.show();
+            // Re-assert after attach, OEM skins restore bars.
+            root.post(() -> Ui.fullScreenDialogWindow(
+                dialog.getWindow(), Color.BLACK, true));
         }
 
         @Override protected void onAttachedToWindow() {
@@ -2154,7 +4020,9 @@ public final class Ui {
         @Override protected void onDetachedFromWindow() {
             handler.removeCallbacks(ticker);
             if (!reuseDetach) {
-                try { video.stopPlayback(); } catch (Exception ignored) {}
+                // Viewer/tool closed: player released, sound can
+                // never outlive the screen that owned it.
+                releasePlayer();
             }
             reuseDetach = false;
             super.onDetachedFromWindow();
@@ -2170,5 +4038,16 @@ public final class Ui {
             return ((MainActivity) c).obtainPlayer(uri, heightDp);
         }
         return new PlayerView(c, p, uri, heightDp);
+    }
+
+    /** Wide aspect-fit player (v1.11.3), same reuse path. */
+    public static PlayerView player(Context c, Palette p, Uri uri,
+                                    int widthDp, int heightDp) {
+        if (c instanceof MainActivity) {
+            return ((MainActivity) c).obtainPlayer(uri, widthDp, heightDp);
+        }
+        PlayerView v = new PlayerView(c, p, uri, heightDp);
+        v.setPlayerSize(widthDp, heightDp);
+        return v;
     }
 }

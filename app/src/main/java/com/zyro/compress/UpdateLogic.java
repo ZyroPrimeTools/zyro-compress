@@ -39,6 +39,7 @@ public final class UpdateLogic {
         public String apkUrl = "";
         public String apkName = "";
         public long apkSize = -1;
+        public String apkSha256 = "";
         public String notes = "";
 
         public boolean usable() {
@@ -183,6 +184,8 @@ public final class UpdateLogic {
             catch (Exception ignored) { }
         }
         r.notes = jsonString(json, "notes");
+        r.apkSha256 = jsonString(json, "apkSha256")
+            .toLowerCase(java.util.Locale.US);
         r.apkUrl = jsonString(json, "apkUrl");
         int slash = r.apkUrl.lastIndexOf('/');
         r.apkName = slash >= 0 ? r.apkUrl.substring(slash + 1) : r.apkUrl;

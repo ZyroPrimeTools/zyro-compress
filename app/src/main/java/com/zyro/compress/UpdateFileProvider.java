@@ -35,7 +35,17 @@ public class UpdateFileProvider extends ContentProvider {
                 || !name.endsWith(".apk")) {
             throw new FileNotFoundException("Not an update file");
         }
-        File f = new File(Updater.updateDir(getContext()), name);
+        File dir = Updater.updateDir(getContext());
+        File f = new File(dir, name);
+        try {
+            String dirPath = dir.getCanonicalPath();
+            if (!f.getCanonicalPath().startsWith(dirPath
+                    + File.separator)) {
+                throw new FileNotFoundException("Not an update file");
+            }
+        } catch (java.io.IOException e) {
+            throw new FileNotFoundException("Not an update file");
+        }
         if (!f.isFile()) throw new FileNotFoundException(name);
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
     }
