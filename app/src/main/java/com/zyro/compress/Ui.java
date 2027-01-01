@@ -1958,10 +1958,10 @@ public final class Ui {
                 return ACCENT_DEEP;
             case "volume": case "ringtone": case "presets":
             case "audioSpeed": case "videoSpeed":
-                return 0xFF4D94FF;
+                return 0xFF93C5FD;
             case "image": case "resize": case "history":
             case "clock": case "activity":
-                return 0xFF1B7FD4;
+                return 0xFF2F7CF6;
             default: return SELECTION_BLUE;
         }
     }
@@ -2508,18 +2508,18 @@ public final class Ui {
 
                 // ---- v1.14.0 detailed two-tone tool icons ----
                 case "compressVideo":
-                    spath(canvas,polyPath(7.5f,3.5f,3.5f,3.5f,3.5f,20.5f,7.5f,20.5f),0xFFFFB020,2.4f);
-                    spath(canvas,polyPath(16.5f,3.5f,20.5f,3.5f,20.5f,20.5f,16.5f,20.5f),0xFFFFB020,2.4f);
+                    spath(canvas,polyPath(7.5f,3.5f,3.5f,3.5f,3.5f,20.5f,7.5f,20.5f),0xFF93C5FD,2.4f);
+                    spath(canvas,polyPath(16.5f,3.5f,20.5f,3.5f,20.5f,20.5f,16.5f,20.5f),0xFF93C5FD,2.4f);
                     sline(canvas,12,4.5f,12,9.5f,0xFF2F7CF6,2.2f);
                     fpoly(canvas,0xFF2F7CF6,9.4f,8.2f,14.6f,8.2f,12,11.4f);
                     sline(canvas,12,19.5f,12,14.5f,0xFF2F7CF6,2.2f);
                     fpoly(canvas,0xFF2F7CF6,9.4f,15.8f,14.6f,15.8f,12,12.6f); break;
                 case "audioCompress": {
-                    sline(canvas,7,3.8f,10,6.8f,0xFF8B5CF6,2.1f);
-                    sline(canvas,17,3.8f,14,6.8f,0xFF8B5CF6,2.1f);
-                    sline(canvas,7,20.2f,10,17.2f,0xFF8B5CF6,2.1f);
-                    sline(canvas,17,20.2f,14,17.2f,0xFF8B5CF6,2.1f);
-                    int[] bc={0xFF38BDF8,0xFF8B5CF6,0xFF38BDF8,0xFF38BDF8};
+                    sline(canvas,7,3.8f,10,6.8f,0xFF2F7CF6,2.1f);
+                    sline(canvas,17,3.8f,14,6.8f,0xFF2F7CF6,2.1f);
+                    sline(canvas,7,20.2f,10,17.2f,0xFF2F7CF6,2.1f);
+                    sline(canvas,17,20.2f,14,17.2f,0xFF2F7CF6,2.1f);
+                    int[] bc={0xFF93C5FD,0xFF2F7CF6,0xFF93C5FD,0xFF93C5FD};
                     float[] bh={5,9,7,4};
                     for(int i=0;i<4;i++) frr(canvas,5.4f+i*3.7f,12-bh[i]/2,8f+i*3.7f,12+bh[i]/2,1.3f,bc[i]);
                     break; }
@@ -2529,13 +2529,13 @@ public final class Ui {
                     fc(canvas,18.6f,18.6f,4.3f,0xFF1B7FD4);
                     spath(canvas,polyPath(16.7f,18.7f,18.1f,20.1f,20.7f,17.1f),0xFFFFFFFF,1.7f); break;
                 case "videoCutter":
-                    frr(canvas,2.8f,4.5f,16.5f,19.5f,2.6f,0xFF3730A3);
-                    for(int i=0;i<3;i++){ frr(canvas,4.6f,6.4f+i*4.6f,6.4f,9f+i*4.6f,0.8f,0xFFE0E7FF);
-                        frr(canvas,12.7f,6.4f+i*4.6f,14.5f,9f+i*4.6f,0.8f,0xFFE0E7FF); }
-                    fpoly(canvas,0xFF38BDF8,8.2f,9.4f,11.8f,12,8.2f,14.6f);
+                    frr(canvas,2.8f,4.5f,16.5f,19.5f,2.6f,0xFF2F7CF6);
+                    for(int i=0;i<3;i++){ frr(canvas,4.6f,6.4f+i*4.6f,6.4f,9f+i*4.6f,0.8f,0XFFE0E7FF);
+                        frr(canvas,12.7f,6.4f+i*4.6f,14.5f,9f+i*4.6f,0.8f,0XFFE0E7FF); }
+                    fpoly(canvas,0xFF93C5FD,8.2f,9.4f,11.8f,12,8.2f,14.6f);
                     scissors(canvas,14.6f,13.8f); break;
                 case "audioCutter":
-                    note(canvas,7.5f,9.5f,0xFFA855F7,0xFF38BDF8);
+                    note(canvas,7.5f,9.5f,0xFF2F7CF6,0xFF93C5FD);
                     scissors(canvas,3.4f,14.6f); break;
                 case "videoMerger":
                     frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF2563EB);
@@ -2543,9 +2543,9 @@ public final class Ui {
                     fpoly(canvas,0xFFFFFFFF,7.8f,11.6f,12.4f,14.7f,7.8f,17.8f);
                     plusBadge(canvas,18.8f,18.8f); break;
                 case "audioMerger":
-                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFFD97706);
-                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF4D94FF);
-                    note(canvas,5.6f,12.6f,0xFFFFFFFF,0xFFFFE9C2);
+                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF2F7CF6);
+                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF93C5FD);
+                    note(canvas,5.6f,12.6f,0XFFFFFFFF,0xFFDBEAFE);
                     plusBadge(canvas,18.8f,18.8f); break;
                 case "batchAudio":
                     frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF1D4ED8);
@@ -2586,11 +2586,11 @@ public final class Ui {
                     sline(canvas,6,14.5f,7.8f,15.6f,0xFFFFE4E6,1.8f);
                     sline(canvas,18,14.5f,16.2f,15.6f,0xFFFFE4E6,1.8f); break; }
                 case "toM4a":
-                    spath(canvas,arcPath(3.8f,3.8f,20.2f,20.2f,55,285),0xFF1B7FD4,2.4f);
-                    fpoly(canvas,0xFF1B7FD4,3.4f,13.5f,3.2f,18.6f,8.2f,16.2f);
-                    frr(canvas,8.2f,9.8f,10.2f,14.6f,1f,0xFF38BDF8);
-                    frr(canvas,11.2f,7.6f,13.2f,16.8f,1f,0xFFA855F7);
-                    frr(canvas,14.2f,10.4f,16.2f,14f,1f,0xFF4D94FF); break;
+                    spath(canvas,arcPath(3.8f,3.8f,20.2f,20.2f,55,285),0xFF2F7CF6,2.4f);
+                    fpoly(canvas,0xFF2F7CF6,3.4f,13.5f,3.2f,18.6f,8.2f,16.2f);
+                    frr(canvas,8.2f,9.8f,10.2f,14.6f,1f,0xFF93C5FD);
+                    frr(canvas,11.2f,7.6f,13.2f,16.8f,1f,0xFF2F7CF6);
+                    frr(canvas,14.2f,10.4f,16.2f,14f,1f,0xFF93C5FD); break;
                 case "volume":
                     // v1.14.40: clean Samsung-blue family,
                     // no pink/purple arcs.
@@ -2598,15 +2598,15 @@ public final class Ui {
                     spath(canvas,arcPath(13.5f,8.5f,20.5f,15.5f,-55,110),0xFF2F7CF6,2.1f);
                     spath(canvas,arcPath(11.5f,5.8f,23f,18.2f,-55,110),0xFF7FB2FA,2.1f); break;
                 case "fade": {
-                    int[] fc2={0xFF475569,0xFF64748B,0xFF38BDF8,0xFF1B7FD4};
+                    int[] fc2={0xFF2F7CF6,0xFF2F7CF6,0xFF93C5FD,0xFF2F7CF6};
                     float[] fh={6,10,14,18};
                     for(int i=0;i<4;i++) frr(canvas,4.4f+i*4.4f,20-fh[i],7.2f+i*4.4f,20,1.4f,fc2[i]);
                     break; }
                 case "cover":
-                    frr(canvas,3.5f,3.5f,20.5f,20.5f,4.5f,0xFFDB2777);
-                    fc(canvas,12,12,6.4f,0xFF1F2937);
-                    fc(canvas,12,12,2.4f,0xFFF9A8D4);
-                    fc(canvas,9.8f,9.8f,1.1f,0xFFFFFFFF); break;
+                    frr(canvas,3.5f,3.5f,20.5f,20.5f,4.5f,0xFF2F7CF6);
+                    fc(canvas,12,12,6.4f,0xFF2F7CF6);
+                    fc(canvas,12,12,2.4f,0xFF93C5FD);
+                    fc(canvas,9.8f,9.8f,1.1f,0XFFFFFFFF); break;
                 case "ringtone": case "resetTone": {
                     Path b=new Path(); b.moveTo(6.5f,16.5f); b.lineTo(6.5f,11);
                     b.cubicTo(6.5f,7.2f,8.8f,5f,12,5f);
