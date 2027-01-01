@@ -9,8 +9,8 @@ public class Ui1142Test {
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
     String sc=read("app/src/main/java/com/zyro/compress/Screens.java");
     String fm=read("app/src/main/java/com/zyro/compress/FileManager.java");
-    check(read("app/build.gradle").contains("versionCode 163"),"vc82");
-    check(Logic.CHANGELOG_LINES[80].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 164"),"vc82");
+    check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),"changelog");
     // One motion system, Material 3 ranges.
     check(Logic.MOTION_ENTER_MS>=250&&Logic.MOTION_ENTER_MS<=350,"enter range");
     check(Logic.MOTION_EXIT_MS>=150&&Logic.MOTION_EXIT_MS<=220,"exit range");

@@ -20,9 +20,9 @@ public final class Ui182Test {
   check(main.contains("shell.setBackgroundColor(Color.TRANSPARENT)"),"no strip behind dock");
   check(!ui.contains("h * 1.02f"),"bottom glow strip gone");
   check(ui.contains("no glow strip behind the floating dock"),"plain background behind dock");
-  check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
-  check(manifest.contains("versionCode=\"163\"")&&manifest.contains("1.14.83"),"manifest version");
-  check(Logic.CHANGELOG_LINES[80].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
+  check(manifest.contains("versionCode=\"164\"")&&manifest.contains("1.14.84"),"manifest version");
+  check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui182Test: "+passed+" passed");
  }
 }

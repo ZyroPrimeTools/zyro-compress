@@ -12,10 +12,10 @@ public class Ui11415Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String worker=read("crash-relay/worker.js");
-    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
-    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
-    check(Logic.CHANGELOG_LINES[68].startsWith("v1.14.15"),"changelog first");
-    check(Logic.CHANGELOG_LINES[69].startsWith("v1.14.14"),"dedicated scroll kept");
+    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
+    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
+    check(Logic.CHANGELOG_LINES[69].startsWith("v1.14.15"),"changelog first");
+    check(Logic.CHANGELOG_LINES[70].startsWith("v1.14.14"),"dedicated scroll kept");
     check(Logic.PRIVACY_UPDATED.contains("1 January 2027"),"privacy date");
     // Catcher + queue + upload
     check(cr.contains("setDefaultUncaughtExceptionHandler"),"crash catcher");

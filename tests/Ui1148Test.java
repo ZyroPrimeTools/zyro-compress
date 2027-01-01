@@ -12,11 +12,11 @@ public class Ui1148Test {
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
-    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
-    check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.8"),"changelog first");
-    check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.7"),"changelog second kept");
-    check(Logic.CHANGELOG_LINES[75].contains("no ghost"),"changelog clean chips");
+    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
+    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
+    check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.8"),"changelog first");
+    check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.7"),"changelog second kept");
+    check(Logic.CHANGELOG_LINES[76].contains("no ghost"),"changelog clean chips");
     // Owner video: folder filter survived chip taps, giving a
     // false No matches in Camera/Screenshots and wrong counts.
     check(!fm.contains("managerChipScroll"),
@@ -89,7 +89,7 @@ public class Ui1148Test {
     check(!fm.contains("setLocalSwipeHandler"),"all folder tap only");
     check(!sc.contains("setLocalSwipeHandler"),"segments and tool tabs tap only");
     check(!sc.contains("outputSwipe"),"output labels tap only");
-    check(Logic.CHANGELOG_LINES[75].contains("tap only"),"changelog tap only");
+    check(Logic.CHANGELOG_LINES[76].contains("tap only"),"changelog tap only");
     check(gv.contains("onSwipe"),"viewer media swipe kept");
     check(sc.contains("Swipe left or right"),"output sort swipe kept");
     check(sc.contains("wipeFraction"),"before after wipe kept");

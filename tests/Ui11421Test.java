@@ -10,11 +10,11 @@ public class Ui11421Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
-    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
-    check(Logic.CHANGELOG_LINES[62].startsWith("v1.14.21"),"changelog first");
-    check(Logic.CHANGELOG_LINES[62].contains("Essentials"),"changelog essentials");
-    check(Logic.CHANGELOG_LINES[63].startsWith("v1.14.20"),"chip strip kept");
+    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
+    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
+    check(Logic.CHANGELOG_LINES[63].startsWith("v1.14.21"),"changelog first");
+    check(Logic.CHANGELOG_LINES[63].contains("Essentials"),"changelog essentials");
+    check(Logic.CHANGELOG_LINES[64].startsWith("v1.14.20"),"chip strip kept");
     // Nested path maths: real MediaStore relative paths only
     check(Logic.normalizeFolderPath("DCIM/Camera/").equals("DCIM/Camera"),"normalize slash");
     check(Logic.normalizeFolderPath("/Download/").equals("Download"),"normalize root");
@@ -65,7 +65,7 @@ public class Ui11421Test {
     check(sc.contains("title size never changes on"),"collapsing title wired");
     check(sc.contains("createBrowse(a, y ->"),"scroll feed wired");
     check(!fm.contains("managerChipScroll"),"old chip patti stays removed");
-    check(upd.contains("\"versionName\": \"1.14.82\""),"update.json released v1.14.82, released");
+    check(upd.contains("\"versionName\": \"1.14.83\""),"update.json released v1.14.83, released");
     System.out.println("Ui11421Test: "+n+" checks passed");
   }
 }

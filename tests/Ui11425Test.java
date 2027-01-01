@@ -10,11 +10,11 @@ public class Ui11425Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"gradle version");
-    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest version");
-    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.25"),"changelog first");
-    check(Logic.CHANGELOG_LINES[58].contains("4 selected"),"changelog count");
-    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.24"),"cards kept");
+    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
+    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
+    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.25"),"changelog first");
+    check(Logic.CHANGELOG_LINES[59].contains("4 selected"),"changelog count");
+    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.24"),"cards kept");
     check(upd.contains("\"versionName\": \"1.14.83\""),"feed v1.14.83 held");
     // Folder = one entry, never its contents in the count.
     check(Logic.selectionEntryCount(0,4)==4,"4 folders = 4");
