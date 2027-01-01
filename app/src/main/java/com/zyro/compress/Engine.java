@@ -627,11 +627,8 @@ public final class Engine {
                     // tighter and protects the size promise.
                     // Official: VideoEncoderSettings.BitrateMode
                     // (developer.android.com).
-                    .setBitrateMode(spec.vbr
-                        ? android.media.MediaCodecInfo
-                            .EncoderCapabilities.BITRATE_MODE_VBR
-                        : android.media.MediaCodecInfo
-                            .EncoderCapabilities.BITRATE_MODE_CBR)
+                    .setBitrateMode(negotiatedBitrateMode(
+                        spec.videoMime(), spec.vbr))
                     .setEncoderPerformanceParameters(30,
                         androidx.media3.common.C
                             .MEDIA_CODEC_PRIORITY_NON_REALTIME)
@@ -808,6 +805,64 @@ public final class Engine {
             }
             return software;
         };
+    }
+
+    /** CI #321 root cause: Media3 DefaultEncoderFactory hard-
+     *  filters encoders by requested bitrate mode before any
+     *  configure() call; if no selected encoder declares CBR,
+     *  export fails ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED even
+     *  at a supported size (Android 11 emulator AVC encoder).
+     *  Keep CBR where an encoder Media3 would select declares
+     *  it (Samsung hardware path unchanged); only where CBR is
+     *  impossible fall back to VBR at the same bitrate, which
+     *  the measured exact-size correction loop still guards. */
+    static int negotiatedBitrateMode(String mime, boolean wantVbr) {
+        int vbr = android.media.MediaCodecInfo
+            .EncoderCapabilities.BITRATE_MODE_VBR;
+        int cbr = android.media.MediaCodecInfo
+            .EncoderCapabilities.BITRATE_MODE_CBR;
+        if (wantVbr || mime == null) return vbr;
+        try {
+            java.util.List<android.media.MediaCodecInfo> all =
+                new java.util.ArrayList<>();
+            java.util.List<android.media.MediaCodecInfo> hardware =
+                new java.util.ArrayList<>();
+            for (android.media.MediaCodecInfo info :
+                    new android.media.MediaCodecList(
+                        android.media.MediaCodecList.REGULAR_CODECS)
+                        .getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (!mime.equals(type)) continue;
+                    all.add(info);
+                    // Media3 EncoderSelector.DEFAULT: hardware
+                    // encoders only when any exist, else software.
+                    if (android.os.Build.VERSION.SDK_INT >= 29
+                            && info.isHardwareAccelerated()) {
+                        hardware.add(info);
+                    }
+                }
+            }
+            java.util.List<android.media.MediaCodecInfo> selected =
+                hardware.isEmpty() ? all : hardware;
+            for (android.media.MediaCodecInfo info : selected) {
+                android.media.MediaCodecInfo.CodecCapabilities caps =
+                    info.getCapabilitiesForType(mime);
+                if (caps != null
+                        && caps.getEncoderCapabilities() != null
+                        && caps.getEncoderCapabilities()
+                            .isBitrateModeSupported(cbr)) {
+                    return cbr;
+                }
+            }
+            if (!selected.isEmpty()) {
+                Log.i(TAG, "No selected " + mime
+                    + " encoder declares CBR; using VBR at same"
+                    + " bitrate (encoders=" + selected.size() + ")");
+                return vbr;
+            }
+        } catch (Exception ignored) {}
+        return cbr;
     }
 
     /** Clamp bitrate into this phone encoder's real supported

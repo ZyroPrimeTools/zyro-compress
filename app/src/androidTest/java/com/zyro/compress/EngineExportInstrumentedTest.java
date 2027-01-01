@@ -122,6 +122,29 @@ public final class EngineExportInstrumentedTest {
             }
         }
         assertTrue("No AVC encoder on this device", !caps.isEmpty());
+        // Diagnostic: which encoders/modes this device declares,
+        // so a format-unsupported failure is self-explaining.
+        for (MediaCodecInfo info : new android.media.MediaCodecList(
+                android.media.MediaCodecList.REGULAR_CODECS)
+                .getCodecInfos()) {
+            if (!info.isEncoder()) continue;
+            for (String type : info.getSupportedTypes()) {
+                if (!MediaFormat.MIMETYPE_VIDEO_AVC.equals(type)) {
+                    continue;
+                }
+                MediaCodecInfo.EncoderCapabilities ec = info
+                    .getCapabilitiesForType(type)
+                    .getEncoderCapabilities();
+                android.util.Log.i("ZyroEngineTest",
+                    "AVC encoder " + info.getName()
+                    + " CBR=" + (ec != null && ec
+                        .isBitrateModeSupported(MediaCodecInfo
+                            .EncoderCapabilities.BITRATE_MODE_CBR))
+                    + " VBR=" + (ec != null && ec
+                        .isBitrateModeSupported(MediaCodecInfo
+                            .EncoderCapabilities.BITRATE_MODE_VBR)));
+            }
+        }
         // Prefer a size every AVC encoder supports, so whichever
         // encoder Media3 picks can encode it.
         for (int[] c : candidates) {
