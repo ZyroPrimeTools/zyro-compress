@@ -7,9 +7,9 @@
 ### [📥 Download Zyro Compress v1.14.76 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.14.76/Zyro-Compress-v1.14.76.apk)
 
 Direct APK, no zip. Android 7.0 or newer. After installing, future
-updates arrive inside the app direct from GitHub. A much bigger
-update with every tool rebuilt on its own engine is in final
-testing and will replace this download when it is released.
+updates arrive inside the app direct from GitHub. Every tool
+runs on its own high-level engine, with full video and audio
+players and a Files manager.
 
 ## ✨ Platform Pass: the headline
 
@@ -86,7 +86,7 @@ and history stay.
 ## 🛠️ Technical
 
 - Package `com.zyro.compress` · Latest release v1.14.76
-  (versionCode 123)
+  (versionCode 156)
 - Min Android 7.0 (API 24) · Target Android 16 (API 36)
 - Engine: Jetpack Media3 1.11.2 Transformer and ExoPlayer,
   hardware-first video encoder with software-decoder fallback,

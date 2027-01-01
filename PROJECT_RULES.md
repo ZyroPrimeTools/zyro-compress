@@ -81,3 +81,4 @@ Rules check: quality, design, no-break, testing
 
 ## Owner note-and-wait mode (2027-01-01 19:39 PKT)
 Owner ek ek karke issues de raha hai; note karte raho, fix tabhi karna jab wo final fix karne ko bole. Back button fix is se pehle held local ho chuka hai.
+- 2027-01-01: v1.14.76/versionCode 156 RELEASED Latest (owner said Release; Files Manager back button always visible). Release APK 4,943,599 bytes SHA-256 0731b11b2e793465909bc1463ff5df8bf587c41efcd7f36d9e2d1d6779a1a60d, original cert 3a78375c v2+v3, zipalign 16KB, libzyrolame arm64+arm32, update.json feed v1.14.76. Device NOT TESTED, logo pick pending.
