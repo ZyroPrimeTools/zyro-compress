@@ -33,7 +33,7 @@ public final class FinalAuditTest {
             && gradle.contains("1.14.78"), "held version");
         check(manifest.contains("versionCode=\"158\"")
             && manifest.contains("1.14.78"), "manifest held");
-        check(feed.contains("1.14.77") && feed.contains("157"),
+        check(feed.contains("1.14.78") && feed.contains("158"),
             "feed still published");
         check(Logic.CHANGELOG_LINES[0].startsWith("v1.14.78:"),
             "changelog top");

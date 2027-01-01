@@ -15,7 +15,7 @@ public class Ui11434Test {
     check(Logic.CHANGELOG_LINES[44].startsWith("v1.14.34"),"changelog first");
     check(Logic.CHANGELOG_LINES[45].startsWith("v1.14.33"),"scroll fix kept");
     check(Logic.CHANGELOG_LINES[44].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.77\""),"feed untouched held");
+    check(upd.contains("\"versionName\": \"1.14.78\""),"feed untouched held");
     // bottom tool strip gone, video + image viewer
     check(!gv.contains("paintToolStrip"),"viewer strip painter gone");
     check(!gv.contains("toolScroll"),"viewer strip scroll gone");

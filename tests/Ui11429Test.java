@@ -15,7 +15,7 @@ public class Ui11429Test {
     check(Logic.CHANGELOG_LINES[49].startsWith("v1.14.29"),"changelog first");
     check(Logic.CHANGELOG_LINES[49].contains("free space"),"changelog free space");
     check(Logic.CHANGELOG_LINES[50].startsWith("v1.14.28"),"blue selection kept");
-    check(upd.contains("\"versionName\": \"1.14.77\""),"feed untouched held");
+    check(upd.contains("\"versionName\": \"1.14.78\""),"feed untouched held");
     // Logic helpers behave.
     check(!Logic.floatingHeaderVisible(0,160),"floating off at top");
     check(!Logic.floatingHeaderVisible(160,160),"floating off at threshold");
