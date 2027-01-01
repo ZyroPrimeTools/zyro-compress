@@ -54,8 +54,8 @@ jobs:
           NOTES="RELEASE_NOTES_v${VERSION}.md"
           test -s "$NOTES"
           grep -q "^versionName: ${VERSION}$" "$NOTES"
-          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=?[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle | head -1)"
-          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=?[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle | head -1)"
+          VERSION_NAME="$(sed -n "s/^[[:space:]]*versionName[[:space:]]*=\?[[:space:]]*[\"']\([^\"']*\)[\"'].*/\1/p" app/build.gradle | head -1)"
+          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=\?[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle | head -1)"
           test "$VERSION_NAME" = "$VERSION"
           test -n "$VERSION_CODE"
           test "$VERSION_CODE" -gt 25
@@ -146,7 +146,7 @@ jobs:
           test -n "$ACTUAL"
           test "$ACTUAL" = "$EXPECTED"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee dist/apk-badging.txt
-          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=?[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle | head -1)"
+          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=\?[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle | head -1)"
           grep -q "package: name='com.zyro.compress' versionCode='$VERSION_CODE' versionName='$VERSION'" dist/apk-badging.txt
           grep -q "targetSdkVersion:'36'" dist/apk-badging.txt
           unzip -l "$APK" | grep -q "lib/arm64-v8a/libzyrolame.so"
