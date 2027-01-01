@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-API 26 launcher icon: same background + foreground as the
+     adaptive icon, layered. A layer-list in mipmap-anydpi is a real
+     mipmap resource, so lint ReferenceType stays clean and no
+     binary PNGs are needed in the repository. API 26+ uses the
+     adaptive icon in mipmap-anydpi-v26 instead. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_launcher_background"/>
+    <item android:drawable="@drawable/ic_launcher_foreground"/>
+</layer-list>

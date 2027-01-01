@@ -31,13 +31,21 @@ public final class Ui181Test {
   check(manifest.contains("versionCode=\"155\"")&&manifest.contains("1.14.75"),"manifest version");
   check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),"changelog first");
   // Vector-only launcher icon: adaptive v26 + legacy layer-list
-  // alias for older Android, no binary PNGs in the repo.
-  String legacy=read("app/src/main/res/drawable/ic_launcher_legacy.xml");
-  String alias=read("app/src/main/res/values/ic_launcher_alias.xml");
-  check(legacy.contains("@drawable/ic_launcher_background")
+  // in mipmap-anydpi for older Android, no binary PNGs in repo.
+  // A values alias mipmap -> drawable fails lint ReferenceType.
+  String legacy=read("app/src/main/res/mipmap-anydpi/ic_launcher.xml");
+  String legacyRound=read("app/src/main/res/mipmap-anydpi/ic_launcher_round.xml");
+  String adaptive=read("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml");
+  check(legacy.contains("<layer-list")
+   &&legacy.contains("@drawable/ic_launcher_background")
    &&legacy.contains("@drawable/ic_launcher_foreground"),"legacy icon layers");
-  check(alias.contains("name=\"ic_launcher\" type=\"mipmap\"")
-   &&alias.contains("name=\"ic_launcher_round\" type=\"mipmap\""),"legacy icon alias");
+  check(legacyRound.contains("<layer-list")
+   &&legacyRound.contains("@drawable/ic_launcher_foreground"),"legacy round icon layers");
+  check(adaptive.contains("<adaptive-icon"),"adaptive icon v26");
+  check(!java.nio.file.Files.exists(java.nio.file.Paths.get(
+   "app/src/main/res/values/ic_launcher_alias.xml")),"no mipmap alias");
+  check(manifest.contains("android:icon=\"@mipmap/ic_launcher\"")
+   &&manifest.contains("android:roundIcon=\"@mipmap/ic_launcher_round\""),"manifest icons");
   System.out.println("Ui181Test: "+passed+" passed");
  }
 }
