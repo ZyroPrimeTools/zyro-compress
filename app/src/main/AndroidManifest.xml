@@ -4,7 +4,12 @@
     package="com.zyro.compress"
     android:versionCode="155"
     android:versionName="1.14.75">
-    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
+    <!-- HeifWriter declares minSdk 28, but AVIF is only
+         offered on Android 14+ (SDK 34+) with a real AV1
+         encoder (ImageEngine.avifAvailable), so the app
+         itself stays minSdk 24. -->
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"
+        tools:overrideLibrary="androidx.heifwriter" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

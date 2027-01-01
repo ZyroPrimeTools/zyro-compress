@@ -45,6 +45,22 @@ def artifact_urls(g, a, v, packaging):
     path = g.replace(".", "/") + f"/{a}/{v}/{a}-{v}.{ext}"
     return ext, [f"{GOOGLE}/{path}", f"{CENTRAL}/{path}"]
 
+def version_key(v):
+    """Comparable key for Maven-ish versions, e.g. 1.9.1 > 1.6.0,
+    33.3.1-android > 33.3.0, 1.0 > 1.0-rc1. Numeric segments
+    compare numerically; a release outranks a qualifier."""
+    parts = re.split(r"[.\-]", v)
+    key = []
+    for part in parts:
+        if part.isdigit():
+            key.append((1, int(part), ""))
+        else:
+            key.append((0, 0, part))
+    # Pad so 1.9 and 1.9.0 compare equal, release > qualifier.
+    while len(key) < 4:
+        key.append((1, 0, ""))
+    return key
+
 resolved = {}
 queue = list(SEEDS)
 while queue:
@@ -52,11 +68,19 @@ while queue:
     if (g, a) in SKIP:
         continue
     if (g, a) in resolved:
-        if resolved[(g, a)][0] != v:
-            print(f"FAIL version conflict {g}:{a} "
-                  f"{resolved[(g, a)][0]} vs {v}", file=sys.stderr)
-            sys.exit(1)
-        continue
+        current = resolved[(g, a)][0]
+        if current == v:
+            continue
+        # Version conflict: keep the highest version, the
+        # same rule Gradle applies. A lower transitive
+        # version never downgrades a seed (e.g. annotation
+        # seed 1.9.1 vs transitive 1.6.0 keeps 1.9.1); a
+        # higher one wins and is re-resolved below so its
+        # own dependencies are followed.
+        if version_key(v) <= version_key(current):
+            print(f"keep {g}:{a}:{current} over {v}")
+            continue
+        print(f"upgrade {g}:{a}:{current} -> {v}")
     pom = None
     for url in pom_url(g, a, v):
         try:
@@ -79,8 +103,7 @@ while queue:
             continue
         if not dv or dv.startswith("[") or dv.startswith("$"):
             continue
-        if (dg, da) not in resolved:
-            queue.append((dg, da, dv))
+        queue.append((dg, da, dv))
 
 os.makedirs(ROOT, exist_ok=True)
 for (g, a), (v, packaging) in sorted(resolved.items()):
