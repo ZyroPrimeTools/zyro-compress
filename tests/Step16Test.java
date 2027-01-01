@@ -121,11 +121,11 @@ public class Step16Test {
     check(main.contains("new AudioCompressEngine(this, engine)"),"shared engine cancel");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"held version");
+    check(gradle.contains("versionCode 166")&&gradle.contains("1.14.86"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest held");
-    check(Logic.CHANGELOG_LINES[14].startsWith("v1.14.71:"),"changelog top");
-    check(Logic.CHANGELOG_LINES[14].endsWith("Developer Zayed Ali."),"changelog credit");
+    check(mf.contains("versionCode=\"166\"")&&mf.contains("1.14.86"),"manifest held");
+    check(Logic.CHANGELOG_LINES[15].startsWith("v1.14.71:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[15].endsWith("Developer Zayed Ali."),"changelog credit");
     String feed=read("update.json");
     check(feed.contains("\"versionCode\": 165"),"feed v1.14.85 published");
     check(feed.contains("1.14.85"),"feed v1.14.85 v1.14.85");

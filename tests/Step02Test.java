@@ -88,9 +88,9 @@ public class Step02Test {
     check(screens.contains("\"Share to \""),"result share");
     check(screens.contains("toolRange"),"trim range seed");
     // Held version + changelog + feed untouched
-    check(Logic.CHANGELOG_LINES[36].startsWith("v1.14.49"),"changelog");
-    check(Logic.CHANGELOG_LINES[36].contains("Zayed Ali"),"credit");
-    check(read("app/build.gradle").contains("versionCode 165"),"vc129");
+    check(Logic.CHANGELOG_LINES[37].startsWith("v1.14.49"),"changelog");
+    check(Logic.CHANGELOG_LINES[37].contains("Zayed Ali"),"credit");
+    check(read("app/build.gradle").contains("versionCode 166"),"vc129");
     check(read("update.json").contains("\"versionName\": \"1.14.85\""),"feed v1.14.85");
     System.out.println("Step02Test PASS "+n+" checks");
   }

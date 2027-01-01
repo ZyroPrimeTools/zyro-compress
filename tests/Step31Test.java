@@ -208,20 +208,20 @@ public class Step31Test {
       "consent callback");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 165")
-      &&gradle.contains("1.14.85"),"held version");
+    check(gradle.contains("versionCode 166")
+      &&gradle.contains("1.14.86"),"held version");
     check(!gradle.contains("1.12"),"no media3 rc");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"165\"")
-      &&mf.contains("1.14.85"),"manifest held");
+    check(mf.contains("versionCode=\"166\"")
+      &&mf.contains("1.14.86"),"manifest held");
     check(mf.contains("READ_MEDIA_VISUAL_USER_SELECTED"),
       "partial access declared");
     String feed=read("update.json");
     check(feed.contains("\"versionName\": \"1.14.85\""),
       "feed still published");
-    check(Logic.CHANGELOG_LINES[38].startsWith("v1.14.47"),
+    check(Logic.CHANGELOG_LINES[39].startsWith("v1.14.47"),
       "changelog");
-    check(Logic.CHANGELOG_LINES[38].contains("Zayed Ali"),
+    check(Logic.CHANGELOG_LINES[39].contains("Zayed Ali"),
       "credit");
     // Critic P0: recorded internal labels match chips
     check(Logic.outputLabelMatches("Video Speed","Speed"),

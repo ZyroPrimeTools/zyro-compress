@@ -36,9 +36,9 @@ public final class Ui185Test {
   check(ui.contains("Same in both themes"),"both themes");
   check(ui.contains("palette.dark")&&ui.contains("FilesEmptyArtView"),"dark empty card kept");
   check(ui.contains("0xFFFFC53D"),"white empty card kept");
-  check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
-  check(manifest.contains("versionCode=\"165\"")&&manifest.contains("1.14.85"),"manifest version");
-  check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 166")&&gradle.contains("1.14.86"),"gradle version");
+  check(manifest.contains("versionCode=\"166\"")&&manifest.contains("1.14.86"),"manifest version");
+  check(Logic.CHANGELOG_LINES[83].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui185Test: "+passed+" passed");
  }
 }

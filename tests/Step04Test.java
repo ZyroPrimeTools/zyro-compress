@@ -117,10 +117,10 @@ public class Step04Test {
     check(screens.contains("batch(a, picked)"),"selection to Batch");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"held version");
-    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest held");
-    check(Logic.CHANGELOG_LINES[34].startsWith("v1.14.51:"),"changelog head");
-    check(Logic.CHANGELOG_LINES[34].contains("Developer Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 166")&&gradle.contains("1.14.86"),"held version");
+    check(mf.contains("versionCode=\"166\"")&&mf.contains("1.14.86"),"manifest held");
+    check(Logic.CHANGELOG_LINES[35].startsWith("v1.14.51:"),"changelog head");
+    check(Logic.CHANGELOG_LINES[35].contains("Developer Zayed Ali"),"credit");
     String feed=read("update.json");
     check(feed.contains("1.14.85"),"feed v1.14.85");
     System.out.println("Step04Test PASS "+n+" checks");

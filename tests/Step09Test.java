@@ -90,11 +90,11 @@ public class Step09Test {
     check(main.contains("spec.remux"),"queue remux path");
     // Held version, feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"held version");
+    check(gradle.contains("versionCode 166")&&gradle.contains("1.14.86"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest held");
+    check(mf.contains("versionCode=\"166\"")&&mf.contains("1.14.86"),"manifest held");
     check(read("update.json").contains("\"versionName\": \"1.14.85\""),"feed v1.14.85");
-    check(Logic.CHANGELOG_LINES[29].startsWith("v1.14.56:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[30].startsWith("v1.14.56:"),"changelog top");
     System.out.println("Step09Test: "+n+" passed");
   }
 }

@@ -9,11 +9,11 @@ public class Ui11414Test {
     String fm=read("app/src/main/java/com/zyro/compress/FileManager.java");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
-    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest version");
-    check(Logic.CHANGELOG_LINES[71].startsWith("v1.14.14"),"changelog first");
-    check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.13"),"one-name kept");
-    check(Logic.CHANGELOG_LINES[71].contains("scroll on their own"),"changelog dedicated scroll");
+    check(gradle.contains("versionCode 166")&&gradle.contains("1.14.86"),"gradle version");
+    check(mf.contains("versionCode=\"166\"")&&mf.contains("1.14.86"),"manifest version");
+    check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.14"),"changelog first");
+    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.13"),"one-name kept");
+    check(Logic.CHANGELOG_LINES[72].contains("scroll on their own"),"changelog dedicated scroll");
     // Manager chips: own horizontal scroll row, remembered
     check(!fm.contains("managerChipScroll"),"old manager chip row removed");
     check(!fm.contains("browseChipScrollX"),"old chip position slot removed");

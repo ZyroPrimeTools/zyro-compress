@@ -15,9 +15,9 @@ public class Ui1139Test {
     check(sc.contains("Fixed 52dp title row in BOTH states"),"header no jump kept");
     check(sc.contains("seg.setVisibility(View.VISIBLE)"),"segment both states");
     check(sc.contains("a.palette.card"),"theme palette segment");
-    check(read("app/build.gradle").contains("versionCode 165"),"vc79");
-    check(read("app/src/main/AndroidManifest.xml").contains("1.14.85"),"manifest");
-    check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 166"),"vc79");
+    check(read("app/src/main/AndroidManifest.xml").contains("1.14.86"),"manifest");
+    check(Logic.CHANGELOG_LINES[83].startsWith("v1.14.3"),"changelog");
     String main=read("app/src/main/java/com/zyro/compress/MainActivity.java");
     check(main.contains("WindowInsets.Type.ime()"),"ime insets type");
     check(main.contains("setImeVisible(insets.isVisible("),"ime visibility drives dock");

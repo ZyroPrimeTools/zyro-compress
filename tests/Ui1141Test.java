@@ -18,9 +18,9 @@ public class Ui1141Test {
     String main=read("app/src/main/java/com/zyro/compress/MainActivity.java");
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
     String sc=read("app/src/main/java/com/zyro/compress/Screens.java");
-    check(read("app/build.gradle").contains("versionCode 165"),"vc82");
-    check(read("app/src/main/AndroidManifest.xml").contains("1.14.85"),"manifest");
-    check(Logic.CHANGELOG_LINES[84].startsWith("v1.14.1"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 166"),"vc82");
+    check(read("app/src/main/AndroidManifest.xml").contains("1.14.86"),"manifest");
+    check(Logic.CHANGELOG_LINES[85].startsWith("v1.14.1"),"changelog");
     // Root cause fix: every opaque layer follows applyTheme.
     check(main.contains("root.setBackgroundColor(palette.bgBottom)"),"root bg follows theme");
     check(main.contains("contentHost.setBackgroundColor(palette.bgBottom)"),"content bg follows theme");

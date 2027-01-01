@@ -13,11 +13,11 @@ public class Ui11427Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
-    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest version");
-    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.27"),"changelog first");
-    check(Logic.CHANGELOG_LINES[58].contains("Music never starts by itself"),"changelog music");
-    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.26"),"reopen kept");
+    check(gradle.contains("versionCode 166")&&gradle.contains("1.14.86"),"gradle version");
+    check(mf.contains("versionCode=\"166\"")&&mf.contains("1.14.86"),"manifest version");
+    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.27"),"changelog first");
+    check(Logic.CHANGELOG_LINES[59].contains("Music never starts by itself"),"changelog music");
+    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.26"),"reopen kept");
     check(upd.contains("\"versionName\": \"1.14.85\""),"feed v1.14.85 held");
     // One registry for every sound source.
     check(ui.contains("public static final class PlaybackGuard"),"guard exists");

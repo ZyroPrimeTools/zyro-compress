@@ -39,8 +39,8 @@ public final class Ui1118Test {
   check(main.contains("\"Preparing\""),"preparing status");
   check(main.contains("displayProgress(percent, false)"),"progress capped in ui");
   String gradle=read("app/build.gradle");
-  check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
-  check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 166")&&gradle.contains("1.14.86"),"gradle version");
+  check(Logic.CHANGELOG_LINES[83].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui1118Test PASS "+passed);
  }
 }

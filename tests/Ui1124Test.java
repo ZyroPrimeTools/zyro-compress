@@ -16,8 +16,8 @@ public class Ui1124Test {
     check(m.contains("Samsung Gallery style")&&m.contains("dockRow"),"floating dock reserved");
     check(m.contains("selBg")&&m.contains("dotLp")&&m.contains("dock/selection bar swaps instantly"),"selected pill dot");
     check(!m.contains("flat full-width bottom bar"),"no flat bar");
-    check(read("app/build.gradle").contains("versionCode 165"),"vc6x");
-    check(Logic.CHANGELOG_LINES[78].startsWith("v1.14."),"changelog");
+    check(read("app/build.gradle").contains("versionCode 166"),"vc6x");
+    check(Logic.CHANGELOG_LINES[79].startsWith("v1.14."),"changelog");
     System.out.println("Ui1124Test: "+n+" passed");
   }
 }

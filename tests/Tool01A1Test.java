@@ -257,7 +257,7 @@ public class Tool01A1Test {
       "fling up expands");
     check(screen.contains("Ui.sheetHandle(a, a.palette)"),
       "picker real handle zone");
-    check(screen.contains("Ui.attachSheetDrag(dialog, sheet, scroll"),
+    check(screen.contains("attachPickerDrag(handle)"),
       "picker drag wired expandable");
     String uiSrc=read("app/src/main/java/com/zyro/compress/Ui.java");
     check(uiSrc.contains("attachSheetDrag"),"shared sheet drag");
@@ -468,7 +468,7 @@ public class Tool01A1Test {
     check(!screen.contains("LinearLayout dots"),
       "volume no oval dots");
     check(screen.contains("\"kbps\""),"audio kbps label");
-    check(screen.contains("attachSheetDrag"),"drag kept");
+    check(screen.contains("attachPickerDrag"),"drag kept");
     check(screen.contains("enum Phase"),"single state kept");
     // Android 7 API 24 startup guard: java.nio.file.Files is
     // API 26 and CrashReporter runs in onCreate, so no main
@@ -530,6 +530,25 @@ public class Tool01A1Test {
     check(screen.contains("boolean show = livePlan.impossible"),"warning impossible only");
     check(!screen.contains("s.tab != 1"),"no warning audio presets");
     check(screen.contains("Job already settled"),"cancel after done guard");
+    // Owner v85 video: ghost was stacked dialogs + window
+    // resize during picker drag, not paint. Architecture pins:
+    check(screen.contains("dismissToolDialog(a)"),"one Tool1 dialog registry");
+    check(screen.contains("registerToolDialog(a, dialog, null)"),"picker registered one dialog");
+    check(screen.contains("toolPreviewSheet(a, bodyCol"),"preview stacked tracked");
+    check(!screen.contains("preview.setOnDismissListener"),"preview never overwrites dismiss clear");
+    check(screen.contains("Fixed full-screen window"),"picker window never resizes");
+    check(screen.contains("ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f"),"picker scroll weighted footer visible");
+    check(screen.contains("attachPickerDrag(handle)"),"picker local drag fixed window");
+    check(!screen.contains("Ui.attachSheetDrag(dialog, sheet"),"picker no window-resize drag");
+    check(screen.contains("scrollListTop()"),"picker tab list starts top");
+    check(screen.contains("settleSheet(curDp, targetDp"),"picker settle one layer");
+    check(screen.contains("toolSheet(a, \"Compress Video settings\""),"gear sheet registry");
+    check(screen.contains("toolSheetValidated(a,"),"exact target sheet registry");
+    check(screen.contains("new GridView(a)"),"picker recycling grid smooth scroll");
+    check(screen.contains("new ListView(a)"),"collections recycling list smooth scroll");
+    check(screen.contains("setScrollingCacheEnabled(false)"),"no bitmap scroll cache ghost");
+    check(screen.contains("CellHolder"),"picker cell reuse holder");
+    check(!screen.contains("Show more ("),"no show-more rebuild cap");
     System.out.println("Tool01A1Test PASS "+n);
   }
 }

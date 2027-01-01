@@ -118,17 +118,17 @@ public class Step29Test {
     check(fm.contains("supportsMakeSmaller"),"manager make smaller");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 165")
-      &&gradle.contains("1.14.85"),"held version");
+    check(gradle.contains("versionCode 166")
+      &&gradle.contains("1.14.86"),"held version");
     check(gradle.contains("media3-exoplayer:1.11.2"),"exoplayer dep stable");
     check(!gradle.contains("1.12"),"no media3 rc");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"165\"")
-      &&mf.contains("1.14.85"),"manifest held");
+    check(mf.contains("versionCode=\"166\"")
+      &&mf.contains("1.14.86"),"manifest held");
     String feed=read("update.json");
     check(feed.contains("\"versionName\": \"1.14.85\""),"feed v1.14.85 published");
-    check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.45"),"changelog");
-    check(Logic.CHANGELOG_LINES[40].contains("Zayed Ali"),"credit");
+    check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.45"),"changelog");
+    check(Logic.CHANGELOG_LINES[41].contains("Zayed Ali"),"credit");
     System.out.println("Step29Test: "+n+" checks passed");
   }
 }

@@ -39,9 +39,9 @@ public class Ui1133Test {
     check(main.contains("FileManager.refreshAttached()"),"onResume refresh");
     check(fm.contains("showLimitedState()"),"limited empty state");
     check(!fm.contains("only videos you allowed"),"no video-only limited text");
-    check(read("app/build.gradle").contains("versionCode 165"),"vc73");
-    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest v1.13.5");
-    check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 166"),"vc73");
+    check(mf.contains("versionCode=\"166\"")&&mf.contains("1.14.86"),"manifest v1.13.5");
+    check(Logic.CHANGELOG_LINES[83].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1133Test: "+n+" passed");
   }
 }
