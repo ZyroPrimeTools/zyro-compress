@@ -6,6 +6,9 @@ on:
       - main
       - work/v1.7.0-quality-ui-engine
       - work/v1.7.3-theme-ui-polish
+    paths-ignore:
+      - update.json
+      
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
     branches:
@@ -47,7 +50,16 @@ jobs:
           packages: ''
       - name: Install Android API 36
         run: sdkmanager "platforms;android-36"
+      - name: Cache LAME native libraries
+        id: lame-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+            app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
+          key: lame-arm-${{ hashFiles('tools/build_lame.sh', 'native/zyro_lame_jni.c') }}
       - name: Build LAME MP3 native libraries (both ABIs, 16 KB aligned)
+        if: steps.lame-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           sdkmanager "ndk;28.2.13676358"
@@ -57,6 +69,16 @@ jobs:
           NDK="$ANDROID_HOME/ndk/28.2.13676358" LAME_SRC="$RUNNER_TEMP/lame-3.100" bash tools/build_lame.sh
           test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
           test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
+      - name: Verify LAME native libraries
+        run: |
+          test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+          test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
+      - name: Cache fetched dependencies
+        id: deps-cache
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ hashFiles('tools/fetch_deps.py', 'deps.sha256') }}
       - name: Fetch dependencies for full-source compile check
         run: python3 tools/fetch_deps.py
       - name: Check build scripts
@@ -86,7 +108,17 @@ jobs:
           packages: ''
       - name: Install Android platform and build tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Cache LAME native libraries
+        id: lame-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+            app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
+            app/src/main/jniLibs/x86_64/libzyrolame.so
+          key: lame-arm-x86-${{ hashFiles('tools/build_lame.sh', 'native/zyro_lame_jni.c') }}
       - name: Build LAME MP3 native libraries (both ABIs, 16 KB aligned)
+        if: steps.lame-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           sdkmanager "ndk;28.2.13676358"
@@ -97,12 +129,17 @@ jobs:
           test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
           test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
           test -s app/src/main/jniLibs/x86_64/libzyrolame.so
+      - name: Verify LAME native libraries
+        run: |
+          test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+          test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
+          test -s app/src/main/jniLibs/x86_64/libzyrolame.so
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
       - name: Compile and package debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle :app:assembleDebug
       - name: Verify APK package, version, SDK and signature
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
@@ -137,14 +174,14 @@ jobs:
           script: |
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.zyro.compress/.MainActivity
-            sleep 12; APP_PID="$(adb shell pidof com.zyro.compress | tr -d '\r' | xargs)"; adb logcat -d -t 5000 > build/emulator-logcat.txt; test -n "$APP_PID" || { echo "Zyro Compress process did not appear after startup wait."; tail -n 240 build/emulator-logcat.txt; exit 1; }; echo "Zyro Compress process PID: $APP_PID"
+            for i in $(seq 1 30); do if adb shell pidof com.zyro.compress >/dev/null 2>&1; then break; fi; sleep 1; done; APP_PID="$(adb shell pidof com.zyro.compress | tr -d '\r' | xargs)"; adb logcat -d -t 5000 > build/emulator-logcat.txt; test -n "$APP_PID" || { echo "Zyro Compress process did not appear after startup wait."; tail -n 240 build/emulator-logcat.txt; exit 1; }; echo "Zyro Compress process PID: $APP_PID"
             grep -A4 "FATAL EXCEPTION" build/emulator-logcat.txt | grep -q "Process: com.zyro.compress" && tail -n 160 build/emulator-logcat.txt && exit 1 || true
             command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
             ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x240:rate=30 -f lavfi -i sine=frequency=1000:sample_rate=44100 -t 4 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 600k -c:a aac -b:a 96k -movflags +faststart zyro-ci-input.mp4
             adb push zyro-ci-input.mp4 /data/local/tmp/zyro-ci-input.mp4
             adb shell ls -l /data/local/tmp/zyro-ci-input.mp4
             echo "Starting Media3 instrumentation tests"
-            timeout --signal=INT --kill-after=30s 8m gradle --no-daemon connectedDebugAndroidTest || (adb logcat -d -t 6000 | grep -E 'ZyroEngine|ExportException|MediaCodec|ACodec|CCodec' | tail -n 250; exit 1)
+            timeout --signal=INT --kill-after=30s 8m gradle connectedDebugAndroidTest || (adb logcat -d -t 6000 | grep -E 'ZyroEngine|ExportException|MediaCodec|ACodec|CCodec' | tail -n 250; exit 1)
             echo "Media3 instrumentation tests completed"
             adb logcat -d -s ZyroThemeQA:I | tee build/theme-qa-log.txt
             mkdir -p build/theme-qa && adb pull /sdcard/Download/theme-qa/light-home.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/light-compress.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/light-settings.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/dark-home.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/dark-compress.png build/theme-qa/ && adb pull /sdcard/Download/theme-qa/dark-settings.png build/theme-qa/ && ls -la build/theme-qa
@@ -201,7 +238,7 @@ jobs:
             adb devices -l
             find artifact -name '*.apk' -print && adb install $(find artifact -name 'app-debug.apk' | head -1)
             adb shell am start -n com.zyro.compress/.MainActivity
-            sleep 12
+            for i in $(seq 1 30); do if adb shell pidof com.zyro.compress >/dev/null 2>&1; then break; fi; sleep 1; done
             adb shell pidof com.zyro.compress
             adb logcat -d -t 2500 > emulator-logcat.txt
             grep -A4 "FATAL EXCEPTION" emulator-logcat.txt | grep -q "Process: com.zyro.compress" && tail -n 160 emulator-logcat.txt && exit 1 || true
@@ -224,7 +261,16 @@ jobs:
           packages: ''
       - name: Install Android API 36 tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Cache LAME native libraries
+        id: lame-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+            app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
+          key: lame-arm-${{ hashFiles('tools/build_lame.sh', 'native/zyro_lame_jni.c') }}
       - name: Build LAME MP3 native libraries (both ABIs, 16 KB aligned)
+        if: steps.lame-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           sdkmanager "ndk;28.2.13676358"
@@ -234,6 +280,16 @@ jobs:
           NDK="$ANDROID_HOME/ndk/28.2.13676358" LAME_SRC="$RUNNER_TEMP/lame-3.100" bash tools/build_lame.sh
           test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
           test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
+      - name: Verify LAME native libraries
+        run: |
+          test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+          test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
+      - name: Cache fetched dependencies
+        id: deps-cache
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ hashFiles('tools/fetch_deps.py', 'deps.sha256') }}
       - name: Fetch Media3 AAR dependencies
         run: python3 tools/fetch_deps.py
       - name: Generate temporary CI-only signing key
