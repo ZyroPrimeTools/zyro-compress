@@ -2566,7 +2566,7 @@ public final class Ui {
                     fpoly(canvas,0XFFFFFFFF,2f,8f,3.2f,4.6f,11.4f,4.6f,10.6f,8f);
                     sline(canvas,5.4f,5f,4.6f,7.6f,0xFF2F7CF6,1.5f);
                     sline(canvas,8.6f,5f,7.8f,7.6f,0xFF2F7CF6,1.5f);
-                    frr(canvas,1.6f,8.6f,11f,19.4f,1.8f,0XFFFFFFFF);
+                    frr(canvas,1.6f,8.6f,11f,19.4f,1.8f,0xFFFFFFFF);
                     fpoly(canvas,0xFF2F7CF6,5f,11.2f,8.7f,14f,5f,16.8f);
                     // Right: rounded square, cut-out music note. Clear gap, no overlap.
                     frr(canvas,13f,4.6f,22.4f,19.4f,2.6f,0XFFFFFFFF);
