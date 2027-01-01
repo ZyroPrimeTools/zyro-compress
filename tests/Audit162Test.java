@@ -71,7 +71,7 @@ public final class Audit162Test {
             "cleared effects reported");
         check(defaultDecoderNote.contains("hardware-first decoder selection"),
             "final default decoder fallback reported");
-        check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"), "changelog");
+        check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"), "changelog");
         System.out.println("Audit162Test: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
