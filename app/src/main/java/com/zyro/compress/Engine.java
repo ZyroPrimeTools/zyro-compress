@@ -9,7 +9,9 @@ import android.util.Log;
 import androidx.media3.common.Effect;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.SpeedParameters;
 import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.audio.SpeedProvider;
 import androidx.media3.common.audio.BaseAudioProcessor;
 import androidx.media3.common.audio.SonicAudioProcessor;
 import androidx.media3.effect.Crop;
@@ -23,7 +25,6 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.transformer.DefaultAssetLoaderFactory;
 import androidx.media3.transformer.DefaultDecoderFactory;
 import androidx.media3.transformer.EditedMediaItemSequence;
-import androidx.media3.transformer.EncoderSelector;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.DefaultEncoderFactory;
 import androidx.media3.transformer.AudioEncoderSettings;
@@ -50,7 +51,7 @@ public final class Engine {
         public Uri input;
         public int videoBitrate = 0;      // 0 = encoder default
         public int audioBitrate = 128_000;
-        public boolean h265 = true;
+        public boolean h265 = false; // fast default; caller sets H.265 when chosen/extreme
         public int targetHeight = 0;      // exact output height, 0 = original
         public int targetWidth = 0;       // exact output width, 0 = original
         public int capShortSide = 0;      // resolution cap for fallback plan
@@ -68,6 +69,7 @@ public final class Engine {
         public int fitMode = Logic.FIT_CROP; // crop, blur or matte
         public float panX = 0f;           // crop pan -1..1
         public float panY = 0f;
+        public float cropScale = 1f; // 0.35..1 frame size
         public boolean losslessTrim = false; // stream copy if possible
         public boolean remux = false; // same-codec stream copy convert
         public boolean audioCopy = false; // AAC extract stream copy
@@ -75,6 +77,130 @@ public final class Engine {
         public boolean hdrSdr = false;    // force HDR input to SDR
         public String platformName;       // for the Send Ready report
         public boolean neverBigger = false; // Quick guard
+        public boolean audioPassthrough = false; // AAC copy, no re-encode
+        public int sourceFps = 0;
+        // Step 01 Compress Video choices.
+        public boolean av1 = false;      // hardware AV1 only, gated in UI
+        public boolean hdrKeep = false;  // keep HDR, else tone-map SDR
+        public boolean exactLimit = false; // never save over limit
+        public boolean trimOptimization = false; // Step 06 exact cut edge-only try
+        public boolean vbr = false;      // quality mode VBR, target CBR
+        // Step 07 Video Merger: ordered clips + canvas/fit.
+        // Non-null mergeInputs routes the queue job to
+        // VideoMergeEngine instead of the single-file path.
+        public List<Uri> mergeInputs = null;
+        public int mergeCanvas = Logic.MERGE_CANVAS_AUTO;
+        public int mergeFit = Logic.MERGE_FIT_BLUR;
+        public String mergeResultNote = null;
+        // Step 08 Video Speed: real segments {startMs,endMs,
+        // speedMilli} on Media3 SpeedParameters, pitch kept.
+        // Non-null routes video speed to the current API
+        // instead of legacy Sonic+SpeedChangeEffect.
+        public long[][] speedSegments = null;
+        public long expectedOutputBytes = 0; // free-space gate
+        // Step 10 Resize: Fit/Crop/Pad + exact stated pixels.
+        // Fallback may change codec/decoder, never dimensions.
+        public int resizeMode = Logic.RESIZE_FIT;
+        public boolean exactDimensions = false;
+        public String resultNote = null; // tool's honest note
+        // Step 11 Video Converter: format code >= 0 routes
+        // the queue job to AudioExtractEngine. Track is the
+        // audio ordinal; title/artist become real tags.
+        public int extractFormat = -1;
+        public int extractTrack = 0;
+        public String extractTitle = null;
+        public String extractArtist = null;
+        // Step 12 Audio Cutter: cutMode > 0 routes the
+        // queue job to AudioCutEngine (1 Fast copy,
+        // 2 Exact PCM). edgeFadeMs 0 = off, encode only.
+        public int cutMode = 0;
+        public int edgeFadeMs = 0;
+        // Step 13 Audio Merger: audioMerge routes
+        // mergeInputs to AudioMergeEngine (not the video
+        // merger). Join/gap/crossfade, loudness, rate and
+        // channels persist with the queue job.
+        public boolean audioMerge = false;
+        public int audioJoinMode = Logic.AUDIO_JOIN_GAP;
+        public int audioJoinMs = 0;
+        public boolean audioLoudness = false;
+        public int audioRate = 0;
+        public int audioChannels = 0;
+        // Step 14 To M4A: convertFormat >= 0 routes the
+        // queue job to AudioConvertEngine (batch is many
+        // jobs). Null title/artist keeps the source tags.
+        public int convertFormat = -1;
+        public String convertTitle = null;
+        public String convertArtist = null;
+        // Step 15 Audio Speed: audioSpeed routes the queue
+        // job to AudioSpeedEngine (streaming Sonic speed +
+        // pitch semitones, tags/cover carried, measured
+        // duration verify). Pitch 0 = natural.
+        public boolean audioSpeed = false;
+        public int pitchSemitones = 0;
+        // Step 16 Compress Audio: audioCompress routes the
+        // queue job to AudioCompressEngine (presets Voice
+        // mono / Music / Smallest, target-MB exact gate,
+        // HE-AAC only where the encoder truly supports it).
+        // aacProfile/monoDownmix also drive the A/B sample
+        // encode so the sample mirrors the plan exactly.
+        public boolean audioCompress = false;
+        public int compressPreset = 1;
+        public long compressTargetBytes = 0;
+        public int aacProfile = 0; // 0 default, 2 LC, 5 HE
+        public boolean monoDownmix = false;
+        // Step 17 Volume: audioVolume routes the queue
+        // job to LoudnessEngine (BS.1770 measure, gain
+        // 10-200% or Normalize to target LUFS, lookahead
+        // limiter). Engine re-measures on run.
+        public boolean audioVolume = false;
+        public int volumeMode = 0; // 0 gain, 1 normalize
+        public int volumeTargetLufsMilli = -14000;
+        public boolean volumeLimiter = true;
+        // Step 18 Fade: audioFade routes the queue job
+        // to FadeEngine (linear/exponential/smooth
+        // curves, streaming holdback). trimStartMs is
+        // the Fade-this-part seed.
+        public boolean audioFade = false;
+        public int fadeInMs = 3000;
+        public int fadeOutMs = 3000;
+        public int fadeCurve = Logic.FADE_CURVE_SMOOTH;
+        // Step 19 Cover: coverTag routes the queue job
+        // to CoverTagEngine (M4A covr / MP3 APIC / Opus
+        // picture comment, no re-encode direct; other
+        // formats convert first in the same job). The
+        // staged square JPEG lives in app-private files;
+        // only its path rides the spec.
+        public boolean coverTag = false;
+        public int coverFormat = 0;
+        public int coverConvertFormat = -1;
+        public String coverImagePath = null;
+        public boolean coverRemove = false;
+        public String coverTitle = null;
+        public String coverArtist = null;
+        public String coverAlbum = null;
+        public String coverYear = null;
+        public String coverGenre = null;
+        public String coverTrack = null;
+        // Step 20 Ringtone: audioRingtone routes the
+        // queue job to RingtoneEngine (trim + optional
+        // fade). ringtoneType 0 = save only, else
+        // RingtoneManager type 1/2/4 set after the
+        // verified save, read-back claimed only.
+        public boolean audioRingtone = false;
+        public int ringtoneType = 0;
+        public String ringtoneName = null;
+        public boolean ringtoneFade = true;
+
+        /** Output video mime from the codec choice. */
+        public String videoMime() {
+            return av1 ? MimeTypes.VIDEO_AV1
+                : h265 ? MimeTypes.VIDEO_H265 : MimeTypes.VIDEO_H264;
+        }
+
+        /** 0 H.264, 1 H.265, 2 AV1 (planner/time maths). */
+        public int codecCode() {
+            return av1 ? 2 : h265 ? 1 : 0;
+        }
 
         public JobSpec copy() {
             JobSpec s = new JobSpec();
@@ -89,11 +215,75 @@ public final class Engine {
             s.speed = speed; s.volumePercent = volumePercent;
             s.cropToFit = cropToFit;
             s.aspect = aspect; s.fitMode = fitMode;
-            s.panX = panX; s.panY = panY;
+            s.panX = panX; s.panY = panY; s.cropScale = cropScale;
             s.losslessTrim = losslessTrim;
             s.remux = remux; s.audioCopy = audioCopy;
             s.softwareDecoder = softwareDecoder; s.hdrSdr = hdrSdr;
             s.platformName = platformName; s.neverBigger = neverBigger;
+            s.audioPassthrough = audioPassthrough; s.sourceFps = sourceFps;
+            s.av1 = av1; s.hdrKeep = hdrKeep;
+            s.exactLimit = exactLimit; s.vbr = vbr;
+            s.trimOptimization = trimOptimization;
+            s.mergeInputs = mergeInputs == null ? null
+                : new ArrayList<>(mergeInputs);
+            s.mergeCanvas = mergeCanvas; s.mergeFit = mergeFit;
+            s.mergeResultNote = mergeResultNote;
+            if (speedSegments != null) {
+                s.speedSegments = new long[speedSegments.length][];
+                for (int i = 0; i < speedSegments.length; i++) {
+                    s.speedSegments[i] = speedSegments[i] == null
+                        ? null : speedSegments[i].clone();
+                }
+            }
+            s.expectedOutputBytes = expectedOutputBytes;
+            s.resizeMode = resizeMode;
+            s.exactDimensions = exactDimensions;
+            s.resultNote = resultNote;
+            s.extractFormat = extractFormat;
+            s.extractTrack = extractTrack;
+            s.extractTitle = extractTitle;
+            s.extractArtist = extractArtist;
+            s.cutMode = cutMode;
+            s.edgeFadeMs = edgeFadeMs;
+            s.audioMerge = audioMerge;
+            s.audioJoinMode = audioJoinMode;
+            s.audioJoinMs = audioJoinMs;
+            s.audioLoudness = audioLoudness;
+            s.audioRate = audioRate;
+            s.audioChannels = audioChannels;
+            s.convertFormat = convertFormat;
+            s.convertTitle = convertTitle;
+            s.convertArtist = convertArtist;
+            s.audioSpeed = audioSpeed;
+            s.pitchSemitones = pitchSemitones;
+            s.audioCompress = audioCompress;
+            s.compressPreset = compressPreset;
+            s.compressTargetBytes = compressTargetBytes;
+            s.aacProfile = aacProfile;
+            s.monoDownmix = monoDownmix;
+            s.audioVolume = audioVolume;
+            s.volumeMode = volumeMode;
+            s.volumeTargetLufsMilli = volumeTargetLufsMilli;
+            s.volumeLimiter = volumeLimiter;
+            s.audioFade = audioFade;
+            s.fadeInMs = fadeInMs;
+            s.fadeOutMs = fadeOutMs;
+            s.fadeCurve = fadeCurve;
+            s.coverTag = coverTag;
+            s.coverFormat = coverFormat;
+            s.coverConvertFormat = coverConvertFormat;
+            s.coverImagePath = coverImagePath;
+            s.coverRemove = coverRemove;
+            s.coverTitle = coverTitle;
+            s.coverArtist = coverArtist;
+            s.coverAlbum = coverAlbum;
+            s.coverYear = coverYear;
+            s.coverGenre = coverGenre;
+            s.coverTrack = coverTrack;
+            s.audioRingtone = audioRingtone;
+            s.ringtoneType = ringtoneType;
+            s.ringtoneName = ringtoneName;
+            s.ringtoneFade = ringtoneFade;
             return s;
         }
     }
@@ -104,6 +294,13 @@ public final class Engine {
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile Transformer transformer;
     private volatile boolean cancelled;
+    private volatile Runnable poller;
+    // Quarantine: a force-stopped Transformer whose callback has
+    // not fired yet. No new export starts until it answers or a
+    // bounded wait expires, so two Transformers never run codecs
+    // at the same time (forensic D-04).
+    private volatile boolean orphanActive;
+    private volatile boolean orphanCallbackSeen;
 
     public Engine(Context context) {
         this.context = context.getApplicationContext();
@@ -119,7 +316,38 @@ public final class Engine {
         });
     }
 
-    public boolean wasCancelled() { return cancelled; }
+
+    /** Called once when a fresh job starts. Attempts inside the
+     *  job never reset the flag, so a Cancel pressed between
+     *  attempts (or before the encoder starts) is never lost. */
+    public void beginJob() {
+        cancelled = false;
+        // Never discard the only reference to a live orphan.
+        if (!orphanActive) transformer = null;
+    }
+
+    /** Force-stop the current export and quarantine it until its
+     *  callback fires. Safe to call from the background thread. */
+    private void forceStop(java.util.concurrent.atomic
+            .AtomicReference<Boolean> done) {
+        if (done != null) done.set(true);
+        Runnable p = poller;
+        poller = null;
+        if (p != null) main.removeCallbacks(p);
+        final Transformer t = transformer;
+        if (t == null) return;
+        orphanActive = true;
+        orphanCallbackSeen = false;
+        main.post(() -> {
+            try { t.cancel(); } catch (Exception ignored) {}
+        });
+    }
+
+    private void orphanAnswered() {
+        orphanCallbackSeen = true;
+        orphanActive = false;
+        if (transformer != null && cancelled) transformer = null;
+    }
 
     /**
      * Blocking run, call from a background thread. Transformer itself is
@@ -128,7 +356,20 @@ public final class Engine {
      */
     public File run(JobSpec spec, File output, ProgressListener listener)
             throws Exception {
-        cancelled = false;
+        if (cancelled) throw new Exception("Cancelled");
+        long orphanDeadline = System.currentTimeMillis() + 10_000;
+        while (!Logic.engineReuseAllowed(orphanActive,
+                orphanCallbackSeen)) {
+            if (cancelled) throw new Exception("Cancelled");
+            if (System.currentTimeMillis() > orphanDeadline) {
+                throw new Exception(
+                    "Previous job is still stopping. "
+                        + "Try again in a moment.");
+            }
+            Thread.sleep(100);
+        }
+        orphanActive = false;
+        orphanCallbackSeen = false;
         if (output.exists() && !output.delete()) {
             throw new Exception("Could not prepare output file.");
         }
@@ -145,11 +386,40 @@ public final class Engine {
             }
         });
 
-        // Generous ceiling so a stuck encoder cannot hang the queue forever.
-        if (!latch.await(2, TimeUnit.HOURS)) {
-            cancel();
-            throw new Exception("Compression timed out.");
+        // Generous ceiling so a stuck encoder cannot hang the queue
+        // forever. Cancel watchdog: Transformer.cancel() normally
+        // reports through onError, but if a codec never answers,
+        // the job must still stop instead of hanging at 1%.
+        long deadline = System.currentTimeMillis()
+            + 2L * 3600 * 1000;
+        long cancelSeenAt = 0;
+        try {
+            while (!latch.await(250, TimeUnit.MILLISECONDS)) {
+                long now = System.currentTimeMillis();
+                if (cancelled && cancelSeenAt == 0) {
+                    cancelSeenAt = now;
+                }
+                int decision = Logic.engineWaitDecision(cancelled,
+                    cancelSeenAt, now, deadline);
+                if (decision == Logic.ENGINE_THROW_CANCELLED) {
+                    throw new Exception("Cancelled");
+                }
+                if (decision == Logic.ENGINE_THROW_TIMEOUT) {
+                    throw new Exception("Compression timed out.");
+                }
+            }
+        } catch (Exception e) {
+            // Cancel watchdog / timeout / interrupt: stop the
+            // Transformer and its poller, quarantine the orphan.
+            forceStop(done);
+            throw e;
         }
+        Runnable finishedPoller = poller;
+        poller = null;
+        if (finishedPoller != null) {
+            main.removeCallbacks(finishedPoller);
+        }
+        transformer = null;
         if (failure.get() != null) throw failure.get();
         if (cancelled) throw new Exception("Cancelled");
         return output;
@@ -160,6 +430,12 @@ public final class Engine {
                              CountDownLatch latch,
                              AtomicReference<Exception> failure,
                              AtomicReference<Boolean> done) {
+        if (cancelled) {
+            done.set(true);
+            failure.set(new Exception("Cancelled"));
+            latch.countDown();
+            return;
+        }
         MediaItem.Builder mediaItem = new MediaItem.Builder().setUri(spec.input);
         if (spec.trimStartMs > 0 || spec.trimEndMs > 0) {
             MediaItem.ClippingConfiguration.Builder clip =
@@ -204,7 +480,7 @@ public final class Engine {
                     // coordinates, -1..1, y up.
                     int[] rect = Logic.cropRect(spec.sourceWidth,
                         spec.sourceHeight, spec.aspect,
-                        spec.panX, spec.panY);
+                        spec.panX, spec.panY, spec.cropScale);
                     if (rect[2] < spec.sourceWidth
                             || rect[3] < spec.sourceHeight) {
                         float left = -1f + 2f * rect[0]
@@ -223,16 +499,23 @@ public final class Engine {
                             spec.targetHeight,
                             Presentation.LAYOUT_SCALE_TO_FIT));
                 }
-            } else {
+            } else if (Logic.needsPresentation(spec.targetWidth,
+                    spec.targetHeight, spec.sourceWidth,
+                    spec.sourceHeight, spec.aspect, spec.cropToFit)) {
                 // Exact even size, aspect preserved by encodeSize.
+                // v1.11.9: same-size jobs add NO GL effect at all;
+                // the hardware encoder path stays clean/fast.
                 videoEffects.add(Presentation.createForWidthAndHeight(
                     spec.targetWidth, spec.targetHeight,
-                    spec.cropToFit
+                    (spec.cropToFit
+                        || spec.resizeMode == Logic.RESIZE_CROP)
                         ? Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
                         : Presentation.LAYOUT_SCALE_TO_FIT));
             }
         }
-        if (spec.frameRate > 0 && !spec.removeVideo) {
+        if (spec.frameRate > 0 && !spec.removeVideo
+                && (spec.sourceFps <= 0
+                    || spec.frameRate < spec.sourceFps)) {
             // EditedMediaItem.setFrameRate is ignored for video inputs,
             // so real frame dropping does the framerate reduction.
             videoEffects.add(
@@ -241,9 +524,45 @@ public final class Engine {
         if (spec.volumePercent != 100 && !spec.mute) {
             audioProcessors.add(new VolumeProcessor(spec.volumePercent / 100f));
         }
-        if (spec.speed != 1f) {
+        if (spec.monoDownmix && !spec.mute) {
+            // Step 16 Voice/Smallest: real mono downmix in
+            // the pipeline (Media3 ChannelMixing), constant
+            // power so loudness stays honest. Matrices for
+            // every plausible input count; mono input has
+            // no matrix and passes through unchanged.
+            androidx.media3.common.audio
+                .ChannelMixingAudioProcessor mixer =
+                new androidx.media3.common.audio
+                    .ChannelMixingAudioProcessor();
+            for (int in = 2; in <= 8; in++) {
+                mixer.putChannelMixingMatrix(
+                    androidx.media3.common.audio
+                        .ChannelMixingMatrix
+                        .createForConstantPower(in, 1));
+            }
+            audioProcessors.add(mixer);
+        }
+        // Step 08: video speed on the current Media3 API.
+        // EditedMediaItem.setSpeed(SpeedParameters) with a
+        // segment SpeedProvider keeps audio/video in sync
+        // across before/part/after and maintains pitch
+        // (official Media3 1.11 speed API; Sonic is the
+        // pitch engine underneath). Audio-only speed keeps
+        // the proven legacy Sonic path below.
+        boolean speedPlan = spec.speedSegments != null
+            && spec.speedSegments.length > 0
+            && !spec.removeVideo;
+        if ((spec.speed != 1f || spec.pitchSemitones != 0)
+                && !speedPlan) {
+            // Streaming Sonic in the Transformer pipeline:
+            // audio is processed in chunks, never loaded
+            // whole (Step 15 long-audiobook rule). Speed
+            // keeps pitch; pitch factor 2^(n/12) shifts
+            // voice without changing length.
             SonicAudioProcessor sonic = new SonicAudioProcessor();
-            sonic.setSpeed(spec.speed);
+            sonic.setSpeed(Logic.clampSpeed(spec.speed));
+            sonic.setPitch(Logic.pitchFactor(
+                spec.pitchSemitones));
             audioProcessors.add(sonic);
             if (!spec.removeVideo) videoEffects.add(new SpeedChangeEffect(spec.speed));
         }
@@ -251,6 +570,24 @@ public final class Engine {
         EditedMediaItem.Builder edited = new EditedMediaItem.Builder(mediaItem.build())
             .setRemoveAudio(spec.mute)
             .setRemoveVideo(spec.removeVideo);
+        if (speedPlan) {
+            final long[][] segments = spec.speedSegments;
+            SpeedProvider provider = new SpeedProvider() {
+                @Override public float getSpeed(long timeUs) {
+                    return Logic.speedMilliAtMs(segments,
+                        Math.max(0, timeUs / 1000)) / 1000f;
+                }
+                @Override public long getNextSpeedChangeTimeUs(
+                        long timeUs) {
+                    long next = Logic.speedNextChangeMs(segments,
+                        Math.max(0, timeUs / 1000));
+                    return next < 0
+                        ? androidx.media3.common.C.TIME_UNSET
+                        : next * 1000;
+                }
+            };
+            edited.setSpeed(new SpeedParameters(provider, true));
+        }
         if (spec.frameRate > 0 && !spec.removeVideo) {
             edited.setFrameRate(spec.frameRate);
         }
@@ -259,7 +596,7 @@ public final class Engine {
         }
 
         int safeVideoBitrate = spec.removeVideo ? spec.videoBitrate
-            : encoderSafeBitrate(spec.h265,
+            : encoderSafeBitrate(spec.videoMime(),
                 Logic.clampVideoBitrate(spec.videoBitrate,
                 spec.targetWidth > 0 ? spec.targetWidth
                     : spec.sourceWidth,
@@ -276,14 +613,25 @@ public final class Engine {
                 // Missing device data falls back to Media3 defaults.
                 .setEnableCodecDbLite(true)
                 .setRequestedAudioEncoderSettings(
-                    new AudioEncoderSettings.Builder()
-                        .setBitrate(safeAudioBitrate).build());
+                    audioEncoderSettings(spec,
+                        safeAudioBitrate));
         if (safeVideoBitrate > 0 && !spec.removeVideo) {
             // Capped operating rate: Media3 otherwise requests an
             // unbounded rate some Qualcomm encoders reject outright.
             delegateBuilder.setRequestedVideoEncoderSettings(
                 new VideoEncoderSettings.Builder()
                     .setBitrate(safeVideoBitrate)
+                    // Step 01: Quality mode VBR for best quality
+                    // per bit; exact/platform target mode CBR,
+                    // which holds the requested bitrate far
+                    // tighter and protects the size promise.
+                    // Official: VideoEncoderSettings.BitrateMode
+                    // (developer.android.com).
+                    .setBitrateMode(spec.vbr
+                        ? android.media.MediaCodecInfo
+                            .EncoderCapabilities.BITRATE_MODE_VBR
+                        : android.media.MediaCodecInfo
+                            .EncoderCapabilities.BITRATE_MODE_CBR)
                     .setEncoderPerformanceParameters(30,
                         androidx.media3.common.C
                             .MEDIA_CODEC_PRIORITY_NON_REALTIME)
@@ -295,7 +643,7 @@ public final class Engine {
         DefaultEncoderFactory encoderFactory = delegateBuilder.build();
 
         ProgressHolder holder = new ProgressHolder();
-        Runnable poller = new Runnable() {
+        Runnable pollerRunnable = new Runnable() {
             @Override public void run() {
                 if (done.get()) return;
                 Transformer t = transformer;
@@ -305,19 +653,41 @@ public final class Engine {
                         && listener != null) {
                     listener.onProgress(Math.max(0, Math.min(100, holder.progress)));
                 }
-                main.postDelayed(this, 400);
+                if (poller == this) main.postDelayed(this, 400);
             }
         };
 
-        Transformer t = new Transformer.Builder(context)
-            .setVideoMimeType(spec.h265 ? MimeTypes.VIDEO_H265 : MimeTypes.VIDEO_H264)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
+        poller = pollerRunnable;
+        Transformer.Builder tb = new Transformer.Builder(context)
+            .setVideoMimeType(spec.videoMime());
+        // Step 06 Exact cut: official Media3 trim optimization
+        // (experimentalSetTrimOptimizationEnabled, developer.
+        // android.com Transformer.Builder): transcode as little
+        // as possible at the cut edge, transmux the rest;
+        // single-asset MP4 only, no effects guarantee. When
+        // segments cannot stitch, Media3 itself falls back to
+        // unoptimized full export; optimizationResult says so.
+        if (spec.trimOptimization) {
+            tb.experimentalSetTrimOptimizationEnabled(true);
+        }
+        // v1.11.9: forcing AAC mime re-encodes audio every job.
+        // When source is AAC and no audio edit/bitrate squeeze is
+        // needed, leave mime unset so Media3 transmuxes (copies)
+        // audio while video encodes. Official Transformer
+        // transmuxing behaviour, checked 2026-12-30.
+        if (!spec.audioPassthrough || !audioProcessors.isEmpty()) {
+            tb.setAudioMimeType(MimeTypes.AUDIO_AAC);
+        }
+        Transformer t = tb
             .setEncoderFactory(encoderFactory)
             .addListener(new Transformer.Listener() {
                 @Override
                 public void onCompleted(Composition composition,
                                         ExportResult result) {
+                    lastOptimizationResult =
+                        result.optimizationResult;
                     done.set(true);
+                    orphanAnswered();
                     latch.countDown();
                 }
                 @Override
@@ -335,7 +705,9 @@ public final class Engine {
                         + " softwareDecoder=" + spec.softwareDecoder
                         + " chain=" + chain, exception);
                     failure.set(new Exception(Logic.exportErrorMessage(
-                        exception.getErrorCodeName(), chain), exception));
+                        exception.getErrorCodeName(), chain,
+                        spec.removeVideo), exception));
+                    orphanAnswered();
                     latch.countDown();
                 }
             })
@@ -360,13 +732,19 @@ public final class Engine {
         // safest retries instead of failing frame processing.
         Composition composition = new Composition.Builder(
                 new EditedMediaItemSequence.Builder(edited.build()).build())
+            // Step 01 HDR choice: keep HDR when the owner chose
+            // it (official HDR_MODE_KEEP_HDR, falls back to
+            // tone-map when the phone cannot edit HDR), else
+            // tone-map to SDR. Safest retries force SDR.
             .setHdrMode(spec.hdrSdr
                 ? Composition.HDR_MODE_EXPERIMENTAL_FORCE_INTERPRET_HDR_AS_SDR
-                : Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+                : spec.hdrKeep
+                    ? Composition.HDR_MODE_KEEP_HDR
+                    : Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
             .build();
         t.start(composition, output.getAbsolutePath());
         if (listener != null) listener.onProgress(0);
-        main.postDelayed(poller, 400);
+        main.postDelayed(pollerRunnable, 400);
     }
 
     /**
@@ -436,10 +814,16 @@ public final class Engine {
      *  range for the mime type, queried from MediaCodecList.
      *  Encoders reject configure() outside their range. */
     public static int encoderSafeBitrate(boolean h265, int bitrate) {
-        if (bitrate <= 0) return bitrate;
-        String mime = h265 ? MimeTypes.VIDEO_H265
-            : MimeTypes.VIDEO_H264;
-        int lo = 0, hi = Integer.MAX_VALUE;
+        return encoderSafeBitrate(h265 ? MimeTypes.VIDEO_H265
+            : MimeTypes.VIDEO_H264, bitrate);
+    }
+
+    public static int encoderSafeBitrate(String mime, int bitrate) {
+        if (bitrate <= 0 || mime == null) return bitrate;
+        // Ceiling only: the lowest upper bound across encoders,
+        // so whichever encoder Media3 picks accepts the bitrate.
+        // Never raise above the plan (D-16, re-audit F-4).
+        int ceiling = Integer.MAX_VALUE;
         try {
             android.media.MediaCodecList list = new android.media
                 .MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
@@ -453,16 +837,16 @@ public final class Engine {
                             && caps.getVideoCapabilities() != null) {
                         android.util.Range<Integer> r = caps
                             .getVideoCapabilities().getBitrateRange();
-                        if (r != null) {
-                            lo = Math.max(lo, r.getLower());
-                            hi = Math.min(hi, r.getUpper());
+                        if (r != null && r.getUpper() > 0) {
+                            ceiling = Math.min(ceiling,
+                                r.getUpper());
                         }
                     }
                 }
             }
         } catch (Exception ignored) {}
-        if (hi < lo) return bitrate;
-        return Math.max(lo, Math.min(hi, bitrate));
+        if (ceiling == Integer.MAX_VALUE) return bitrate;
+        return Math.min(ceiling, bitrate);
     }
 
     private static int cachedMaxAac = -1;
@@ -474,7 +858,9 @@ public final class Engine {
      */
     public static int maxAacBitrate() {
         if (cachedMaxAac > 0) return cachedMaxAac;
-        int best = 192_000;
+        // Guaranteed cap: lowest upper bound across AAC
+        // encoders; unknown stays 0, never invented (D-16/F-4).
+        int best = Integer.MAX_VALUE;
         try {
             android.media.MediaCodecList list = new android.media
                 .MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
@@ -487,13 +873,14 @@ public final class Engine {
                     if (caps != null && caps.getAudioCapabilities() != null) {
                         android.util.Range<Integer> range = caps
                             .getAudioCapabilities().getBitrateRange();
-                        if (range != null) {
-                            best = Math.max(best, range.getUpper());
+                        if (range != null && range.getUpper() > 0) {
+                            best = Math.min(best, range.getUpper());
                         }
                     }
                 }
             }
         } catch (Exception ignored) {}
+        if (best == Integer.MAX_VALUE) best = 0;
         cachedMaxAac = Math.min(Logic.MAX_AUDIO_BITRATE, best);
         return cachedMaxAac;
     }
@@ -516,56 +903,103 @@ public final class Engine {
         return found;
     }
 
-    /** Real encoder capability summary for Smart Best. Queries
-     *  supported size, frame rate, bitrate range and, on API 29+,
-     *  performance points. Empty fields stay honest. */
-    public static String encoderCapabilitySummary(boolean h265,
-                                                  int width, int height,
-                                                  int fps) {
-        String mime = h265 ? MimeTypes.VIDEO_H265
-            : MimeTypes.VIDEO_H264;
-        int maxW = 0, maxH = 0, maxFps = 0, minK = 0, maxK = 0;
-        boolean perf = false;
+    private static Boolean cachedAv1Hw;
+
+    /**
+     * True only when this phone has a HARDWARE AV1 encoder
+     * (official MediaCodecList + isHardwareAccelerated check,
+     * developer.android.com media sharing guide). A software
+     * AV1 encoder is never offered: it would be painfully slow
+     * and hot. API 29+ for isHardwareAccelerated.
+     */
+    public static boolean hasAv1HardwareEncoder() {
+        if (cachedAv1Hw != null) return cachedAv1Hw;
+        boolean found = false;
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                android.media.MediaCodecList list = new android.media
+                    .MediaCodecList(
+                        android.media.MediaCodecList.REGULAR_CODECS);
+                for (android.media.MediaCodecInfo info
+                        : list.getCodecInfos()) {
+                    if (!info.isEncoder()) continue;
+                    if (!info.isHardwareAccelerated()) continue;
+                    for (String type : info.getSupportedTypes()) {
+                        if (MimeTypes.VIDEO_AV1.equals(type)) {
+                            found = true;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        cachedAv1Hw = found;
+        return found;
+    }
+
+
+    /** Requested audio settings: bitrate always, AAC
+     *  profile only when the plan names one (Step 16:
+     *  LC = 2, HE = 5, official CodecProfileLevel values
+     *  through Media3 AudioEncoderSettings.setProfile). */
+    static AudioEncoderSettings audioEncoderSettings(
+            JobSpec spec, int safeAudioBitrate) {
+        AudioEncoderSettings.Builder builder =
+            new AudioEncoderSettings.Builder()
+                .setBitrate(safeAudioBitrate);
+        if (spec.aacProfile == Logic.AAC_PROFILE_LC
+                || spec.aacProfile == Logic.AAC_PROFILE_HE) {
+            builder.setProfile(spec.aacProfile);
+        }
+        return builder.build();
+    }
+
+    private static Boolean cachedHeAac;
+
+    /**
+     * True only when an AAC encoder on this phone really
+     * lists the HE-AAC profile (official MediaCodecList +
+     * CodecCapabilities.profileLevels, AACObjectHE).
+     * Unknown means not offered, never guessed.
+     */
+    public static boolean hasHeAacEncoder() {
+        if (cachedHeAac != null) return cachedHeAac;
+        boolean found = false;
         try {
-            android.media.MediaCodecList list = new android.media
-                .MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
-            for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
+            android.media.MediaCodecList list =
+                new android.media.MediaCodecList(
+                    android.media.MediaCodecList
+                        .REGULAR_CODECS);
+            for (android.media.MediaCodecInfo info
+                    : list.getCodecInfos()) {
                 if (!info.isEncoder()) continue;
-                for (String type : info.getSupportedTypes()) {
-                    if (!mime.equals(type)) continue;
-                    android.media.MediaCodecInfo.CodecCapabilities caps =
-                        info.getCapabilitiesForType(type);
-                    if (caps == null || caps.getVideoCapabilities() == null) {
+                for (String type
+                        : info.getSupportedTypes()) {
+                    if (!MimeTypes.AUDIO_AAC.equals(type)) {
                         continue;
                     }
-                    android.media.MediaCodecInfo.VideoCapabilities vc =
-                        caps.getVideoCapabilities();
-                    if (vc.getSupportedWidths() != null) {
-                        maxW = Math.max(maxW, vc.getSupportedWidths().getUpper());
+                    android.media.MediaCodecInfo
+                        .CodecCapabilities caps =
+                        info.getCapabilitiesForType(type);
+                    if (caps == null
+                            || caps.profileLevels == null) {
+                        continue;
                     }
-                    if (vc.getSupportedHeights() != null) {
-                        maxH = Math.max(maxH, vc.getSupportedHeights().getUpper());
-                    }
-                    if (vc.getSupportedFrameRates() != null) {
-                        maxFps = Math.max(maxFps,
-                            vc.getSupportedFrameRates().getUpper());
-                    }
-                    if (vc.getBitrateRange() != null) {
-                        int lo = vc.getBitrateRange().getLower() / 1000;
-                        int hi = vc.getBitrateRange().getUpper() / 1000;
-                        minK = minK == 0 ? lo : Math.min(minK, lo);
-                        maxK = Math.max(maxK, hi);
-                    }
-                    if (android.os.Build.VERSION.SDK_INT >= 29
-                            && vc.getSupportedPerformancePoints() != null
-                            && !vc.getSupportedPerformancePoints().isEmpty()) {
-                        perf = true;
+                    for (android.media.MediaCodecInfo
+                            .CodecProfileLevel level
+                            : caps.profileLevels) {
+                        if (level.profile
+                                == android.media
+                                    .MediaCodecInfo
+                                    .CodecProfileLevel
+                                    .AACObjectHE) {
+                            found = true;
+                        }
                     }
                 }
             }
         } catch (Exception ignored) {}
-        return Logic.capabilityNote(h265, maxW, maxH, maxFps,
-            minK, maxK, perf);
+        cachedHeAac = found;
+        return found;
     }
 
     /** Flattened cause chain so the real failing stage is visible. */
@@ -589,28 +1023,45 @@ public final class Engine {
     static final class VolumeProcessor extends BaseAudioProcessor {
         private final float gain;
         private boolean pcm16;
+        private boolean pcmFloat;
         VolumeProcessor(float gain) { this.gain = gain; }
         @Override
         protected AudioFormat onConfigure(AudioFormat input) {
-            // C.ENCODING_PCM_16BIT == 2
+            // C.ENCODING_PCM_16BIT == 2, C.ENCODING_PCM_FLOAT == 4
             pcm16 = input.encoding == 2;
+            pcmFloat = input.encoding == 4;
             return input;
         }
-        @Override public boolean isActive() { return pcm16 && gain != 1f; }
+        @Override public boolean isActive() {
+            return (pcm16 || pcmFloat) && gain != 1f;
+        }
         @Override public void queueInput(java.nio.ByteBuffer input) {
             int remaining = input.remaining();
             java.nio.ByteBuffer out = replaceOutputBuffer(remaining);
             java.nio.ByteOrder order = input.order();
             input.order(java.nio.ByteOrder.LITTLE_ENDIAN);
             out.order(java.nio.ByteOrder.LITTLE_ENDIAN);
-            while (input.remaining() >= 2) {
-                int sample = input.getShort();
-                int scaled = Math.round(sample * gain);
-                if (scaled > Short.MAX_VALUE) scaled = Short.MAX_VALUE;
-                if (scaled < Short.MIN_VALUE) scaled = Short.MIN_VALUE;
-                out.putShort((short) scaled);
+            if (pcmFloat) {
+                while (input.remaining() >= 4) {
+                    float scaled = input.getFloat() * gain;
+                    if (scaled > 1f) scaled = 1f;
+                    if (scaled < -1f) scaled = -1f;
+                    out.putFloat(scaled);
+                }
+            } else {
+                while (input.remaining() >= 2) {
+                    int sample = input.getShort();
+                    int scaled = Math.round(sample * gain);
+                    if (scaled > Short.MAX_VALUE) {
+                        scaled = Short.MAX_VALUE;
+                    }
+                    if (scaled < Short.MIN_VALUE) {
+                        scaled = Short.MIN_VALUE;
+                    }
+                    out.putShort((short) scaled);
+                }
             }
-            if (input.hasRemaining()) out.put(input.get());
+            while (input.hasRemaining()) out.put(input.get());
             input.order(order);
             out.flip();
         }
@@ -624,6 +1075,14 @@ public final class Engine {
      * nearest keyframe, which is the honest price of lossless.
      * Blocking, call off the main thread.
      */
+    public volatile String lastStreamCopyNote = "";
+    /** Step 06: real first/last video sample times of the last
+     *  stream copy, so Fast mode can show its true start. */
+    public volatile long lastStreamCopyRealStartMs = -1;
+    public volatile long lastStreamCopyRealEndMs = -1;
+    /** Step 06: ExportResult.optimizationResult of last export. */
+    public volatile int lastOptimizationResult = -1;
+
     public File runLosslessTrim(Uri input, long startMs, long endMs,
                                 File output,
                                 ProgressListener listener)
@@ -643,7 +1102,7 @@ public final class Engine {
                               ProgressListener listener,
                               boolean includeVideo)
             throws Exception {
-        cancelled = false;
+        if (cancelled) throw new Exception("Cancelled");
         if (output.exists() && !output.delete()) {
             throw new Exception("Could not prepare output file.");
         }
@@ -723,21 +1182,56 @@ public final class Engine {
             long spanUs = Math.max(1, endUs - startMs * 1000);
             boolean wroteVideo = false;
             boolean wroteAudio = false;
+            lastStreamCopyRealStartMs = -1;
+            lastStreamCopyRealEndMs = -1;
+            long lastVideoPts = -1, lastAudioPts = -1;
+            int extraTracks = Math.max(0, extractor.getTrackCount()
+                - (videoTrack >= 0 ? 1 : 0)
+                - (audioTrack >= 0 ? 1 : 0));
+            lastStreamCopyNote = extraTracks > 0
+                ? "Extra tracks in the original were not copied."
+                : "";
+            boolean videoPastEnd = !includeVideo;
+            boolean audioPastEnd = audioTrack < 0;
             while (!cancelled) {
                 int track = extractor.getSampleTrackIndex();
                 if (track < 0) break;
                 long ptsUs = extractor.getSampleTime();
-                if (ptsUs > endUs) break;
+                if (ptsUs > endUs) {
+                    // Step 06: one track running past the end
+                    // must not drop the other track's in-range
+                    // samples (B-frame / audio interleave).
+                    if (track == videoTrack) videoPastEnd = true;
+                    if (track == audioTrack) audioPastEnd = true;
+                    if (videoPastEnd && audioPastEnd) break;
+                    extractor.advance();
+                    continue;
+                }
                 info.offset = 0;
                 info.size = extractor.readSampleData(buffer, 0);
                 if (info.size < 0) break;
                 if (offsetUs < 0) offsetUs = ptsUs;
-                info.presentationTimeUs = Math.max(0, ptsUs - offsetUs);
+                long outPts = Math.max(0, ptsUs - offsetUs);
+                // Monotonic PTS per track, no duplicate 0 (D-17).
+                if (track == videoTrack) {
+                    outPts = Math.max(outPts, lastVideoPts + 1);
+                    lastVideoPts = outPts;
+                } else {
+                    outPts = Math.max(outPts, lastAudioPts + 1);
+                    lastAudioPts = outPts;
+                }
+                info.presentationTimeUs = outPts;
                 info.flags = extractor.getSampleFlags();
                 muxer.writeSampleData(
                     track == videoTrack ? outVideo : outAudio,
                     buffer, info);
-                if (track == videoTrack) wroteVideo = true;
+                if (track == videoTrack) {
+                    wroteVideo = true;
+                    if (lastStreamCopyRealStartMs < 0) {
+                        lastStreamCopyRealStartMs = ptsUs / 1000;
+                    }
+                    lastStreamCopyRealEndMs = ptsUs / 1000;
+                }
                 if (track == audioTrack) wroteAudio = true;
                 if (listener != null && endUs != Long.MAX_VALUE) {
                     int pct = (int) Math.max(0, Math.min(100,
@@ -748,7 +1242,17 @@ public final class Engine {
             }
             if (cancelled) throw new Exception("Cancelled");
             if ((includeVideo ? !wroteVideo : !wroteAudio)
-                    || output.length() <= 0) {
+                    || (audioTrack >= 0 && !wroteAudio)) {
+                throw new Exception(
+                    "Stream copy produced no output.");
+            }
+            // Stop (finalize) the muxer before accepting; a
+            // finalize failure must fail the copy, not be
+            // swallowed after success was already reported.
+            muxer.stop();
+            muxer.release();
+            muxer = null;
+            if (output.length() <= 0) {
                 throw new Exception(
                     "Stream copy produced no output.");
             }
@@ -762,62 +1266,4 @@ public final class Engine {
             extractor.release();
         }
     }
-
-    /**
-     * Genuine GIF creation: extract real frames from the video and
-     * encode them with GifEncoder. Blocking, call off the main thread.
-     */
-    public File runGif(Uri input, long startMs, int durationSec, int fps,
-                       int maxWidth, int srcW, int srcH, File output,
-                       ProgressListener listener) throws Exception {
-        return runGif(input, startMs,
-            startMs + durationSec * 1000L, fps, maxWidth, srcW, srcH,
-            256, false, output, listener);
-    }
-
-    /** GIF with exact end trim, colour count and dithering. */
-    public File runGif(Uri input, long startMs, long endMs, int fps,
-                       int maxWidth, int srcW, int srcH, int colors,
-                       boolean dither, File output,
-                       ProgressListener listener) throws Exception {
-        cancelled = false;
-        final long[] times = Logic.gifFrameTimesRange(startMs, endMs,
-            fps);
-        final int[] size = Logic.gifSize(srcW, srcH, maxWidth);
-        final int w = size[0], h = size[1];
-        try (java.io.FileOutputStream out = new java.io.FileOutputStream(output)) {
-            GifEncoder.encode(out, w, h, times.length,
-                Logic.gifDelayCs(fps),
-                index -> {
-                    if (cancelled) return null;
-                    android.graphics.Bitmap frame =
-                        Store.frameAt(context, input, times[index], w);
-                    if (frame == null) {
-                        // Hold the previous moment rather than failing the
-                        // whole GIF for one unreadable frame.
-                        frame = Store.frameAt(context, input,
-                            Math.max(0, times[index] - 500), w);
-                    }
-                    if (frame == null) return null;
-                    android.graphics.Bitmap exact = frame;
-                    if (frame.getWidth() != w || frame.getHeight() != h) {
-                        exact = android.graphics.Bitmap.createScaledBitmap(
-                            frame, w, h, true);
-                    }
-                    int[] pixels = new int[w * h];
-                    exact.getPixels(pixels, 0, w, 0, 0, w, h);
-                    if (exact != frame) exact.recycle();
-                    frame.recycle();
-                    if (listener != null) {
-                        listener.onProgress(
-                            (index + 1) * 100 / times.length);
-                    }
-                    return pixels;
-                }, colors, dither);
-        }
-        if (cancelled) throw new Exception("Cancelled");
-        if (output.length() <= 0) throw new Exception("GIF came out empty.");
-        return output;
-    }
-
 }
