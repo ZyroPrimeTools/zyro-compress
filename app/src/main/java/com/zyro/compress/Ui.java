@@ -2524,10 +2524,10 @@ public final class Ui {
                     for(int i=0;i<4;i++) frr(canvas,5.4f+i*3.7f,12-bh[i]/2,8f+i*3.7f,12+bh[i]/2,1.3f,bc[i]);
                     break; }
                 case "platform":
-                    frr(canvas,3,5,21,19,4.5f,0xFF0E9F8A);
-                    fpoly(canvas,0xFFFFFFFF,9.6f,8.8f,15.6f,12,9.6f,15.2f);
-                    fc(canvas,18.6f,18.6f,4.3f,0xFF1B7FD4);
-                    spath(canvas,polyPath(16.7f,18.7f,18.1f,20.1f,20.7f,17.1f),0xFFFFFFFF,1.7f); break;
+                    frr(canvas,3,5,21,19,4.5f,0xFF2F7CF6);
+                    fpoly(canvas,0XFFFFFFFF,9.6f,8.8f,15.6f,12,9.6f,15.2f);
+                    fc(canvas,18.6f,18.6f,4.3f,0xFF2F7CF6);
+                    spath(canvas,polyPath(16.7f,18.7f,18.1f,20.1f,20.7f,17.1f),0XFFFFFFFF,1.7f); break;
                 case "videoCutter":
                     frr(canvas,2.8f,4.5f,16.5f,19.5f,2.6f,0xFF2F7CF6);
                     for(int i=0;i<3;i++){ frr(canvas,4.6f,6.4f+i*4.6f,6.4f,9f+i*4.6f,0.8f,0XFFE0E7FF);
@@ -2538,53 +2538,53 @@ public final class Ui {
                     note(canvas,7.5f,9.5f,0xFF2F7CF6,0xFF93C5FD);
                     scissors(canvas,3.4f,14.6f); break;
                 case "videoMerger":
-                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF2563EB);
-                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF38BDF8);
-                    fpoly(canvas,0xFFFFFFFF,7.8f,11.6f,12.4f,14.7f,7.8f,17.8f);
+                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF2F7CF6);
+                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF93C5FD);
+                    fpoly(canvas,0XFFFFFFFF,7.8f,11.6f,12.4f,14.7f,7.8f,17.8f);
                     plusBadge(canvas,18.8f,18.8f); break;
                 case "audioMerger":
                     frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF2F7CF6);
                     frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF93C5FD);
-                    note(canvas,5.6f,12.6f,0XFFFFFFFF,0xFFDBEAFE);
+                    note(canvas,5.6f,12.6f,0XFFFFFFFF,0XFFDBEAFE);
                     plusBadge(canvas,18.8f,18.8f); break;
                 case "batchAudio":
-                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF1D4ED8);
-                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF38BDF8);
-                    note(canvas,5.6f,12.6f,0xFFFFFFFF,0xFFDBEAFE);
+                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF2F7CF6);
+                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF93C5FD);
+                    note(canvas,5.6f,12.6f,0XFFFFFFFF,0XFFDBEAFE);
                     plusBadge(canvas,18.8f,18.8f); break;
                 case "codec":
-                    fpoly(canvas,0xFFA78BFA,4.5f,9.5f,7,4,20.5f,4,19.5f,9.5f);
-                    sline(canvas,9.5f,4.6f,11.6f,9f,0xFFFFFFFF,1.9f);
-                    sline(canvas,15f,4.6f,17.1f,9f,0xFFFFFFFF,1.9f);
-                    frr(canvas,3.5f,9.5f,20.5f,20.5f,3f,0xFF7C4DFF);
-                    spath(canvas,arcPath(8.4f,11.4f,15.6f,18.6f,-40,190),0xFFFFFFFF,1.9f);
-                    fpoly(canvas,0xFFFFFFFF,15.9f,10.6f,16.4f,14.2f,13.2f,12.6f);
-                    fpoly(canvas,0xFFFFD166,8.1f,19.4f,7.6f,15.8f,10.8f,17.4f); break;
+                    fpoly(canvas,0xFF93C5FD,4.5f,9.5f,7,4,20.5f,4,19.5f,9.5f);
+                    sline(canvas,9.5f,4.6f,11.6f,9f,0XFFFFFFFF,1.9f);
+                    sline(canvas,15f,4.6f,17.1f,9f,0XFFFFFFFF,1.9f);
+                    frr(canvas,3.5f,9.5f,20.5f,20.5f,3f,0xFF2F7CF6);
+                    spath(canvas,arcPath(8.4f,11.4f,15.6f,18.6f,-40,190),0XFFFFFFFF,1.9f);
+                    fpoly(canvas,0XFFFFFFFF,15.9f,10.6f,16.4f,14.2f,13.2f,12.6f);
+                    fpoly(canvas,0xFFDBEAFE,8.1f,19.4f,7.6f,15.8f,10.8f,17.4f); break;
                 case "heroConverter": // clean white clapperboard | music square, side by side
                     // Left: clapperboard, cut-out play triangle.
-                    fpoly(canvas,0xFFFFFFFF,2f,8f,3.2f,4.6f,11.4f,4.6f,10.6f,8f);
-                    sline(canvas,5.4f,5f,4.6f,7.6f,0xFF1A63D9,1.5f);
-                    sline(canvas,8.6f,5f,7.8f,7.6f,0xFF1A63D9,1.5f);
-                    frr(canvas,1.6f,8.6f,11f,19.4f,1.8f,0xFFFFFFFF);
-                    fpoly(canvas,0xFF1A63D9,5f,11.2f,8.7f,14f,5f,16.8f);
+                    fpoly(canvas,0XFFFFFFFF,2f,8f,3.2f,4.6f,11.4f,4.6f,10.6f,8f);
+                    sline(canvas,5.4f,5f,4.6f,7.6f,0xFF2F7CF6,1.5f);
+                    sline(canvas,8.6f,5f,7.8f,7.6f,0xFF2F7CF6,1.5f);
+                    frr(canvas,1.6f,8.6f,11f,19.4f,1.8f,0XFFFFFFFF);
+                    fpoly(canvas,0xFF2F7CF6,5f,11.2f,8.7f,14f,5f,16.8f);
                     // Right: rounded square, cut-out music note. Clear gap, no overlap.
-                    frr(canvas,13f,4.6f,22.4f,19.4f,2.6f,0xFFFFFFFF);
-                    sline(canvas,18.6f,15.6f,18.6f,8.2f,0xFF1A63D9,2f);
-                    fpoly(canvas,0xFF1A63D9,18.6f,8.2f,21f,7.2f,21f,10.4f,18.6f,11.2f);
-                    foval(canvas,15.2f,13.8f,19.2f,17f,0xFF1A63D9); break;
+                    frr(canvas,13f,4.6f,22.4f,19.4f,2.6f,0XFFFFFFFF);
+                    sline(canvas,18.6f,15.6f,18.6f,8.2f,0xFF2F7CF6,2f);
+                    fpoly(canvas,0xFF2F7CF6,18.6f,8.2f,21f,7.2f,21f,10.4f,18.6f,11.2f);
+                    foval(canvas,15.2f,13.8f,19.2f,17f,0xFF2F7CF6); break;
                 case "videoSpeed":
-                    frr(canvas,2.8f,5.5f,21.2f,18.5f,4.2f,0xFF0EA5E9);
-                    fpoly(canvas,0xFFFFFFFF,7.2f,9,11.4f,12,7.2f,15);
-                    fpoly(canvas,0xFFBAE6FD,12.6f,9,16.8f,12,12.6f,15); break;
+                    frr(canvas,2.8f,5.5f,21.2f,18.5f,4.2f,0xFF93C5FD);
+                    fpoly(canvas,0XFFFFFFFF,7.2f,9,11.4f,12,7.2f,15);
+                    fpoly(canvas,0xFFDBEAFE,12.6f,9,16.8f,12,12.6f,15); break;
                 case "audioSpeed": {
                     Path g=new Path(); g.moveTo(3.5f,18.5f);
                     g.arcTo(new RectF(3.5f,5.5f,20.5f,22.5f),180,180); g.close();
-                    fill.setStyle(Paint.Style.FILL); fill.setColor(0xFFFB7185);
+                    fill.setStyle(Paint.Style.FILL); fill.setColor(0xFF93C5FD);
                     canvas.drawPath(g,fill);
-                    sline(canvas,12,16.5f,16.8f,9.5f,0xFFFFFFFF,2.2f);
-                    fc(canvas,12,16.8f,2.2f,0xFFFFFFFF);
-                    sline(canvas,6,14.5f,7.8f,15.6f,0xFFFFE4E6,1.8f);
-                    sline(canvas,18,14.5f,16.2f,15.6f,0xFFFFE4E6,1.8f); break; }
+                    sline(canvas,12,16.5f,16.8f,9.5f,0XFFFFFFFF,2.2f);
+                    fc(canvas,12,16.8f,2.2f,0XFFFFFFFF);
+                    sline(canvas,6,14.5f,7.8f,15.6f,0XFFFFE4E6,1.8f);
+                    sline(canvas,18,14.5f,16.2f,15.6f,0XFFFFE4E6,1.8f); break; }
                 case "toM4a":
                     spath(canvas,arcPath(3.8f,3.8f,20.2f,20.2f,55,285),0xFF2F7CF6,2.4f);
                     fpoly(canvas,0xFF2F7CF6,3.4f,13.5f,3.2f,18.6f,8.2f,16.2f);
@@ -2596,7 +2596,7 @@ public final class Ui {
                     // no pink/purple arcs.
                     fpoly(canvas,0xFF2F7CF6,3.5f,9.8f,7.5f,9.8f,13,5.5f,13,18.5f,7.5f,14.2f,3.5f,14.2f);
                     spath(canvas,arcPath(13.5f,8.5f,20.5f,15.5f,-55,110),0xFF2F7CF6,2.1f);
-                    spath(canvas,arcPath(11.5f,5.8f,23f,18.2f,-55,110),0xFF7FB2FA,2.1f); break;
+                    spath(canvas,arcPath(11.5f,5.8f,23f,18.2f,-55,110),0xFF93C5FD,2.1f); break;
                 case "fade": {
                     int[] fc2={0xFF2F7CF6,0xFF2F7CF6,0xFF93C5FD,0xFF2F7CF6};
                     float[] fh={6,10,14,18};
@@ -2614,27 +2614,27 @@ public final class Ui {
                     b.lineTo(17.5f,16.5f); b.lineTo(19.5f,18.8f);
                     b.lineTo(4.5f,18.8f); b.close();
                     fill.setStyle(Paint.Style.FILL);
-                    fill.setColor("ringtone".equals(name)?0xFF38BDF8:ACCENT_DEEP);
+                    fill.setColor("ringtone".equals(name)?0xFF93C5FD:ACCENT_DEEP);
                     canvas.drawPath(b,fill);
-                    fc(canvas,12,20.6f,2f,"ringtone".equals(name)?0xFFFACC15:SELECTION_BLUE);
+                    fc(canvas,12,20.6f,2f,"ringtone".equals(name)?0xFFDBEAFE:SELECTION_BLUE);
                     if("ringtone".equals(name)){
-                        spath(canvas,arcPath(1.5f,6,9,17.5f,120,120),0xFF7DD3FC,2f);
-                        spath(canvas,arcPath(15,6,22.5f,17.5f,-60,120),0xFF7DD3FC,2f);
+                        spath(canvas,arcPath(1.5f,6,9,17.5f,120,120),0xFF93C5FD,2f);
+                        spath(canvas,arcPath(15,6,22.5f,17.5f,-60,120),0xFF93C5FD,2f);
                     } else {
                         spath(canvas,arcPath(14.5f,2.8f,21.8f,10.1f,-30,240),SELECTION_BLUE,2.1f);
                         fpoly(canvas,SELECTION_BLUE,21.9f,8.8f,21.7f,12.4f,18.4f,10.2f);
                     }
                     break; }
                 case "presets":
-                    sline(canvas,4,7,20,7,0xFF64748B,2.4f);
-                    sline(canvas,4,12,20,12,0xFF64748B,2.4f);
-                    sline(canvas,4,17,20,17,0xFF64748B,2.4f);
-                    fc(canvas,9,7,3f,0xFF38BDF8); fc(canvas,9,7,1.3f,0xFFFFFFFF);
-                    fc(canvas,15.5f,12,3f,0xFFA855F7); fc(canvas,15.5f,12,1.3f,0xFFFFFFFF);
-                    fc(canvas,7.5f,17,3f,0xFF1B7FD4); fc(canvas,7.5f,17,1.3f,0xFFFFFFFF); break;
+                    sline(canvas,4,7,20,7,0xFF2F7CF6,2.4f);
+                    sline(canvas,4,12,20,12,0xFF2F7CF6,2.4f);
+                    sline(canvas,4,17,20,17,0xFF2F7CF6,2.4f);
+                    fc(canvas,9,7,3f,0xFF93C5FD); fc(canvas,9,7,1.3f,0XFFFFFFFF);
+                    fc(canvas,15.5f,12,3f,0xFF2F7CF6); fc(canvas,15.5f,12,1.3f,0XFFFFFFFF);
+                    fc(canvas,7.5f,17,3f,0xFF2F7CF6); fc(canvas,7.5f,17,1.3f,0XFFFFFFFF); break;
                 case "activity":
-                    spath(canvas,polyPath(3,12,8,12,10.5f,5.5f,14,18.5f,16.2f,12,21,12),0xFF1B7FD4,2.4f);
-                    fc(canvas,21,12,1.7f,0xFF38BDF8); break;
+                    spath(canvas,polyPath(3,12,8,12,10.5f,5.5f,14,18.5f,16.2f,12,21,12),0xFF2F7CF6,2.4f);
+                    fc(canvas,21,12,1.7f,0xFF93C5FD); break;
                 case "download":
                     line(canvas, 12, 4, 12, 15);
                     p.moveTo(6.5f, 10.5f); p.lineTo(12, 16);
