@@ -51,7 +51,7 @@ jobs:
           TAG_SHA="$(git rev-parse "$RELEASE_TAG^{commit}")"
           git merge-base --is-ancestor "$TAG_SHA" origin/main
           test "$(git describe --tags --exact-match HEAD)" = "$RELEASE_TAG"
-          NOTES="RELEASE_NOTES_${VERSION}.md"
+          NOTES="RELEASE_NOTES_v${VERSION}.md"
           test -s "$NOTES"
           grep -q "^versionName: ${VERSION}$" "$NOTES"
           VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=?[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle | head -1)"
@@ -164,5 +164,5 @@ jobs:
             "dist/Zyro-Compress-${RELEASE_TAG}.apk" \
             dist/SHA256SUMS.txt \
             --title "Zyro Compress ${VERSION}" \
-            --notes-file "RELEASE_NOTES_${VERSION}.md" \
+            --notes-file "RELEASE_NOTES_v${VERSION}.md" \
             --verify-tag
