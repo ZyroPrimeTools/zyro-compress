@@ -46,7 +46,7 @@ jobs:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          set -euo pipefail
+          set -xeuo pipefail
           git fetch origin main --tags
           TAG_SHA="$(git rev-parse "$RELEASE_TAG^{commit}")"
           git merge-base --is-ancestor "$TAG_SHA" origin/main
