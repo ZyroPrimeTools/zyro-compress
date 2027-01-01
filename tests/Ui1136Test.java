@@ -41,9 +41,9 @@ public class Ui1136Test {
     check(fm.contains("int searchSide = browse ? 0 : Ui.dp(a, 8)"),"search full width browse, 8dp picker");
     check(fm.contains("barLp.setMargins(Ui.dp(a, browse ? 12 : 14)"),"selection 14dp");
     check(fm.contains("listCol.setPadding(0, 0, 0,"),"grid edge to edge");
-    check(read("app/build.gradle").contains("versionCode 156"),"vc77");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest");
-    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 157"),"vc77");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest");
+    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog");
     // Reference-video pager softness
     check(Logic.mainTabIndex("Home")==0&&Logic.mainTabIndex("Compress")==1&&Logic.mainTabIndex("Files")==2,"pager order");
     check(Logic.slideDirection(0,2)==1&&Logic.slideDirection(2,0)==-1&&Logic.slideDirection(1,1)==0,"slide direction");

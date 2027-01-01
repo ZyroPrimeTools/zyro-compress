@@ -12,9 +12,9 @@ public class Ui1120Test {
     String nt=read("app/src/main/java/com/zyro/compress/NewTools.java");
     String gradle=read("app/build.gradle");
     String manifest=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
-    check(manifest.contains("versionCode=\"156\"")&&manifest.contains("1.14.76"),"manifest version");
-    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog first");
+    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
+    check(manifest.contains("versionCode=\"157\"")&&manifest.contains("1.14.77"),"manifest version");
+    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog first");
     check(main.contains("String[] tabs = {\"Home\", \"Compress\", \"Files\"}"),"bottom nav 3 tabs");
     check(!main.contains("{\"Home\", \"Compress\", \"Files\", \"Settings\"}"),"no bottom settings");
     check(main.contains("showMain(\"Activity\")"),"bell activity");

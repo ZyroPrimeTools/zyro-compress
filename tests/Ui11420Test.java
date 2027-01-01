@@ -10,11 +10,11 @@ public class Ui11420Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
-    check(Logic.CHANGELOG_LINES[56].startsWith("v1.14.20"),"changelog first");
-    check(Logic.CHANGELOG_LINES[56].contains("only left and right"),"changelog chip strip");
-    check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.19"),"clean files kept");
+    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
+    check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.20"),"changelog first");
+    check(Logic.CHANGELOG_LINES[57].contains("only left and right"),"changelog chip strip");
+    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.19"),"clean files kept");
     // Axis lock maths: undecided under slop, sideways wins, vertical wins
     check(Logic.chipDragAxis(3,2,10)==0,"axis undecided");
     check(Logic.chipDragAxis(40,5,10)==1,"axis horizontal");
@@ -48,7 +48,7 @@ public class Ui11420Test {
     check(!fm.contains("browseChipScrollX"),"no manager chip slot back");
     check(fm.contains("breadcrumbScroll"),"manager scroll view is breadcrumb only");
     // Held: published feed untouched (released v1.14.20)
-    check(upd.contains("\"versionName\": \"1.14.75\""),"update.json released v1.14.75, held untouched");
+    check(upd.contains("\"versionName\": \"1.14.76\""),"update.json released v1.14.76, held untouched");
     System.out.println("Ui11420Test: "+n+" checks passed");
   }
 }

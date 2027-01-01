@@ -9,12 +9,12 @@ public class Ui11416Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
-    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.16"),"changelog first");
-    check(Logic.CHANGELOG_LINES[60].contains("fully connected"),"changelog relay live");
-    check(Logic.CHANGELOG_LINES[61].startsWith("v1.14.15"),"crash reporter kept");
-    check(Logic.CHANGELOG_LINES[62].startsWith("v1.14.14"),"dedicated scroll kept");
+    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
+    check(Logic.CHANGELOG_LINES[61].startsWith("v1.14.16"),"changelog first");
+    check(Logic.CHANGELOG_LINES[61].contains("fully connected"),"changelog relay live");
+    check(Logic.CHANGELOG_LINES[62].startsWith("v1.14.15"),"crash reporter kept");
+    check(Logic.CHANGELOG_LINES[63].startsWith("v1.14.14"),"dedicated scroll kept");
     // Live relay endpoint, exactly one place, no placeholder left
     check(cr.contains("https://zyro-crash-relay.zyroprimetools.workers.dev/report"),"live relay endpoint");
     check(cr.indexOf("zyro-crash-relay")==cr.lastIndexOf("zyro-crash-relay"),"endpoint one place only");
@@ -29,7 +29,7 @@ public class Ui11416Test {
     check(cr.contains("registerNetworkCallback"),"internet return retry kept");
     check(cr.contains("f.delete()"),"delete only on success kept");
     // Held: published feed untouched
-    check(upd.contains("\"versionName\": \"1.14.75\""),"update.json released v1.14.75, held untouched");
+    check(upd.contains("\"versionName\": \"1.14.76\""),"update.json released v1.14.76, held untouched");
     System.out.println("Ui11416Test: "+n+" checks passed");
   }
 }

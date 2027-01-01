@@ -38,7 +38,7 @@ public final class Ui1112Test {
   check(read("app/src/main/java/com/zyro/compress/ActivityScreen.java").contains("compactHead(a, \"ACTIVITY\""),"activity compact head");
   check(!s.contains("Runs in background. Cancel anytime."),"activity guide removed");
   check(!s.contains("\"Jobs, queue and finished work.\""),"activity subtitle removed");
-  check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog first");
+  check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui1112Test: "+passed+" passed");
  }
 }

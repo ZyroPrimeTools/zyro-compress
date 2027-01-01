@@ -36,9 +36,9 @@ public class Ui1137Test {
     check(!ma.contains("viewBlocksSwipe"),"no swipe blocker needed");
     check(sc.contains("\"Manager\", \"Output Folder\""),"segment labels");
     check(sc.contains("Select Label")&&sc.contains("Yesterday")||fm.contains("Yesterday"),"output layout");
-    check(read("app/build.gradle").contains("versionCode 156"),"vc77");
-    check(read("app/src/main/AndroidManifest.xml").contains("1.14.76"),"manifest");
-    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 157"),"vc77");
+    check(read("app/src/main/AndroidManifest.xml").contains("1.14.77"),"manifest");
+    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1137Test: "+n+" passed");
   }
 }

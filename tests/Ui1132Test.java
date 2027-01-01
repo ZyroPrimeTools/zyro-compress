@@ -28,9 +28,9 @@ public class Ui1132Test {
     check(s.contains("l.setMaxLines(2)"),"max 2 lines");
     check(s.contains("l.setMinLines(2)"),"reserved 2 lines");
     check(!s.contains("fitSingleLine(l, 9, 12)"),"no clipping autoshrink label");
-    check(read("app/build.gradle").contains("versionCode 156"),"vc72");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest v1.13.5");
-    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 157"),"vc72");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest v1.13.5");
+    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1132Test: "+n+" passed");
   }
 }

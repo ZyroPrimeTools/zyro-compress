@@ -10,11 +10,11 @@ public class Ui11419Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
-    check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.19"),"changelog first");
-    check(Logic.CHANGELOG_LINES[57].contains("no old and new mix"),"changelog clean files");
-    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.18"),"files home kept");
+    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
+    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.19"),"changelog first");
+    check(Logic.CHANGELOG_LINES[58].contains("no old and new mix"),"changelog clean files");
+    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.18"),"files home kept");
     // Old chip patti and its code fully gone
     check(!fm.contains("managerChipScroll"),"no manager chip scroll view");
     check(!fm.contains("browseChipScrollX"),"no chip position slot");
@@ -50,7 +50,7 @@ public class Ui11419Test {
     check(fm.contains("showMiniPreview"),"picker mini preview");
     check(fm.contains("pickerTabsRow"),"tool picker segment kept");
     // Held: published feed untouched (released v1.14.18)
-    check(upd.contains("\"versionName\": \"1.14.75\""),"update.json released v1.14.75, held untouched");
+    check(upd.contains("\"versionName\": \"1.14.76\""),"update.json released v1.14.76, held untouched");
     System.out.println("Ui11419Test: "+n+" checks passed");
   }
 }
