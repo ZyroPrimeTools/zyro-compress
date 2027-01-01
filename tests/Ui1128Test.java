@@ -33,8 +33,8 @@ public class Ui1128Test {
     check(!logic.contains("Z.A.K.")&&!s.contains("Z.A.K.")&&logic.contains("Zayed Ali")&&s.contains("Zayed Ali"),"developer Zayed Ali app");
     check(!read("README.md").contains("Z.A.K.")&&read("README.md").contains("Zayed Ali"),"developer README");
     check(!read("ZYRO_COMPRESS_COMPLETE_LIST.txt").contains("Z.A.K."),"developer TXT");
-    check(read("app/build.gradle").contains("versionCode 160"),"vc69");
-    check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 161"),"vc69");
+    check(Logic.CHANGELOG_LINES[78].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1128Test: "+n+" passed");
   }
 }

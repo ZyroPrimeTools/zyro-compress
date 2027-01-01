@@ -14,8 +14,8 @@ public class Ui1123Test {
     for(String t:new String[]{"Compress Video","Smart Scan","Batch","Platform","Custom","Compress Audio","Image"})
       check(hub.contains("\""+t+"\""),"compress tile "+t);
     check(hub.contains("Store.loadHistory")&&hub.contains("savedPercent"),"real saved stats");
-    check(read("app/build.gradle").contains("versionCode 160"),"vc65");
-    check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 161"),"vc65");
+    check(Logic.CHANGELOG_LINES[78].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1123Test: "+n+" passed");
   }
 }

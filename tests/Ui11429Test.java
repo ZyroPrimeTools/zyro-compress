@@ -10,11 +10,11 @@ public class Ui11429Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
-    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
-    check(Logic.CHANGELOG_LINES[51].startsWith("v1.14.29"),"changelog first");
-    check(Logic.CHANGELOG_LINES[51].contains("free space"),"changelog free space");
-    check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.28"),"blue selection kept");
+    check(gradle.contains("versionCode 161")&&gradle.contains("1.14.81"),"gradle version");
+    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest version");
+    check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.29"),"changelog first");
+    check(Logic.CHANGELOG_LINES[52].contains("free space"),"changelog free space");
+    check(Logic.CHANGELOG_LINES[53].startsWith("v1.14.28"),"blue selection kept");
     check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
     // Logic helpers behave.
     check(!Logic.floatingHeaderVisible(0,160),"floating off at top");

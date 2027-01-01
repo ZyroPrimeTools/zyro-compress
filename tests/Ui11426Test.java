@@ -11,11 +11,11 @@ public class Ui11426Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
-    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
-    check(Logic.CHANGELOG_LINES[54].startsWith("v1.14.26"),"changelog first");
-    check(Logic.CHANGELOG_LINES[54].contains("double title"),"changelog reopen");
-    check(Logic.CHANGELOG_LINES[55].startsWith("v1.14.25"),"selection kept");
+    check(gradle.contains("versionCode 161")&&gradle.contains("1.14.81"),"gradle version");
+    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest version");
+    check(Logic.CHANGELOG_LINES[55].startsWith("v1.14.26"),"changelog first");
+    check(Logic.CHANGELOG_LINES[55].contains("double title"),"changelog reopen");
+    check(Logic.CHANGELOG_LINES[56].startsWith("v1.14.25"),"selection kept");
     check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
     // No task-snapshot preview over the live screen, any theme.
     for(String f:new String[]{"values","values-night","values-v31","values-night-v31"}){

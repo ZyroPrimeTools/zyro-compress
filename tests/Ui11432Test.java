@@ -20,11 +20,11 @@ public class Ui11432Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
-    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
-    check(Logic.CHANGELOG_LINES[48].startsWith("v1.14.32"),"changelog first");
-    check(Logic.CHANGELOG_LINES[49].startsWith("v1.14.31"),"audit kept");
-    check(Logic.CHANGELOG_LINES[48].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 161")&&gradle.contains("1.14.81"),"gradle version");
+    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest version");
+    check(Logic.CHANGELOG_LINES[49].startsWith("v1.14.32"),"changelog first");
+    check(Logic.CHANGELOG_LINES[50].startsWith("v1.14.31"),"audit kept");
+    check(Logic.CHANGELOG_LINES[49].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
     // tool sets per type, no wrong tools
     String v=labels("video"), au=labels("audio"), im=labels("image");

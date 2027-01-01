@@ -18,8 +18,8 @@ public class Ui1121Test {
     String hub=s.substring(s.indexOf("static View compressHub"),s.indexOf("// ------------------------------------------------------------ Activity")); check(!hub.contains("addToolInventory")&&!hub.contains("sectionTitle(a,\"COMPRESS\")")&&hub.contains("Store.loadHistory"),"compress distinct");
     check(m.contains("title, 18"),"title 18sp");
     check(m.contains("String[] tabs = {\"Home\", \"Compress\", \"Files\"}"),"bottom tabs");
-    check(read("app/build.gradle").contains("versionCode 160"),"vc65");
-    check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 161"),"vc65");
+    check(Logic.CHANGELOG_LINES[78].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1121Test: "+n+" passed");
   }
 }

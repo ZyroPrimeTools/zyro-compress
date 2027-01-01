@@ -18,7 +18,7 @@ public final class Ui193Test {
   check(!ui.contains("animator.setDuration(220)"),"no backdrop crossfade");
   // Info sheets: one Close, no duplicate Cancel.
   check(s.contains("if (onPositive != null) {"),"cancel only with confirm");
-  check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.3"),"changelog current first");
+  check(Logic.CHANGELOG_LINES[78].startsWith("v1.14.3"),"changelog current first");
   check(Logic.screenMotionMs(false,false)==0,"screen soft");
   System.out.println("Ui193Test: "+passed+" passed");
  }

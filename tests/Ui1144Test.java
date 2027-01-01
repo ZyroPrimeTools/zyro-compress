@@ -24,12 +24,12 @@ public class Ui1144Test {
     check(ui.contains("fadeVisibility(controlBar, true"),"player controls soft show");
     check(ui.contains("fadeVisibility(controlBar, false"),"player controls soft hide");
     check(fm.contains("Ui.fadeVisibility(clearSearchBtn"),"clear search soft");
-    check(read("app/build.gradle").contains("versionCode 160"),"gradle vc85");
-    check(read("app/build.gradle").contains("1.14.80"),"gradle 1.14.8");
+    check(read("app/build.gradle").contains("versionCode 161"),"gradle vc85");
+    check(read("app/build.gradle").contains("1.14.81"),"gradle 1.14.8");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
-    check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.4"),"changelog second");
-    check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.3"),"changelog third kept");
+    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest version");
+    check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.4"),"changelog second");
+    check(Logic.CHANGELOG_LINES[78].startsWith("v1.14.3"),"changelog third kept");
     check(fm.contains("name.setSingleLine(true)")&&fm.contains("cellName"),"manager name one clean line");
     check(!fm.contains("item.name, 11,"),"manager name not bold overlay");
     check(screens.contains("nm.setSingleLine(true)")&&screens.contains("cellName"),"output name one clean line");

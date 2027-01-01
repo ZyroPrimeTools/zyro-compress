@@ -17,18 +17,18 @@ public class Ui1145Test {
     // Filename one small line on thumbnail cells too, size badge clear.
     check(screens.split("cellName").length-1>=2,"name on thumb and no-thumb cells");
     check(!screens.contains("hasThumb ? 5 : 26"),"size badge always clear of name");
-    check(read("app/build.gradle").contains("versionCode 160"),"gradle vc85");
-    check(read("app/build.gradle").contains("1.14.80"),"gradle 1.14.8");
+    check(read("app/build.gradle").contains("versionCode 161"),"gradle vc85");
+    check(read("app/build.gradle").contains("1.14.81"),"gradle 1.14.8");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
-    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.6"),"changelog first");
-    check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.4"),"changelog second kept");
+    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest version");
+    check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.6"),"changelog first");
+    check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.4"),"changelog second kept");
     String fm=read("app/src/main/java/com/zyro/compress/FileManager.java");
     check(fm.contains("pickerSegment")&&fm.contains("premium segment"),"picker segment");
     check(!fm.contains("pickerUnder"),"no underline views");
     check(fm.contains("Ui.ACCENT")&&fm.contains("Color.WHITE"),"selected white pill dark text");
     check(fm.contains("segment pill jumps instantly"),"segment pill slides");
-    check(Logic.CHANGELOG_LINES[75].contains("premium full-width segment"),"changelog segment");
+    check(Logic.CHANGELOG_LINES[76].contains("premium full-width segment"),"changelog segment");
     System.out.println("Ui1145Test: "+n+" passed");
   }
 }

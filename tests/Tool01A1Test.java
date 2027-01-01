@@ -384,6 +384,30 @@ public class Tool01A1Test {
     check(storeSrc.contains("a1TargetMb()"),"editable chips prefs");
     check(storeSrc.contains("a1FilenamePattern()"),
       "filename prefs");
+    // Owner 2027-01-01 compact restore: previous proportions,
+    // functional fixes kept, no truncation/oversized cards.
+    check(screen.contains("+ \" MB \"\n                    + Logic.A1_TARGET_NAMES[i]"),
+      "target chip full text one line");
+    check(!screen.contains("chip.setMinimumHeight(Ui.dp(a, 64))"),
+      "target chip not tall card");
+    check(screen.contains("0, Ui.dp(a, 56), 1f"),
+      "option chips compact 56");
+    check(!screen.contains("0, Ui.dp(a, 72), 1f"),
+      "option cards not oversized");
+    check(screen.contains("segmentTrack(a)"),
+      "segmented grey track visible");
+    check(screen.contains("Ui.SELECTION_BLUE, 999)"),
+      "picker selected blue visible");
+    check(!screen.contains("String detail = plan.outWidth"),
+      "estimate no duplicate detail line");
+    check(screen.contains("styleSlimSeekBar(a, volume)"),
+      "volume slim slider");
+    check(screen.contains("Ui.dp(a, 4), Ui.dp(a, 4), Gravity.CENTER"),
+      "volume dots fixed round");
+    check(screen.contains("origK > 0"),
+      "audio original no zero label");
+    check(screen.contains("attachSheetDrag"),"drag kept");
+    check(screen.contains("enum Phase"),"single state kept");
     System.out.println("Tool01A1Test PASS "+n);
   }
 }
