@@ -11,12 +11,12 @@ public class Ui11424Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[51].startsWith("v1.14.24"),"changelog first");
-    check(Logic.CHANGELOG_LINES[51].contains("Samsung-style cards"),"changelog cards");
-    check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.23"),"menu kept");
-    check(upd.contains("\"versionName\": \"1.14.43\""),"feed untouched held");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.24"),"changelog first");
+    check(Logic.CHANGELOG_LINES[52].contains("Samsung-style cards"),"changelog cards");
+    check(Logic.CHANGELOG_LINES[53].startsWith("v1.14.23"),"menu kept");
+    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
     // Samsung soft cards, heading inside, all four sections.
     check(sc.contains("settingsChipCard(MainActivity a, String title"),"card helper");
     check(sc.contains("Ui.card(a, a.palette)"),"soft card surface");

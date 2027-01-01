@@ -10,12 +10,12 @@ public class Ui11429Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[46].startsWith("v1.14.29"),"changelog first");
-    check(Logic.CHANGELOG_LINES[46].contains("free space"),"changelog free space");
-    check(Logic.CHANGELOG_LINES[47].startsWith("v1.14.28"),"blue selection kept");
-    check(upd.contains("\"versionName\": \"1.14.43\""),"feed untouched held");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[47].startsWith("v1.14.29"),"changelog first");
+    check(Logic.CHANGELOG_LINES[47].contains("free space"),"changelog free space");
+    check(Logic.CHANGELOG_LINES[48].startsWith("v1.14.28"),"blue selection kept");
+    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
     // Logic helpers behave.
     check(!Logic.floatingHeaderVisible(0,160),"floating off at top");
     check(!Logic.floatingHeaderVisible(160,160),"floating off at threshold");
@@ -36,6 +36,8 @@ public class Ui11429Test {
     check(fm.contains("crumbActions.addView(menuBtn)"),"menu in pill");
     check(fm.contains("paintFloatingChrome(y)"),"scroll feeds floating");
     check(fm.contains("handleBack();"),"back circle real back");
+    check(fm.contains("backBtn.setVisibility(View.VISIBLE)"),"back always visible at top");
+    check(!fm.contains("crumbBackBtn.setVisibility(floating"),"back never scroll-hidden");
     // Breadcrumb sticky + side scroll kept.
     check(fm.contains("breadcrumbScroll.fullScroll("),"breadcrumb rest end");
     check(fm.contains("boolean list = !homeMode;"),"breadcrumb stays");

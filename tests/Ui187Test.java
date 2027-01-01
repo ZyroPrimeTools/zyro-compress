@@ -30,9 +30,9 @@ public final class Ui187Test {
   check(ui.contains("glowShader("),"glow shader cached");
   // Dialog scroll same smooth treatment.
   check(ui.contains("setOverScrollMode(View.OVER_SCROLL_NEVER);"),"dialog no glow");
-  check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-  check(manifest.contains("versionCode=\"155\"")&&manifest.contains("1.14.75"),"manifest version");
-  check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+  check(manifest.contains("versionCode=\"156\"")&&manifest.contains("1.14.76"),"manifest version");
+  check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui187Test: "+passed+" passed");
  }
 }

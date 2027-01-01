@@ -9,9 +9,9 @@ public class Ui1140Test {
     String store=read("app/src/main/java/com/zyro/compress/Store.java");
     String main=read("app/src/main/java/com/zyro/compress/MainActivity.java");
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
-    check(read("app/build.gradle").contains("versionCode 155"),"vc81");
-    check(read("app/src/main/AndroidManifest.xml").contains("1.14.75"),"manifest");
-    check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.0"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 156"),"vc81");
+    check(read("app/src/main/AndroidManifest.xml").contains("1.14.76"),"manifest");
+    check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.0"),"changelog");
     check(sc.contains("plainBackHeader(a, \"Settings\""),"plain back");
     check(sc.contains("Get Premium")&&sc.contains("No ads, ever")&&sc.contains("Unlock all Pro tools"),"premium card step28");
     for(String h:new String[]{"General","Video & Audio","Display","More"})

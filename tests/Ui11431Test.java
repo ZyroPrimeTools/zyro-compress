@@ -13,11 +13,11 @@ public class Ui11431Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[44].startsWith("v1.14.31"),"changelog first");
-    check(Logic.CHANGELOG_LINES[45].startsWith("v1.14.30"),"grid line kept");
-    check(upd.contains("\"versionName\": \"1.14.43\""),"feed untouched held");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[45].startsWith("v1.14.31"),"changelog first");
+    check(Logic.CHANGELOG_LINES[46].startsWith("v1.14.30"),"grid line kept");
+    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
     // 1 keyed dock tag, plain tag never overwritten
     check(ma.contains("dockScrollViews.put(sv, Boolean.TRUE)"),"dock marker map");
     check(ma.contains("dockScrollViews.containsKey(sv)"),"dock marker read");

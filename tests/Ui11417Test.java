@@ -11,11 +11,11 @@ public class Ui11417Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.17"),"changelog first");
-    check(Logic.CHANGELOG_LINES[58].contains("one equal line"),"changelog chip fit");
-    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.16"),"crash relay kept");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.17"),"changelog first");
+    check(Logic.CHANGELOG_LINES[59].contains("one equal line"),"changelog chip fit");
+    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.16"),"crash relay kept");
     // Owner screenshot rows: 6 short chips overflow -> one line
     check(Arrays.equals(Logic.chipRowPlan(6,380,316,8),new int[]{6}),"resolution 6 one line");
     check(Arrays.equals(Logic.chipRowPlan(6,360,316,8),new int[]{6}),"framerate 6 one line");
@@ -49,7 +49,7 @@ public class Ui11417Test {
     check(sc.contains("{0, 2160, 1440, 1080, 720, 480}"),"resolution options kept");
     check(sc.contains("{0, 60, 30, 24, 15, 12}"),"framerate options kept");
     // Held: published feed untouched (released v1.14.18)
-    check(upd.contains("\"versionName\": \"1.14.43\""),"update.json released v1.14.43, held untouched");
+    check(upd.contains("\"versionName\": \"1.14.75\""),"update.json released v1.14.75, held untouched");
     System.out.println("Ui11417Test: "+n+" checks passed");
   }
 }

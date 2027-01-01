@@ -26,9 +26,9 @@ public final class Ui184Test {
   check(main.contains("Ui.softShadow(bar"),"soft premium shadow kept");
   check(main.contains("Ui.icon(this, icons[i], 21, sel ? active : idle)"),"selected coral icon untouched");
   check(ui.contains("no glow strip behind the floating dock"),"no backdrop band behind dock");
-  check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-  check(manifest.contains("versionCode=\"155\"")&&manifest.contains("1.14.75"),"manifest version");
-  check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+  check(manifest.contains("versionCode=\"156\"")&&manifest.contains("1.14.76"),"manifest version");
+  check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui184Test: "+passed+" passed");
  }
 }

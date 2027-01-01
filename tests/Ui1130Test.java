@@ -45,9 +45,9 @@ public class Ui1130Test {
     check(s.contains("\"Picker:\" + kind")&&s.contains("\"Setup:\" + mode")&&s.contains("\"Tool:\" + toolName"),"unique routes");
     check(!s.contains("setBackRoute(\"Result\"")&&!s.contains("setBackRoute(\"SettingsSub\""),"no generic back collapse");
     check(main.contains("dialog.setCancelable(true)")&&s.contains("dialog.setCancelable(true)")&&fm.contains("dialog.setCancelable(true)"),"dialogs back dismiss");
-    check(read("app/build.gradle").contains("versionCode 155"),"vc70");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest v1.13.5");
-    check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 156"),"vc70");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest v1.13.5");
+    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1130Test: "+n+" passed");
   }
 }

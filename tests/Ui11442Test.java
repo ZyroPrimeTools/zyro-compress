@@ -14,12 +14,12 @@ public class Ui11442Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[33].startsWith("v1.14.42"),"changelog first");
-    check(Logic.CHANGELOG_LINES[34].startsWith("v1.14.41"),"previous kept");
-    check(Logic.CHANGELOG_LINES[32].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.43\""),"feed untouched held");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[34].startsWith("v1.14.42"),"changelog first");
+    check(Logic.CHANGELOG_LINES[35].startsWith("v1.14.41"),"previous kept");
+    check(Logic.CHANGELOG_LINES[33].contains("Zayed Ali"),"credit");
+    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
     // no travelling view animation anywhere in the app
     String[] all={ui,ma,fm,sc,ap,gv};
     String[] names={"Ui","MainActivity","FileManager","Screens","AudioPlayer","GalleryViewer"};
@@ -39,7 +39,7 @@ public class Ui11442Test {
     check(fm.contains("selection bar appears at"),"sel bar instant");
     check(fm.contains("count text never scales"),"count no scale");
     check(fm.contains("tick badge appears at full"),"badge instant");
-    check(fm.contains("space always reserved (INVISIBLE"),"breadcrumb reserved");
+    check(fm.contains("backBtn.setVisibility(View.VISIBLE)"),"breadcrumb back visible");
     check(fm.contains("side margins constant in both"),"sel header margins constant");
     check(sc.contains("title size never changes on"),"title fixed on scroll");
     check(!sc.contains("collapseFraction(y,"),"no per-frame title resize");

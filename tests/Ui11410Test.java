@@ -11,12 +11,12 @@ public class Ui11410Test {
     String fm=read("app/src/main/java/com/zyro/compress/FileManager.java");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[65].startsWith("v1.14.10"),"changelog first");
-    check(Logic.CHANGELOG_LINES[66].startsWith("v1.14.9"),"changelog second kept");
-    check(Logic.CHANGELOG_LINES[65].contains("same pink"),"changelog pro pink");
-    check(Logic.CHANGELOG_LINES[65].contains("Compress tab now says Compress only"),"changelog compress title");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[66].startsWith("v1.14.10"),"changelog first");
+    check(Logic.CHANGELOG_LINES[67].startsWith("v1.14.9"),"changelog second kept");
+    check(Logic.CHANGELOG_LINES[66].contains("same pink"),"changelog pro pink");
+    check(Logic.CHANGELOG_LINES[66].contains("Compress tab now says Compress only"),"changelog compress title");
     // 1. Pro pill same pink everywhere.
     check(ui.contains("public static GradientDrawable proPillSurface"),"pro pill helper");
     check(ui.contains("return solid(c, ACCENT_DEEP, 999);"),"pro pill deep blue step28");

@@ -41,9 +41,9 @@ public class Ui1131Test {
     check(Logic.CONTENT_FADE_START_ALPHA==1f,"sequential fade start hidden");
     check(main.contains("Ui.riseIn"),"alpha via tracked riseIn");
     check(s.contains("Manager <-> Output Folder: holder emptied"),"files shared-axis");
-    check(read("app/build.gradle").contains("versionCode 155"),"vc71");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest v1.13.5");
-    check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 156"),"vc71");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest v1.13.5");
+    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1131Test: "+n+" passed");
   }
 }

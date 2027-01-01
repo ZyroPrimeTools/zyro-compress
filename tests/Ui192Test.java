@@ -16,7 +16,7 @@ public final class Ui192Test {
   check(!s.contains("Device-aware encoder tuning"),"smart falto lines removed");
   Logic.SmartBest b=Logic.smartBest(240,240,25,2200000,128000,134000,"hevc",true);
   check(b.reason.length()<60,"smart reason short: "+b.reason);
-  check(read("app/build.gradle").contains("versionCode 155"),"vc65");
+  check(read("app/build.gradle").contains("versionCode 156"),"vc65");
   System.out.println("Ui192Test: "+passed+" passed");
  }
 }

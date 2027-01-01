@@ -10,12 +10,12 @@ public class Ui11430Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[45].startsWith("v1.14.30"),"changelog grid line");
-    check(Logic.CHANGELOG_LINES[45].contains("full width"),"changelog grid");
-    check(Logic.CHANGELOG_LINES[46].startsWith("v1.14.29"),"header kept");
-    check(upd.contains("\"versionName\": \"1.14.43\""),"feed untouched held");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[46].startsWith("v1.14.30"),"changelog grid line");
+    check(Logic.CHANGELOG_LINES[46].contains("full width"),"changelog grid");
+    check(Logic.CHANGELOG_LINES[47].startsWith("v1.14.29"),"header kept");
+    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
     // Root cause gone: browse folder view no side padding on
     // the list column, so direct-files grid is edge-to-edge.
     check(fm.contains("listCol.setPadding(browse ? 0 : Ui.dp(a, 16),"),"browse listCol no side pad");

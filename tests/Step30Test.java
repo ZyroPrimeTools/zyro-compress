@@ -117,17 +117,17 @@ public class Step30Test {
     check(!fm.contains("MediaPlayer"),"mini no mediaplayer");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 155")
-      &&gradle.contains("1.14.75"),"held version");
+    check(gradle.contains("versionCode 156")
+      &&gradle.contains("1.14.76"),"held version");
     check(gradle.contains("media3-exoplayer:1.11.2"),"exoplayer dep stable");
     check(!gradle.contains("1.12"),"no media3 rc");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"155\"")
-      &&mf.contains("1.14.75"),"manifest held");
+    check(mf.contains("versionCode=\"156\"")
+      &&mf.contains("1.14.76"),"manifest held");
     String feed=read("update.json");
-    check(feed.contains("\"versionName\": \"1.14.43\""),"feed still published");
-    check(Logic.CHANGELOG_LINES[29].startsWith("v1.14.46"),"changelog");
-    check(Logic.CHANGELOG_LINES[29].contains("Zayed Ali"),"credit");
+    check(feed.contains("\"versionName\": \"1.14.75\""),"feed still published");
+    check(Logic.CHANGELOG_LINES[30].startsWith("v1.14.46"),"changelog");
+    check(Logic.CHANGELOG_LINES[30].contains("Zayed Ali"),"credit");
     System.out.println("Step30Test: "+n+" checks passed");
   }
 }

@@ -20,8 +20,8 @@ public class Ui1126Test {
     check(!s.contains("audioToolsHub")&&!s.contains("homeLegacy")&&!s.contains("settingsPremium"),"dead hidden routes removed");
     check(s.contains("openPremium(a);"),"one premium screen");
     check(read("app/src/main/java/com/zyro/compress/Logic.java").contains("\"Video to Audio\"")&&read("app/src/main/java/com/zyro/compress/Logic.java").contains("\"Video Codec\""),"chooser clear labels");
-    check(read("app/build.gradle").contains("versionCode 155"),"vc67");
-    check(Logic.CHANGELOG_LINES[89].startsWith("v1.12.6"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 156"),"vc67");
+    check(Logic.CHANGELOG_LINES[90].startsWith("v1.12.6"),"changelog");
     System.out.println("Ui1126Test: "+n+" passed");
   }
 }

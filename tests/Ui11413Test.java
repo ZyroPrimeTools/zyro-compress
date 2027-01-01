@@ -9,11 +9,11 @@ public class Ui11413Test {
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[62].startsWith("v1.14.13"),"changelog first");
-    check(Logic.CHANGELOG_LINES[63].startsWith("v1.14.12"),"palette revert kept");
-    check(Logic.CHANGELOG_LINES[62].contains("No name is written twice"),"changelog duplicate title");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[63].startsWith("v1.14.13"),"changelog first");
+    check(Logic.CHANGELOG_LINES[64].startsWith("v1.14.12"),"palette revert kept");
+    check(Logic.CHANGELOG_LINES[63].contains("No name is written twice"),"changelog duplicate title");
     // Compress tab: header once, no COMPRESS section label, SAVED stays
     check(sc.contains("a.header(\"Compress\""),"compress header title");
     check(!sc.contains("sectionTitle(a,\"COMPRESS\")"),"no duplicate COMPRESS label");

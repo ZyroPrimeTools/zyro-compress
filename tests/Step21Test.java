@@ -146,15 +146,15 @@ public class Step21Test {
     check(!bell.contains("0xFF22C55E"),"reset arrow not green");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"held version");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest held");
-    check(Logic.CHANGELOG_LINES[4].startsWith("v1.14.71:"),"changelog top");
-    check(Logic.CHANGELOG_LINES[4].endsWith("Developer Zayed Ali."),"changelog credit");
-    check(Logic.CHANGELOG_LINES[7].startsWith("v1.14.68:"),"changelog previous kept");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest held");
+    check(Logic.CHANGELOG_LINES[5].startsWith("v1.14.71:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[5].endsWith("Developer Zayed Ali."),"changelog credit");
+    check(Logic.CHANGELOG_LINES[8].startsWith("v1.14.68:"),"changelog previous kept");
     String feed=read("update.json");
-    check(feed.contains("\"versionCode\": 123"),"feed still published");
-    check(feed.contains("1.14.43"),"feed still v1.14.43");
+    check(feed.contains("\"versionCode\": 155"),"feed still published");
+    check(feed.contains("1.14.75"),"feed still v1.14.75");
     System.out.println("Step21Test PASS "+n+" checks");
   }
 }

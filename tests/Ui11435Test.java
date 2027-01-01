@@ -13,12 +13,12 @@ public class Ui11435Test {
     String upd=read("update.json");
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
     String ma=read("app/src/main/java/com/zyro/compress/MainActivity.java");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest version");
-    check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.35"),"changelog first");
-    check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.34"),"strip removal kept");
-    check(Logic.CHANGELOG_LINES[40].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.43\""),"feed untouched held");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
+    check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.35"),"changelog first");
+    check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.34"),"strip removal kept");
+    check(Logic.CHANGELOG_LINES[41].contains("Zayed Ali"),"credit");
+    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
     // bottom Share/Open/Delete bar gone, video + image viewer
     check(!gv.contains("actionBar"),"viewer action bar gone");
     check(!gv.contains("paintActionBar"),"viewer action painter gone");

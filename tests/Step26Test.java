@@ -405,14 +405,14 @@ public final class Step26Test {
         check(screens.contains("openPresets(a, () -> openPremium"),
             "premium presets row real");
         check(screens.contains("{\"presets\",\"Presets\",0xFF2F7CF6"), "home tile blue");
-        check(Logic.CHANGELOG_LINES[2].startsWith("v1.14.73"),
+        check(Logic.CHANGELOG_LINES[3].startsWith("v1.14.73"),
             "changelog first");
-        check(Logic.CHANGELOG_LINES[2].contains("Zayed Ali"),
+        check(Logic.CHANGELOG_LINES[3].contains("Zayed Ali"),
             "developer credit");
-        check(read("app/build.gradle").contains("versionCode 155")
-            && read("app/build.gradle").contains("1.14.75"),
+        check(read("app/build.gradle").contains("versionCode 156")
+            && read("app/build.gradle").contains("1.14.76"),
             "held version");
-        check(read("update.json").contains("\"versionCode\": 123"),
+        check(read("update.json").contains("\"versionCode\": 155"),
             "feed untouched");
 
         System.out.println("Step26Test PASS " + passed + " checks");
