@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Resolve and download Media3 dependency closure (AAR/JAR) via curl-friendly urllib.
 Google Maven + Maven Central. Prints the resolved list."""
-import hashlib, os, re, sys, urllib.request, xml.etree.ElementTree as ET
+import hashlib, os, re, sys, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "deps")
 GOOGLE = "https://dl.google.com/dl/android/maven2"
@@ -32,18 +32,42 @@ SKIP = {
 }
 
 def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "zyro-deps"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+    """Fetch with retries: CI runners intermittently get connection
+    resets / 5xx from Maven hosts (verify #343: kotlin-stdlib POM
+    failed on both hosts in one pass). A 404 is final for that host;
+    transient errors retry with backoff before giving up."""
+    last = None
+    for attempt in range(4):
+        req = urllib.request.Request(url, headers={"User-Agent": "zyro-deps"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code == 404:
+                raise
+        except Exception as e:
+            last = e
+        if attempt < 3:
+            time.sleep(2 * (attempt + 1))
+    raise last
+
+def repo_order(g):
+    # AndroidX / Google artifacts live on Google Maven; everything
+    # else (kotlin-stdlib, coroutines, guava...) is Maven Central
+    # first so a Google 404 never masks a Central transient error.
+    if g.startswith(("androidx.", "com.google.android", "com.android")):
+        return [GOOGLE, CENTRAL]
+    return [CENTRAL, GOOGLE]
 
 def pom_url(g, a, v):
     path = g.replace(".", "/") + f"/{a}/{v}/{a}-{v}.pom"
-    return [f"{GOOGLE}/{path}", f"{CENTRAL}/{path}"]
+    return [f"{repo}/{path}" for repo in repo_order(g)]
 
 def artifact_urls(g, a, v, packaging):
     ext = "aar" if packaging == "aar" else "jar"
     path = g.replace(".", "/") + f"/{a}/{v}/{a}-{v}.{ext}"
-    return ext, [f"{GOOGLE}/{path}", f"{CENTRAL}/{path}"]
+    return ext, [f"{repo}/{path}" for repo in repo_order(g)]
 
 def version_key(v):
     """Comparable key for Maven-ish versions, e.g. 1.9.1 > 1.6.0,
@@ -82,13 +106,15 @@ while queue:
             continue
         print(f"upgrade {g}:{a}:{current} -> {v}")
     pom = None
+    errors = []
     for url in pom_url(g, a, v):
         try:
             pom = fetch(url); break
-        except Exception:
-            continue
+        except Exception as e:
+            errors.append(f"{url} -> {e}")
     if pom is None:
-        print(f"FAIL no POM for {g}:{a}:{v}", file=sys.stderr)
+        print(f"FAIL no POM for {g}:{a}:{v}: " + "; ".join(errors),
+              file=sys.stderr)
         sys.exit(1)
     root = ET.fromstring(pom)
     packaging = root.findtext("m:packaging", "jar", NS)
