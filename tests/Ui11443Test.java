@@ -19,7 +19,7 @@ public class Ui11443Test {
     check(Logic.CHANGELOG_LINES[38].startsWith("v1.14.43"),"changelog first");
     check(Logic.CHANGELOG_LINES[39].startsWith("v1.14.42"),"previous kept");
     check(Logic.CHANGELOG_LINES[38].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
+    check(upd.contains("\"versionName\": \"1.14.81\""),"feed v1.14.81 held");
     // Samsung eye-safe white, soft navy dark, navy sheets
     check(ui.contains("0xFFF2F4F7, 0xFFF2F4F7, 0xFF14161D"),"white page");
     check(ui.contains("0xFFFFFFFF, 0xFFD8DEE9, 0xFFE8ECF3"),"white card border chip");

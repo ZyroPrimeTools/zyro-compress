@@ -91,7 +91,7 @@ public class Step02Test {
     check(Logic.CHANGELOG_LINES[32].startsWith("v1.14.49"),"changelog");
     check(Logic.CHANGELOG_LINES[32].contains("Zayed Ali"),"credit");
     check(read("app/build.gradle").contains("versionCode 161"),"vc129");
-    check(read("update.json").contains("\"versionName\": \"1.14.80\""),"feed v1.14.80");
+    check(read("update.json").contains("\"versionName\": \"1.14.81\""),"feed v1.14.81");
     System.out.println("Step02Test PASS "+n+" checks");
   }
 }

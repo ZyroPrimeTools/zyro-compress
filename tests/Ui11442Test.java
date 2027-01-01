@@ -19,7 +19,7 @@ public class Ui11442Test {
     check(Logic.CHANGELOG_LINES[39].startsWith("v1.14.42"),"changelog first");
     check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.41"),"previous kept");
     check(Logic.CHANGELOG_LINES[38].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
+    check(upd.contains("\"versionName\": \"1.14.81\""),"feed v1.14.81 held");
     // no travelling view animation anywhere in the app
     String[] all={ui,ma,fm,sc,ap,gv};
     String[] names={"Ui","MainActivity","FileManager","Screens","AudioPlayer","GalleryViewer"};

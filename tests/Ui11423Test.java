@@ -16,7 +16,7 @@ public class Ui11423Test {
     check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.23"),"changelog first");
     check(Logic.CHANGELOG_LINES[58].contains("beside the button"),"changelog anchored");
     check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.22"),"ghost kept");
-    check(upd.contains("1.14.80"),"feed v1.14.80 held");
+    check(upd.contains("1.14.81"),"feed v1.14.81 held");
     // Placement: below top-right button, right aligned.
     int[] r=Logic.menuPlacement(900,200,100,100,700,500,1080,2400,30,15,true);
     check(r[0]==300&&r[1]==315&&r[2]==1,"files menu below dots right");

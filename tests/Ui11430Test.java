@@ -15,7 +15,7 @@ public class Ui11430Test {
     check(Logic.CHANGELOG_LINES[51].startsWith("v1.14.30"),"changelog grid line");
     check(Logic.CHANGELOG_LINES[51].contains("full width"),"changelog grid");
     check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.29"),"header kept");
-    check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
+    check(upd.contains("\"versionName\": \"1.14.81\""),"feed v1.14.81 held");
     // Root cause gone: browse folder view no side padding on
     // the list column, so direct-files grid is edge-to-edge.
     check(fm.contains("listCol.setPadding(browse ? 0 : Ui.dp(a, 16),"),"browse listCol no side pad");

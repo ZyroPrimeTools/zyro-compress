@@ -65,7 +65,7 @@ public class Ui11421Test {
     check(sc.contains("title size never changes on"),"collapsing title wired");
     check(sc.contains("createBrowse(a, y ->"),"scroll feed wired");
     check(!fm.contains("managerChipScroll"),"old chip patti stays removed");
-    check(upd.contains("\"versionName\": \"1.14.80\""),"update.json released v1.14.80, released");
+    check(upd.contains("\"versionName\": \"1.14.81\""),"update.json released v1.14.81, released");
     System.out.println("Ui11421Test: "+n+" checks passed");
   }
 }

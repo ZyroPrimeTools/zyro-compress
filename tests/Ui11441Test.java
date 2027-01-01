@@ -18,7 +18,7 @@ public class Ui11441Test {
     check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.41"),"changelog first");
     check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.40"),"previous kept");
     check(Logic.CHANGELOG_LINES[38].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
+    check(upd.contains("\"versionName\": \"1.14.81\""),"feed v1.14.81 held");
     // compact size system
     check(Logic.MENU_ROW_DP==48,"row 48dp touch");
     check(Logic.MENU_ICON_DP==19,"icon 19dp");

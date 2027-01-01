@@ -16,7 +16,7 @@ public class Ui11424Test {
     check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.24"),"changelog first");
     check(Logic.CHANGELOG_LINES[57].contains("Samsung-style cards"),"changelog cards");
     check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.23"),"menu kept");
-    check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
+    check(upd.contains("\"versionName\": \"1.14.81\""),"feed v1.14.81 held");
     // Samsung soft cards, heading inside, all four sections.
     check(sc.contains("settingsChipCard(MainActivity a, String title"),"card helper");
     check(sc.contains("Ui.card(a, a.palette)"),"soft card surface");

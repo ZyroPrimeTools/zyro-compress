@@ -49,7 +49,7 @@ public class Ui11417Test {
     check(sc.contains("{0, 2160, 1440, 1080, 720, 480}"),"resolution options kept");
     check(sc.contains("{0, 60, 30, 24, 15, 12}"),"framerate options kept");
     // Held: published feed untouched (released v1.14.18)
-    check(upd.contains("\"versionName\": \"1.14.80\""),"update.json released v1.14.80, released");
+    check(upd.contains("\"versionName\": \"1.14.81\""),"update.json released v1.14.81, released");
     System.out.println("Ui11417Test: "+n+" checks passed");
   }
 }

@@ -17,7 +17,7 @@ public class Ui11431Test {
     check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest version");
     check(Logic.CHANGELOG_LINES[50].startsWith("v1.14.31"),"changelog first");
     check(Logic.CHANGELOG_LINES[51].startsWith("v1.14.30"),"grid line kept");
-    check(upd.contains("\"versionName\": \"1.14.80\""),"feed v1.14.80 held");
+    check(upd.contains("\"versionName\": \"1.14.81\""),"feed v1.14.81 held");
     // 1 keyed dock tag, plain tag never overwritten
     check(ma.contains("dockScrollViews.put(sv, Boolean.TRUE)"),"dock marker map");
     check(ma.contains("dockScrollViews.containsKey(sv)"),"dock marker read");
