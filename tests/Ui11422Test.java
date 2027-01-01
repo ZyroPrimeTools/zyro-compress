@@ -13,11 +13,11 @@ public class Ui11422Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 161")&&gradle.contains("1.14.81"),"gradle version");
-    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest version");
-    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.22"),"changelog ghost kept");
-    check(Logic.CHANGELOG_LINES[59].contains("ghost"),"changelog ghost");
-    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.21"),"nested folders kept");
+    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"gradle version");
+    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest version");
+    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.22"),"changelog ghost kept");
+    check(Logic.CHANGELOG_LINES[60].contains("ghost"),"changelog ghost");
+    check(Logic.CHANGELOG_LINES[61].startsWith("v1.14.21"),"nested folders kept");
     check(upd.contains("1.14.81"),"feed v1.14.81 held");
     // No alpha animation anywhere in transitions (owner video:
     // slide+fade together read as double/ghost text).

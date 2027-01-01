@@ -64,9 +64,9 @@ public final class P1Fix194Test {
             > 400_000, "D03 rescue density allowed");
 
         // D-04: wait decisions + quarantine gate.
-        check(Logic.engineWaitDecision(true, 1000, 3999, 99999)
+        check(Logic.engineWaitDecision(true, 1000, 10999, 99999)
             == Logic.ENGINE_WAIT, "D04 cancel grace");
-        check(Logic.engineWaitDecision(true, 1000, 4001, 99999)
+        check(Logic.engineWaitDecision(true, 1000, 11001, 99999)
             == Logic.ENGINE_THROW_CANCELLED, "D04 cancel throw");
         check(Logic.engineWaitDecision(false, 0, 100000, 99999)
             == Logic.ENGINE_THROW_TIMEOUT, "D04 timeout throw");
@@ -141,7 +141,7 @@ public final class P1Fix194Test {
         check(engine.contains("orphanActive")
             && engine.contains("forceStop(done)"),
             "D04 engine quarantine wired");
-        check(Logic.CHANGELOG_LINES[78].startsWith("v1.14.3"),
+        check(Logic.CHANGELOG_LINES[79].startsWith("v1.14.3"),
             "changelog current first");
 
         System.out.println("P1Fix194Test: " + passed + " passed");

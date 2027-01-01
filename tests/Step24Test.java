@@ -193,12 +193,12 @@ public class Step24Test {
     for(String l:Logic.LICENSE_LINES)if(l.contains("HeifWriter"))license=true;
     check(license,"license line heifwriter");
     // Held version + feed untouched
-    check(gradle.contains("versionCode 161")&&gradle.contains("1.14.81"),"held version");
+    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest held");
-    check(Logic.CHANGELOG_LINES[10].startsWith("v1.14.71:"),"changelog top");
-    check(Logic.CHANGELOG_LINES[10].endsWith("Developer Zayed Ali."),"changelog credit");
-    check(Logic.CHANGELOG_LINES[11].startsWith("v1.14.70:"),"changelog previous kept");
+    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest held");
+    check(Logic.CHANGELOG_LINES[11].startsWith("v1.14.71:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[11].endsWith("Developer Zayed Ali."),"changelog credit");
+    check(Logic.CHANGELOG_LINES[12].startsWith("v1.14.70:"),"changelog previous kept");
     String feed=read("update.json");
     check(feed.contains("\"versionCode\": 161"),"feed v1.14.81 published");
     check(feed.contains("1.14.81"),"feed v1.14.81 v1.14.81");

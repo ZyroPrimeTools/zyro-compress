@@ -66,8 +66,10 @@ final class CompressVideoScreen {
         String error;
         Phase phase = Phase.EMPTY;
         Logic.A1Plan plan;
-        long customTargetMb;
+        long customTargetBytes;
+        boolean customTargetGb;
         boolean running;
+        boolean cancelling;
         long runningEstimate;
         MainActivity.ResultData result;
         boolean originalDeleted;
@@ -109,43 +111,27 @@ final class CompressVideoScreen {
     // is already removed by setScreen/rebuild, so animating
     // the new content can never paint old+new (no ghost).
     private static void softIn(MainActivity a, View v, int dir) {
+        // Ghost-proof (owner video 2027-01-02): Tool 1 has
+        // NO alpha/translation/scale animation anywhere.
+        // Every frame paints exactly one resting layer over
+        // an opaque background, so scroll/tab/slider/chip
+        // can never leave a trail. Smoothness = instant
+        // swap + haptic + ripple only.
         if (v == null) return;
-        if (!a.motionEnabled()) {
-            v.setAlpha(1f);
-            v.setTranslationX(0);
-            v.setTranslationY(0);
-            return;
-        }
         v.animate().cancel();
-        v.setAlpha(0f);
-        v.setTranslationX(Ui.dp(a, 26) * dir);
-        v.setTranslationY(dir == 0 ? Ui.dp(a, 14) : 0);
-        v.animate().alpha(1f).translationX(0).translationY(0)
-            .setDuration(230)
-            .setInterpolator(new android.view.animation
-                .DecelerateInterpolator(1.6f))
-            .start();
+        v.setAlpha(1f);
+        v.setTranslationX(0);
+        v.setTranslationY(0);
+        v.setScaleX(1f);
+        v.setScaleY(1f);
     }
 
     private static void popIn(View v) {
         if (v == null) return;
-        if (v.getContext() instanceof MainActivity
-                && !((MainActivity) v.getContext())
-                    .motionEnabled()) {
-            v.setScaleX(1f);
-            v.setScaleY(1f);
-            v.setAlpha(1f);
-            return;
-        }
         v.animate().cancel();
-        v.setScaleX(0.55f);
-        v.setScaleY(0.55f);
-        v.setAlpha(0f);
-        v.animate().scaleX(1f).scaleY(1f).alpha(1f)
-            .setDuration(210)
-            .setInterpolator(new android.view.animation
-                .OvershootInterpolator(1.4f))
-            .start();
+        v.setAlpha(1f);
+        v.setScaleX(1f);
+        v.setScaleY(1f);
     }
 
     private static GradientDrawable tintBorder(MainActivity a,
@@ -159,6 +145,18 @@ final class CompressVideoScreen {
 
     private static int selFill(MainActivity a) {
         return a.palette.dark ? 0xFF1D3A66 : 0xFFE3EEFF;
+    }
+
+
+    /** Opaque Tool 1 surfaces: page, column and scroll all
+     *  paint the theme background, so no frame can show a
+     *  previous layer through a transparent container. */
+    private static void opaque(MainActivity a, View... views) {
+        for (View v : views) {
+            if (v != null) {
+                v.setBackgroundColor(a.palette.bgBottom);
+            }
+        }
     }
 
     // ------------------------------------------------------ empty
@@ -223,6 +221,7 @@ final class CompressVideoScreen {
         footer.setPadding(Ui.dp(a, 20), Ui.dp(a, 10),
             Ui.dp(a, 20), Ui.dp(a, 18));
         page.addView(footer);
+        opaque(a, page, col, scroll);
         a.enterSubScreen("CompressVideoA1:empty",
             () -> showEmpty(a));
         a.setScreen(page);
@@ -402,15 +401,7 @@ final class CompressVideoScreen {
             Ui.attachSheetDrag(dialog, sheet, scroll,
                 collapsedPx, expandedPx, handle);
             dialog.show();
-            // Smooth open, single layer: sheet rises once,
-            // window animation stays off (no ghost fade).
-            sheet.setTranslationY(Ui.dp(a, 64));
-            sheet.setAlpha(0.4f);
-            sheet.animate().translationY(0).alpha(1f)
-                .setDuration(240)
-                .setInterpolator(new android.view.animation
-                    .DecelerateInterpolator(1.6f))
-                .start();
+            // Instant opaque sheet: no rise/fade ghost.
             load();
         }
 
@@ -949,25 +940,11 @@ final class CompressVideoScreen {
         }
 
         void closeSheet() {
-            if (dialog == null || !dialog.isShowing()) return;
-            View sheet = dialog.findViewById(
-                android.R.id.content);
-            View root = sheet instanceof ViewGroup
-                && ((ViewGroup) sheet).getChildCount() > 0
-                ? ((ViewGroup) sheet).getChildAt(0) : sheet;
-            if (root == null) {
+            // Instant dismiss: slide/fade out painted the
+            // sheet over setup (ghost in owner video).
+            if (dialog != null && dialog.isShowing()) {
                 dialog.dismiss();
-                return;
             }
-            root.animate().cancel();
-            root.animate().translationY(Ui.dp(a, 72))
-                .alpha(0.3f).setDuration(190)
-                .setInterpolator(new android.view.animation
-                    .AccelerateInterpolator(1.4f))
-                .withEndAction(() -> {
-                    if (dialog != null) dialog.dismiss();
-                })
-                .start();
         }
 
         void done() {
@@ -1065,8 +1042,8 @@ final class CompressVideoScreen {
         }
         boolean hasAudio = info.audioTracks > 0
             || info.audioCodec != null;
-        long target = s.customTargetMb > 0
-            ? s.customTargetMb * Logic.DECIMAL_MB
+        long target = s.customTargetBytes > 0
+            ? s.customTargetBytes
             : s.targetChip >= 0
             ? (long) a.prefs.a1TargetMb()[Math.max(0,
                     Math.min(Logic.A1_TARGET_MB.length - 1,
@@ -1081,6 +1058,248 @@ final class CompressVideoScreen {
         return s.plan;
     }
 
+    /** Candidate plan for a typed target, without mutating
+     *  state: the custom sheet previews estimate/warning
+     *  live and Cancel leaves nothing stale behind. */
+    private static Logic.A1Plan planForTarget(MainActivity a,
+            UiState s, long targetBytes) {
+        Store.VideoInfo info = s.info;
+        if (info == null) {
+            Logic.A1Plan empty = new Logic.A1Plan();
+            empty.feasible = false;
+            empty.impossible = true;
+            return empty;
+        }
+        boolean hasAudio = info.audioTracks > 0
+            || info.audioCodec != null;
+        return Logic.a1Plan(info.width, info.height, info.fps,
+            info.durationMs, info.sizeBytes, info.bitrate,
+            info.audioBitrate, hasAudio, s.preset,
+            targetBytes, s.slider,
+            s.h265, s.resolutionChoice, s.fpsChoice,
+            s.audioChoice, s.removeAudio);
+    }
+
+    /** Exact target size sheet: user types own MB/GB like
+     *  the reference Compress app. Saved file is never
+     *  above the typed ceiling (exact-limit encode path);
+     *  it may be smaller to keep quality. Impossible sizes
+     *  stay in the sheet with a one-tap sensible fill. */
+    private static void showCustomTargetSheet(MainActivity a,
+                                              UiState s) {
+        LinearLayout body = Ui.column(a);
+        final Dialog[] sheetRef = new Dialog[1];
+        final boolean[] gb = {s.customTargetGb};
+        EditText input = new EditText(a);
+        input.setSingleLine(true);
+        input.setGravity(Gravity.CENTER);
+        input.setTextSize(34);
+        input.setTextColor(a.palette.text);
+        input.setHintTextColor(a.palette.muted);
+        input.setHint("12.5");
+        input.setInputType(android.text.InputType
+            .TYPE_CLASS_NUMBER
+            | android.text.InputType
+                .TYPE_NUMBER_FLAG_DECIMAL);
+        input.setBackground(Ui.glass(a, a.palette, 18));
+        input.setPadding(Ui.dp(a, 16), Ui.dp(a, 14),
+            Ui.dp(a, 16), Ui.dp(a, 14));
+        input.setMinimumHeight(Ui.dp(a, 72));
+        input.setContentDescription("Exact target size value");
+        long prefill = s.customTargetBytes > 0
+            ? s.customTargetBytes
+            : s.plan != null && s.plan.targetBytes > 0
+            ? s.plan.targetBytes
+            : s.plan != null ? s.plan.estimateBytes : 0;
+        if (prefill > 0) {
+            input.setText(Logic.a1ExactInputText(prefill,
+                gb[0]));
+            input.setSelection(input.getText().length());
+        }
+        LinearLayout unitRow = Ui.row(a);
+        TextView[] unitBtns = new TextView[2];
+        String[] units = {"MB", "GB"};
+        TextView byteLine = Ui.text(a, "", 13,
+            a.palette.muted, false);
+        byteLine.setGravity(Gravity.CENTER);
+        byteLine.setMinimumHeight(Ui.dp(a, 24));
+        TextView planLine = Ui.text(a, "", 13.5f,
+            a.palette.text, true);
+        planLine.setGravity(Gravity.CENTER);
+        planLine.setMinimumHeight(Ui.dp(a, 44));
+        TextView suggest = Ui.text(a, "", 14,
+            Ui.accentText(a.palette), true);
+        suggest.setGravity(Gravity.CENTER);
+        suggest.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
+        suggest.setVisibility(View.GONE);
+        Runnable[] refresh = new Runnable[1];
+        refresh[0] = () -> {
+            for (int i = 0; i < 2; i++) {
+                boolean sel = gb[0] == (i == 1);
+                unitBtns[i].setBackground(sel
+                    ? Ui.solid(a, Ui.SELECTION_BLUE, 999)
+                    : Ui.glass(a, a.palette, 999));
+                unitBtns[i].setTextColor(sel ? Color.WHITE
+                    : a.palette.text);
+            }
+            long bytes = Logic.a1ExactTargetBytes(
+                input.getText().toString(), gb[0]);
+            if (bytes <= 0) {
+                byteLine.setText("Enter a size above zero, "
+                    + "up to 100 GB.");
+                byteLine.setTextColor(Ui.ERROR);
+                planLine.setText("");
+                suggest.setVisibility(View.GONE);
+                return;
+            }
+            byteLine.setTextColor(a.palette.muted);
+            byteLine.setText(Logic.exactTargetLabel(bytes));
+            Logic.A1Plan cand = planForTarget(a, s, bytes);
+            if (cand.impossible) {
+                planLine.setText("Too small for this video. "
+                    + "Smallest sensible about "
+                    + cand.smallestMb + " MB.");
+                planLine.setTextColor(Ui.ERROR);
+            } else if (cand.alreadySmaller) {
+                planLine.setText("Already smaller than this "
+                    + "target. Best quality is kept.");
+                planLine.setTextColor(a.palette.text);
+            } else {
+                planLine.setText("Estimated "
+                    + Logic.formatBytes(cand.estimateBytes)
+                    + " \u00b7 " + cand.outWidth + "x"
+                    + cand.outHeight + " \u00b7 "
+                    + cand.outFps + "fps"
+                    + (cand.steppedDown
+                        ? ". Quality will drop to fit."
+                        : ""));
+                planLine.setTextColor(a.palette.text);
+            }
+            if (cand.suggestedTargetMb > 0) {
+                suggest.setText("Use "
+                    + cand.suggestedTargetMb + " MB instead");
+                suggest.setVisibility(View.VISIBLE);
+                suggest.setOnClickListener(v -> {
+                    a.hapticTick(v);
+                    gb[0] = false;
+                    input.setText(Long.toString(
+                        cand.suggestedTargetMb));
+                    input.setSelection(
+                        input.getText().length());
+                    refresh[0].run();
+                });
+            } else {
+                suggest.setVisibility(View.GONE);
+            }
+        };
+        for (int i = 0; i < 2; i++) {
+            final boolean isGb = i == 1;
+            TextView b = Ui.text(a, units[i], 15,
+                a.palette.text, true);
+            b.setGravity(Gravity.CENTER);
+            b.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
+            b.setLayoutParams(new LinearLayout.LayoutParams(
+                0, Ui.dp(a, Ui.TOUCH_MIN), 1f));
+            b.setContentDescription(units[i] + " unit");
+            Ui.ripple(b, a.palette, 999);
+            Ui.pressable(b);
+            b.setOnClickListener(v -> {
+                a.hapticTick(v);
+                long cur = Logic.a1ExactTargetBytes(
+                    input.getText().toString(), gb[0]);
+                gb[0] = isGb;
+                if (cur > 0) {
+                    input.setText(Logic.a1ExactInputText(
+                        cur, gb[0]));
+                    input.setSelection(
+                        input.getText().length());
+                }
+                refresh[0].run();
+            });
+            unitBtns[i] = b;
+            if (i > 0) unitRow.addView(Ui.hSpacer(a, 10));
+            unitRow.addView(b);
+        }
+        input.addTextChangedListener(
+            new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(
+                        CharSequence c, int st, int n,
+                        int after) {}
+                @Override public void onTextChanged(
+                        CharSequence c, int st, int b,
+                        int n) { refresh[0].run(); }
+                @Override public void afterTextChanged(
+                        android.text.Editable e) {}
+            });
+        body.addView(input);
+        body.addView(Ui.spacer(a, 12));
+        body.addView(unitRow);
+        body.addView(Ui.spacer(a, 10));
+        body.addView(byteLine);
+        body.addView(planLine);
+        body.addView(suggest);
+        TextView helper = Ui.text(a,
+            "Saved file is never above this size. "
+            + "It may be smaller to keep quality.",
+            12.5f, a.palette.muted, false);
+        helper.setGravity(Gravity.CENTER);
+        body.addView(Ui.spacer(a, 6));
+        body.addView(helper);
+        if (s.customTargetBytes > 0) {
+            body.addView(Ui.spacer(a, 14));
+            body.addView(Ui.tonalButtonFull(a, a.palette,
+                "Clear custom target", v -> {
+                    a.hapticTick(v);
+                    s.customTargetBytes = 0;
+                    s.error = null;
+                    if (sheetRef[0] != null) {
+                        sheetRef[0].dismiss();
+                    }
+                    a.markRefresh();
+                    renderSetup(a, s);
+                }));
+        }
+        refresh[0].run();
+        sheetRef[0] = Screens.sheetDialogValidated(a,
+            "Exact target size",
+            body, "Use target", () -> {
+                long bytes = Logic.a1ExactTargetBytes(
+                    input.getText().toString(), gb[0]);
+                if (bytes <= 0) {
+                    a.hapticError();
+                    refresh[0].run();
+                    return false;
+                }
+                Logic.A1Plan cand =
+                    planForTarget(a, s, bytes);
+                if (cand.impossible) {
+                    a.hapticError();
+                    refresh[0].run();
+                    return false;
+                }
+                s.customTargetBytes = bytes;
+                s.customTargetGb = gb[0];
+                s.targetChip = -1;
+                s.error = null;
+                a.markRefresh();
+                renderSetup(a, s);
+                return true;
+            });
+        input.post(() -> {
+            input.requestFocus();
+            android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod
+                    .InputMethodManager) a.getSystemService(
+                    android.content.Context
+                        .INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(input,
+                    android.view.inputmethod
+                        .InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+    }
+
     private static void renderSetup(MainActivity a, UiState s) {
         if (s.info == null) { showEmpty(a); return; }
         s.phase = Phase.SETUP;
@@ -1089,8 +1308,10 @@ final class CompressVideoScreen {
         LinearLayout page = Ui.column(a);
         page.addView(header(a, false));
         LinearLayout col = Screens.padded(a, Ui.column(a));
-        col.setPadding(Ui.dp(a, 16), Ui.dp(a, 4),
-            Ui.dp(a, 16), Ui.dp(a, 88));
+        // v1.14.78 proportions (owner: that design was cool):
+        // 20dp sides, roomy spacers, no oversized cards.
+        col.setPadding(Ui.dp(a, 20), Ui.dp(a, 6),
+            Ui.dp(a, 20), Ui.dp(a, 48));
 
         if (s.error != null) {
             LinearLayout errorCard = Ui.card(a, a.palette);
@@ -1101,9 +1322,9 @@ final class CompressVideoScreen {
         }
 
         col.addView(estimateCard(a, s, plan));
-        col.addView(Ui.spacer(a, 12));
+        col.addView(Ui.spacer(a, 16));
         col.addView(segmentedTabs(a, s));
-        col.addView(Ui.spacer(a, 14));
+        col.addView(Ui.spacer(a, 18));
         LinearLayout tabCol = Ui.column(a);
         if (s.tab == 0) {
             presetsTab(a, s, tabCol);
@@ -1125,6 +1346,7 @@ final class CompressVideoScreen {
         }
 
         ScrollView scroll = a.scroll(col);
+        opaque(a, page, col, scroll);
         page.addView(scroll);
         page.addView(startBar(a, s, plan));
         a.enterSubScreen("CompressVideoA1:setup:" + info.uri,
@@ -1138,14 +1360,12 @@ final class CompressVideoScreen {
         LinearLayout card = Ui.card(a, a.palette);
         card.setPadding(Ui.dp(a, 14), Ui.dp(a, 12),
             Ui.dp(a, 14), Ui.dp(a, 12));
-        Ui.softShadow(card, a.palette, 2, 18);
         // Reference-simple card: Original -> Estimated only,
         // no heavy thumbnail/filename block. Tap previews.
         card.setContentDescription("Preview " + info.name);
         card.setClickable(true);
         Ui.ripple(card, a.palette, 22);
         Ui.pressable(card);
-        Ui.pressScaleFeedback(card);
         card.setOnClickListener(v -> {
             a.hapticTick(v);
             LinearLayout bodyCol = Ui.column(a);
@@ -1287,8 +1507,8 @@ final class CompressVideoScreen {
     private static View segmentedTabs(MainActivity a, UiState s) {
         LinearLayout seg = Ui.row(a);
         seg.setBackground(segmentTrack(a));
-        seg.setPadding(Ui.dp(a, 3), Ui.dp(a, 3),
-            Ui.dp(a, 3), Ui.dp(a, 3));
+        seg.setPadding(Ui.dp(a, 4), Ui.dp(a, 4),
+            Ui.dp(a, 4), Ui.dp(a, 4));
         String[] names = {"Presets", "Video", "Audio"};
         String[] icons = {"presets", "video", "audio"};
         for (int i = 0; i < names.length; i++) {
@@ -1300,14 +1520,13 @@ final class CompressVideoScreen {
                 item.setBackground(Ui.slimSurface(a,
                     Ui.solid(a, a.palette.dark
                         ? 0xFF2A3B6E : Color.WHITE, 999), 4));
-                item.setElevation(Ui.dp(a, 2));
             }
             int fg = sel ? (a.palette.dark ? Color.WHITE
                     : Ui.ACCENT_DEEP)
                 : a.palette.muted;
             item.addView(Ui.icon(a, icons[i], 16, fg));
             item.addView(Ui.hSpacer(a, 6));
-            item.addView(Ui.text(a, names[i], 13.5f, fg, true));
+            item.addView(Ui.text(a, names[i], 14, fg, true));
             item.setLayoutParams(new LinearLayout.LayoutParams(
                 0, Ui.dp(a, Ui.TOUCH_MIN), 1f));
             item.setContentDescription(names[i] + " tab");
@@ -1317,8 +1536,11 @@ final class CompressVideoScreen {
                 if (s.tab == tab) return;
                 s.pendingDir = tab > s.tab ? 1 : -1;
                 s.tab = tab;
-                s.animateContent = true;
-                a.markRefresh();
+                s.animateContent = false;
+                // No markRefresh: tab switch starts at top
+                // (v1.14.78). Restoring old scrollY into
+                // different-height tab content clipped rows
+                // under header/Start = overlap in video.
                 renderSetup(a, s);
             });
             seg.addView(item);
@@ -1335,25 +1557,20 @@ final class CompressVideoScreen {
         for (int i = 0; i < presets.length; i++) {
             final int preset = i;
             boolean sel = s.preset == i && s.targetChip < 0
-                && s.customTargetMb <= 0;
+                && s.customTargetBytes <= 0;
             LinearLayout card = Ui.card(a, a.palette);
-            card.setPadding(Ui.dp(a, 14), Ui.dp(a, 10),
-                Ui.dp(a, 14), Ui.dp(a, 10));
-            Ui.softShadow(card, a.palette, 1, 16);
-            if (sel && s.popPreset == preset) {
-                Ui.animateBorderIn(card, selFill(a),
-                    Ui.SELECTION_BLUE, 16, 2);
-            } else if (sel) {
+            card.setPadding(Ui.dp(a, 16), Ui.dp(a, 14),
+                Ui.dp(a, 16), Ui.dp(a, 14));
+            if (sel) {
                 Ui.setBackgroundKeepPadding(card,
                     tintBorder(a, selFill(a),
                         Ui.SELECTION_BLUE, 16, 2));
             }
-            Ui.pressScaleFeedback(card);
             LinearLayout row = Ui.row(a);
             LinearLayout texts = Ui.column(a);
             texts.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            texts.addView(Ui.text(a, presets[i][0], 15,
+            texts.addView(Ui.text(a, presets[i][0], 15.5f,
                 a.palette.text, true));
             texts.addView(Ui.spacer(a, 2));
             texts.addView(Ui.text(a, presets[i][1], 12.5f,
@@ -1390,7 +1607,7 @@ final class CompressVideoScreen {
                 s.popPreset = preset;
                 s.preset = preset;
                 s.targetChip = -1;
-                s.customTargetMb = 0;
+                s.customTargetBytes = 0;
                 s.resolutionChoice =
                     Logic.a1PresetResolutionChoice(preset);
                 s.fpsChoice = Logic.a1PresetFpsChoice(preset);
@@ -1402,7 +1619,7 @@ final class CompressVideoScreen {
             col.addView(Ui.spacer(a, 8));
         }
         col.addView(Ui.spacer(a, 6));
-        col.addView(Ui.text(a, "Target Size Presets", 14.5f,
+        col.addView(Ui.text(a, "Target Size Presets", 15,
             a.palette.text, true));
         col.addView(Ui.spacer(a, 10));
         HorizontalScrollView hscroll =
@@ -1418,12 +1635,12 @@ final class CompressVideoScreen {
             boolean sel = s.targetChip == i;
             LinearLayout chip = Ui.row(a);
             chip.setGravity(Gravity.CENTER);
-            chip.setPadding(Ui.dp(a, 14), Ui.dp(a, 8),
-                Ui.dp(a, 14), Ui.dp(a, 8));
+            chip.setPadding(Ui.dp(a, 16), Ui.dp(a, 10),
+                Ui.dp(a, 16), Ui.dp(a, 10));
             chip.setBackground(sel
                 ? Ui.solid(a, Ui.SELECTION_BLUE, 999)
                 : Ui.glass(a, a.palette, 999));
-            chip.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
+            chip.setMinimumHeight(Ui.dp(a, 56));
             TextView label = Ui.text(a,
                 a.prefs.a1TargetMb()[i] + " MB "
                     + Logic.A1_TARGET_NAMES[i], 13.5f,
@@ -1437,7 +1654,6 @@ final class CompressVideoScreen {
                 + (sel ? ", selected" : ""));
             Ui.ripple(chip, a.palette, 999);
             Ui.pressable(chip);
-            Ui.pressScaleFeedback(chip);
             chip.setClickable(true);
             if (sel && s.popChip == chipIndex) {
                 s.popChip = -1;
@@ -1447,7 +1663,7 @@ final class CompressVideoScreen {
                 a.hapticTick(v);
                 s.popChip = chipIndex;
                 s.targetChip = sel ? -1 : chipIndex;
-                s.customTargetMb = 0;
+                s.customTargetBytes = 0;
                 s.error = null;
                 a.markRefresh();
                 renderSetup(a, s);
@@ -1455,6 +1671,36 @@ final class CompressVideoScreen {
             if (i > 0) chips.addView(Ui.hSpacer(a, 8));
             chips.addView(chip);
         }
+        // Custom chip: type your own exact size.
+        chips.addView(Ui.hSpacer(a, 8));
+        boolean customSel = s.customTargetBytes > 0;
+        LinearLayout customChip = Ui.row(a);
+        customChip.setGravity(Gravity.CENTER);
+        customChip.setPadding(Ui.dp(a, 16), Ui.dp(a, 10),
+            Ui.dp(a, 16), Ui.dp(a, 10));
+        customChip.setBackground(customSel
+            ? Ui.solid(a, Ui.SELECTION_BLUE, 999)
+            : Ui.glass(a, a.palette, 999));
+        customChip.setMinimumHeight(Ui.dp(a, 56));
+        TextView customLabel = Ui.text(a, customSel
+            ? Logic.a1ExactTargetLabel(s.customTargetBytes,
+                s.customTargetGb) + " Custom"
+            : "Custom", 13.5f,
+            customSel ? Color.WHITE : a.palette.text, true);
+        customLabel.setGravity(Gravity.CENTER);
+        customLabel.setSingleLine(true);
+        customChip.addView(customLabel);
+        customChip.setContentDescription(
+            "Custom exact target size, tap to type MB or GB"
+            + (customSel ? ", selected" : ""));
+        Ui.ripple(customChip, a.palette, 999);
+        Ui.pressable(customChip);
+        customChip.setClickable(true);
+        customChip.setOnClickListener(v -> {
+            a.hapticTick(v);
+            showCustomTargetSheet(a, s);
+        });
+        chips.addView(customChip);
         hscroll.addView(chips);
         col.addView(hscroll);
     }
@@ -1462,7 +1708,7 @@ final class CompressVideoScreen {
     private static void videoTab(MainActivity a, UiState s,
                                  Logic.A1Plan plan,
                                  LinearLayout col) {
-        col.addView(Ui.text(a, "Advanced Options", 14.5f,
+        col.addView(Ui.text(a, "Advanced Options", 15,
             a.palette.text, true));
         col.addView(Ui.spacer(a, 14));
         LinearLayout targetHead = Ui.row(a);
@@ -1472,13 +1718,34 @@ final class CompressVideoScreen {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         targetHead.addView(targetLabel);
         Logic.A1Plan headPlan = plan(a, s);
+        // Tap the MB value to type your own exact size.
         TextView targetValue = Ui.text(a,
-            headPlan.impossible
+            s.customTargetBytes > 0
+                ? Logic.a1ExactTargetLabel(
+                    s.customTargetBytes, s.customTargetGb)
+                : headPlan.impossible
                 ? "Smallest about " + headPlan.smallestMb
                     + " MB"
                 : headPlan.estimateBytes > 0
                 ? Logic.formatBytes(headPlan.estimateBytes)
-                : "", 14, Ui.accentText(a.palette), true);
+                : "Custom", 14,
+            Ui.accentText(a.palette), true);
+        targetValue.setGravity(Gravity.CENTER);
+        targetValue.setSingleLine(true);
+        targetValue.setPadding(Ui.dp(a, 14), Ui.dp(a, 8),
+            Ui.dp(a, 14), Ui.dp(a, 8));
+        targetValue.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
+        targetValue.setBackground(Ui.glass(a, a.palette,
+            999));
+        targetValue.setContentDescription(
+            "Exact target size, tap to type MB or GB");
+        Ui.ripple(targetValue, a.palette, 999);
+        Ui.pressable(targetValue);
+        targetValue.setClickable(true);
+        targetValue.setOnClickListener(v -> {
+            a.hapticTick(v);
+            showCustomTargetSheet(a, s);
+        });
         targetHead.addView(targetValue);
         col.addView(targetHead);
         SeekBar slider = new SeekBar(a);
@@ -1501,6 +1768,7 @@ final class CompressVideoScreen {
                     if (step != s.slider) {
                         s.slider = step;
                         Logic.A1Plan live = plan(a, s);
+                        if (s.customTargetBytes > 0) return;
                         targetValue.setText(live.impossible
                             ? "Smallest about "
                                 + live.smallestMb + " MB"
@@ -1609,7 +1877,6 @@ final class CompressVideoScreen {
                 tintBorder(a, selFill(a),
                     Ui.SELECTION_BLUE, 16, 2));
         }
-        Ui.pressScaleFeedback(card);
         LinearLayout head = Ui.row(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(radioDot(a, sel));
@@ -1684,7 +1951,6 @@ final class CompressVideoScreen {
                 + (sel ? ", selected" : ""));
             Ui.ripple(card, a.palette, 14);
             Ui.pressable(card);
-            Ui.pressScaleFeedback(card);
             card.setClickable(true);
             card.setOnClickListener(v -> {
                 a.hapticTick(v);
@@ -1788,10 +2054,11 @@ final class CompressVideoScreen {
                 + " MB target instead");
             Ui.ripple(suggest, a.palette, 999);
             Ui.pressable(suggest);
-            Ui.pressScaleFeedback(suggest);
             suggest.setOnClickListener(v -> {
                 a.haptic(v);
-                s.customTargetMb = plan.suggestedTargetMb;
+                s.customTargetBytes = plan.suggestedTargetMb
+                    * Logic.DECIMAL_MB;
+                s.customTargetGb = false;
                 s.targetChip = -1;
                 s.error = null;
                 a.markRefresh();
@@ -1807,7 +2074,6 @@ final class CompressVideoScreen {
         card.setClickable(true);
         Ui.ripple(card, a.palette, 22);
         Ui.pressable(card);
-        Ui.pressScaleFeedback(card);
         card.setOnClickListener(v -> {
             a.hapticTick(v);
             a.hapticTick(v);
@@ -1845,7 +2111,6 @@ final class CompressVideoScreen {
         LinearLayout toggleCard = Ui.card(a, a.palette);
         toggleCard.setPadding(Ui.dp(a, 14), Ui.dp(a, 7),
             Ui.dp(a, 10), Ui.dp(a, 7));
-        Ui.softShadow(toggleCard, a.palette, 2, 20);
         LinearLayout removeRow = Ui.row(a);
         removeRow.setGravity(Gravity.CENTER_VERTICAL);
         removeRow.setMinimumHeight(Ui.dp(a, 50));
@@ -1988,39 +2253,17 @@ final class CompressVideoScreen {
 
     private static void animateHeight(MainActivity a,
             View v, int from, int to, boolean hideAtEnd) {
-        if (from == to) {
-            if (hideAtEnd) v.setVisibility(View.GONE);
-            return;
-        }
-        v.setVisibility(View.VISIBLE);
-        android.animation.ValueAnimator anim =
-            android.animation.ValueAnimator.ofInt(from, to);
-        anim.setDuration(230);
-        anim.setInterpolator(new android.view.animation
-            .DecelerateInterpolator(1.6f));
-        anim.addUpdateListener(an -> {
-            ViewGroup.LayoutParams lp = v.getLayoutParams();
-            lp.height = (Integer) an.getAnimatedValue();
+        // Instant show/hide, no height/alpha animation:
+        // travelling content over transparent scroll was
+        // a ghost source in the owner video.
+        v.animate().cancel();
+        v.setAlpha(1f);
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp != null) {
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             v.setLayoutParams(lp);
-            v.setAlpha(to == 0
-                ? Math.max(0.15f, lp.height
-                    / (float) Math.max(1, from))
-                : 1f);
-        });
-        anim.addListener(new android.animation
-            .AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(
-                    android.animation.Animator an) {
-                ViewGroup.LayoutParams lp =
-                    v.getLayoutParams();
-                lp.height = ViewGroup.LayoutParams
-                    .WRAP_CONTENT;
-                v.setLayoutParams(lp);
-                v.setAlpha(1f);
-                if (hideAtEnd) v.setVisibility(View.GONE);
-            }
-        });
-        anim.start();
+        }
+        v.setVisibility(hideAtEnd ? View.GONE : View.VISIBLE);
     }
 
     private static View startBar(MainActivity a, UiState s,
@@ -2040,7 +2283,6 @@ final class CompressVideoScreen {
             ? (a.palette.dark ? 0xFF2A2F4A : 0xFFD8DCE8)
             : (a.palette.dark ? 0xFF1D3A66 : 0xFFD9E9FF),
             999));
-        Ui.softShadow(start, a.palette, 3, 999);
         start.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             Ui.dp(a, 56)));
@@ -2050,7 +2292,6 @@ final class CompressVideoScreen {
             : "Start Compression");
         Ui.ripple(start, a.palette, 999);
         Ui.pressable(start);
-        Ui.pressScaleFeedback(start);
         start.setOnClickListener(v -> {
             a.haptic(v);
             start(a, s, plan);
@@ -2068,7 +2309,9 @@ final class CompressVideoScreen {
                 + "Try another file.");
             return;
         }
-        if (a.jobRunning || !a.jobQueue.isEmpty()) {
+        if (a.jobRunning || !a.jobQueue.isEmpty()
+                || a.sampleRunning || a.queuePaused
+                || a.currentJob != null) {
             a.toast("A job is already running. "
                 + "Check Activity, then try again.");
             return;
@@ -2133,7 +2376,9 @@ final class CompressVideoScreen {
         spec.exactLimit = plan.targetBytes > 0;
         spec.vbr = Logic.compressUsesVbr(plan.targetBytes > 0);
         spec.expectedOutputBytes = plan.estimateBytes;
-        String presetName = s.targetChip >= 0
+        String presetName = s.customTargetBytes > 0
+            ? "Custom"
+            : s.targetChip >= 0
             ? Logic.A1_TARGET_NAMES[s.targetChip]
             : s.preset == Logic.A1_PRESET_HIGH ? "High"
             : s.preset == Logic.A1_PRESET_LOW ? "Low"
@@ -2143,6 +2388,7 @@ final class CompressVideoScreen {
             presetName, plan.estimateBytes, plan.outHeight,
             a.dateStamp());
         s.running = true;
+        s.cancelling = false;
         s.runningEstimate = plan.estimateBytes;
         a.executeJob(spec, info, "Compress Video", outName,
             plan.targetBytes > 0 ? plan.targetBytes : null,
@@ -2263,7 +2509,6 @@ final class CompressVideoScreen {
         cardBg.setCornerRadius(Ui.dp(a, 24));
         thumbCard.setBackground(cardBg);
         thumbCard.setClipToOutline(true);
-        Ui.softShadow(thumbCard, a.palette, 4, 24);
         thumbCard.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             Ui.dp(a, 230)));
@@ -2300,7 +2545,6 @@ final class CompressVideoScreen {
 
         // COMPRESSING VIDEO card: thin blue bar, % under.
         LinearLayout progCard = Ui.card(a, a.palette);
-        Ui.softShadow(progCard, a.palette, 2, 20);
         TextView label = Ui.text(a, "COMPRESSING VIDEO", 12,
             a.palette.muted, true);
         label.setLetterSpacing(0.18f);
@@ -2335,16 +2579,15 @@ final class CompressVideoScreen {
             Color.WHITE, true);
         cancel.setGravity(Gravity.CENTER);
         cancel.setBackground(Ui.solid(a, 0xFFC62828, 999));
-        Ui.softShadow(cancel, a.palette, 3, 999);
         cancel.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             Ui.dp(a, 54)));
         cancel.setContentDescription("Cancel compression");
         Ui.ripple(cancel, a.palette, 999);
         Ui.pressable(cancel);
-        Ui.pressScaleFeedback(cancel);
         cancel.setOnClickListener(v -> {
             a.haptic(v);
+            s.cancelling = true;
             cancel.setText("Cancelling...");
             cancel.setEnabled(false);
             cancel.setClickable(false);
@@ -2358,6 +2601,15 @@ final class CompressVideoScreen {
         // never old+new overlap.
         final long[] shownBytes = {0};
         Runnable update = () -> {
+            if (s.cancelling) {
+                // Freeze bar/MB/status: moving numbers after
+                // Cancel read as "process still running".
+                if (!"Cancelling...".contentEquals(
+                        status.getText())) {
+                    status.setText("Cancelling...");
+                }
+                return;
+            }
             long tempBytes = 0;
             try {
                 java.io.File temp = a.currentJobTempFile;
@@ -2392,7 +2644,7 @@ final class CompressVideoScreen {
             int overall = saving ? 99 : retrying
                 ? 70 + pct * 25 / 100 : pct * 70 / 100;
             if (bar.getProgress() != overall) {
-                bar.setProgress(overall, true);
+                bar.setProgress(overall);
             }
             String statusLabel = overall + "% · "
                 + (retrying ? "Improving quality" : jobStatus);
@@ -2425,9 +2677,11 @@ final class CompressVideoScreen {
 
         ScrollView scroll = a.scroll(col);
         page.addView(scroll);
+        opaque(a, page, col, scroll);
         a.enterSubScreen("CompressVideoA1:progress",
             () -> showProgress(a, s));
-        a.markRefresh();
+        // No markRefresh: phase starts at top, never
+        // inherits setup scrollY.
         a.setScreen(page);
     }
 
@@ -2492,7 +2746,6 @@ final class CompressVideoScreen {
             0, Ui.dp(a, 54), 1f));
         Ui.ripple(share, a.palette, 999);
         Ui.pressable(share);
-        Ui.pressScaleFeedback(share);
         share.setOnClickListener(v -> {
             a.haptic(v);
             shareResult(a, data);
@@ -2580,9 +2833,11 @@ final class CompressVideoScreen {
 
         ScrollView scroll = a.scroll(col);
         page.addView(scroll);
+        opaque(a, page, col, scroll);
         a.enterSubScreen("CompressVideoA1:complete",
             () -> showComplete(a, s));
-        a.markRefresh();
+        // No markRefresh: phase starts at top, never
+        // inherits setup scrollY.
         a.setScreen(page);
     }
 
@@ -2716,7 +2971,6 @@ final class CompressVideoScreen {
             Ui.dp(a, 54)));
         Ui.ripple(retry, a.palette, 999);
         Ui.pressable(retry);
-        Ui.pressScaleFeedback(retry);
         retry.setOnClickListener(v -> {
             a.haptic(v);
             s.error = null;
@@ -2733,7 +2987,6 @@ final class CompressVideoScreen {
             Ui.dp(a, 52)));
         Ui.ripple(change, a.palette, 999);
         Ui.pressable(change);
-        Ui.pressScaleFeedback(change);
         change.setOnClickListener(v -> {
             a.hapticTick(v);
             s.error = null;
@@ -2754,6 +3007,7 @@ final class CompressVideoScreen {
         col.addView(back);
         ScrollView scroll = a.scroll(col);
         page.addView(scroll);
+        opaque(a, page, col, scroll);
         a.enterSubScreen("CompressVideoA1:failed",
             () -> showFailure(a, s));
         a.markRefresh();
@@ -2844,7 +3098,6 @@ final class CompressVideoScreen {
                 + (sel ? ", selected" : ""));
             Ui.ripple(chip, a.palette, 999);
             Ui.pressable(chip);
-            Ui.pressScaleFeedback(chip);
             chip.setOnClickListener(v -> {
                 a.hapticTick(v);
                 chosenFolder[0] = folder;

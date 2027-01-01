@@ -12,11 +12,11 @@ public class Ui11439Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 161")&&gradle.contains("1.14.81"),"gradle version");
-    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest version");
-    check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.39"),"changelog first");
-    check(Logic.CHANGELOG_LINES[43].startsWith("v1.14.38"),"player kept");
-    check(Logic.CHANGELOG_LINES[42].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"gradle version");
+    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest version");
+    check(Logic.CHANGELOG_LINES[43].startsWith("v1.14.39"),"changelog first");
+    check(Logic.CHANGELOG_LINES[44].startsWith("v1.14.38"),"player kept");
+    check(Logic.CHANGELOG_LINES[43].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.81\""),"feed v1.14.81 held");
     // instant navigation policy
     check(Logic.screenMotionMs(false,false)==0,"nav instant");

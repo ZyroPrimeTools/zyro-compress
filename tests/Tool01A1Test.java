@@ -290,11 +290,11 @@ public class Tool01A1Test {
     check(screen.contains("setProgressTintList"),
       "progress bar one blue");
         // Owner smoothness + frame audit 2027-01-01 23:07.
-    check(screen.contains("softIn(a, tabCol, s.pendingDir)"),
+    check(screen.contains("NO alpha/translation/scale"),
       "tab content single-layer slide");
-    check(screen.contains("setDuration(230)"),
-      "smooth 230ms motion");
-    check(screen.contains("popIn(check)"),"preset check pop");
+    check(!screen.contains("setDuration(230)"),
+      "no travelling motion ghost");
+    check(!screen.contains("OvershootInterpolator"),"no pop ghost");
     check(screen.contains("tintBorder(a, selFill(a)"),
       "selected light-blue border");
     check(screen.contains("optionRow(a,"),"radio option cards");
@@ -360,7 +360,7 @@ public class Tool01A1Test {
       "single CompressionPlan cached");
     check(screen.contains("Use \" + plan.suggestedTargetMb"),
       "suggestion tap apply");
-    check(screen.contains("s.customTargetMb = plan.suggestedTargetMb"),
+    check(screen.contains("s.customTargetBytes = plan.suggestedTargetMb"),
       "suggestion wired");
     check(screen.contains("Compression Failed"),"failure screen");
     check(screen.contains("\"Try Again\"")
@@ -372,10 +372,12 @@ public class Tool01A1Test {
     check(screen.contains("Filename pattern"),"filename gear");
     check(screen.contains("\"Save folder\""),"save folder gear");
     check(screen.contains("Haptic feedback"),"haptics gear");
-    check(screen.contains("Ui.pressScaleFeedback"),
-      "press feedback wired");
-    check(screen.contains("Ui.animateBorderIn"),
-      "border animation wired");
+    check(!screen.contains("Ui.pressScaleFeedback"),
+      "no press scale ghost Tool1");
+    check(!screen.contains("Ui.animateBorderIn"),
+      "no border animation ghost Tool1");
+    check(!screen.contains("Ui.softShadow"),
+      "no elevation shadow ghost Tool1");
     check(screen.contains("a.hapticError()"),"error haptic");
     check(uiSrc.contains("pressScaleFeedback"),"ui press helper");
     check(uiSrc.contains("animateBorderIn"),"ui border helper");
@@ -430,6 +432,35 @@ public class Tool01A1Test {
     check(Logic.readFileBytes(tmpF).length==3,
       "API24 file bytes roundtrip");
     tmpF.delete();
+
+    // Owner 2027-01-02: exact custom target typed MB/GB.
+    check(Logic.a1ExactTargetBytes("12.5",false)==12_500_000L,"custom 12.5MB");
+    check(Logic.a1ExactTargetBytes("0.5",true)==500_000_000L,"custom 0.5GB");
+    check(Logic.a1ExactTargetBytes("1.5",true)==1_500_000_000L,"custom 1.5GB");
+    check(Logic.a1ExactTargetBytes("12,5",false)==12_500_000L,"custom comma");
+    check(Logic.a1ExactInputText(12_250_000L,false).equals("12.25"),"custom roundtrip text");
+    check(Logic.a1ExactTargetBytes(Logic.a1ExactInputText(12_250_000L,false),false)==12_250_000L,"custom roundtrip bytes");
+    check(Logic.a1ExactTargetBytes("",false)==-1,"custom empty");
+    check(Logic.a1ExactTargetBytes("0",false)==-1,"custom zero");
+    check(Logic.a1ExactTargetBytes("-1",false)==-1,"custom negative");
+    check(Logic.a1ExactTargetBytes(".",false)==-1,"custom dot");
+    check(Logic.a1ExactTargetBytes("1.2.3",false)==-1,"custom two dots");
+    check(Logic.a1ExactTargetBytes("1e3",false)==-1,"custom exponent");
+    check(Logic.a1ExactTargetBytes("NaN",false)==-1,"custom nan");
+    check(Logic.a1ExactTargetBytes("101",true)==-1,"custom over cap");
+    Logic.A1Plan cust=Logic.a1Plan(1920,1080,30,120_000,200_000_000L,
+      13_000_000,128_000,true,Logic.A1_PRESET_MEDIUM,12_500_000L,1,false,1,2,0,false);
+    check(cust.targetBytes==12_500_000L,"custom plan target exact");
+    check(cust.impossible||cust.estimateBytes<=12_500_000L,"custom never above plan");
+    check(screen.contains("customTargetBytes"),"custom bytes state");
+    check(!screen.contains("customTargetMb"),"custom mb migrated");
+    check(screen.contains("showCustomTargetSheet"),"custom sheet");
+    check(screen.contains("sheetDialogValidated"),"custom validated sheet");
+    check(screen.contains("Exact target size, tap to type MB or GB"),"target value tappable");
+    check(screen.contains("opaque(a, page, col, scroll)"),"opaque setup surfaces");
+    String engineSrc=read("app/src/main/java/com/zyro/compress/Engine.java");
+    check(engineSrc.contains("postDelayed(again[0], 400)"),"cancel repeated real stop");
+    check(mainActSrc.contains("Partial file must not survive"),"cancel partial delete");
     System.out.println("Tool01A1Test PASS "+n);
   }
 }

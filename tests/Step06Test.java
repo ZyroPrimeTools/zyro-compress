@@ -114,10 +114,10 @@ public class Step06Test {
     check(!screens.contains("\"Lossless copy (fast)\""),"old mode label gone");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 161")&&gradle.contains("1.14.81"),"held version");
-    check(mf.contains("versionCode=\"161\"")&&mf.contains("1.14.81"),"manifest held");
-    check(Logic.CHANGELOG_LINES[28].startsWith("v1.14.53:"),"changelog head");
-    check(Logic.CHANGELOG_LINES[27].contains("Developer Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"held version");
+    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest held");
+    check(Logic.CHANGELOG_LINES[29].startsWith("v1.14.53:"),"changelog head");
+    check(Logic.CHANGELOG_LINES[28].contains("Developer Zayed Ali"),"credit");
     check(read("update.json").contains("1.14.81"),"feed v1.14.81");
     System.out.println("Step06Test PASS "+n+" checks");
   }

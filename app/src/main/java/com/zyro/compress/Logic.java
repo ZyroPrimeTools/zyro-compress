@@ -1144,7 +1144,7 @@ public final class Logic {
                                          long nowMs,
                                          long deadlineMs) {
         if (cancelled && cancelSeenAtMs > 0
-                && nowMs - cancelSeenAtMs > 3000) {
+                && nowMs - cancelSeenAtMs > 10000) {
             return ENGINE_THROW_CANCELLED;
         }
         if (nowMs > deadlineMs) return ENGINE_THROW_TIMEOUT;
@@ -4635,6 +4635,54 @@ public final class Logic {
             if (v >= 1 && v <= 8000) return v;
         } catch (Exception ignored) {}
         return Math.max(1, Math.min(8000, fallback));
+    }
+
+    /** Tool 1 exact custom target typed by the user.
+     *  Decimal MB/GB, floor to whole bytes so the typed
+     *  ceiling is never exceeded by rounding. -1 invalid.
+     *  Cap 100 GB. No artificial minimum: a tiny target is
+     *  valid input and the impossible flow suggests a size. */
+    public static long a1ExactTargetBytes(String raw,
+                                          boolean gb) {
+        if (raw == null) return -1;
+        String t = raw.trim().replace(',', '.');
+        if (!t.matches("\\d+(\\.\\d+)?")) return -1;
+        try {
+            double v = Double.parseDouble(t);
+            if (!(v > 0) || Double.isInfinite(v)) return -1;
+            double bytes = v * (gb ? DECIMAL_GB : DECIMAL_MB);
+            if (bytes < 1 || bytes > 100.0 * DECIMAL_GB) {
+                return -1;
+            }
+            return (long) Math.floor(bytes);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Precision-preserving input text for exact bytes:
+     *  12,250,000 bytes reopens as "12.25", never "12.3". */
+    public static String a1ExactInputText(long bytes,
+                                          boolean gb) {
+        if (bytes <= 0) return "";
+        long unit = gb ? DECIMAL_GB : DECIMAL_MB;
+        long whole = bytes / unit;
+        long rem = bytes % unit;
+        if (rem == 0) return Long.toString(whole);
+        int digits = gb ? 9 : 6;
+        String frac = String.format(Locale.US,
+            "%0" + digits + "d", rem);
+        int end = frac.length();
+        while (end > 0 && frac.charAt(end - 1) == '0') end--;
+        return whole + "." + frac.substring(0, end);
+    }
+
+    /** Visible exact ceiling label, e.g. "\u2264 12.5 MB". */
+    public static String a1ExactTargetLabel(long bytes,
+                                            boolean gb) {
+        if (bytes <= 0) return "Custom";
+        return "\u2264 " + a1ExactInputText(bytes, gb)
+            + (gb ? " GB" : " MB");
     }
 
     /** Filename pattern tokens for Tool 1 output:
@@ -10596,6 +10644,7 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.14.82: Compress Video ghost, Cancel and custom target size fix from real phone testing, Clean, Modern and Beautiful with soft and smoothness. Ghost and double text while scrolling, switching tabs, moving sliders and watching progress is gone, and the design is back to the clean v1.14.78 proportions. Cancel now really stops compression, deletes the partial file and never leaves work running behind. Target Size lets you type your own exact size in MB or GB with a Custom chip, the estimate updates live, and the saved file is never bigger than the size you typed. Developer Zayed Ali.",
         "v1.14.81: Compress Video compact clean design restored from real phone testing, Clean, Modern and Beautiful with soft and smoothness. Target size chips now show the full text like 10 MB GitHub with nothing cut, audio chips fit cleanly, the Volume and Target sliders are slim and soft, and option, tab and preset cards are compact again. The picker selected tab is clearly blue and the estimate card no longer repeats the same detail. Sheet drag, saving, haptic feedback and smoothness all stay. Developer Zayed Ali.",
         "v1.14.80: Compress Video final polish, Clean, Modern and Beautiful with soft and smoothness. The picker sheet now follows your finger down to close and up to grow, saving never sticks at 99 percent, and tabs, presets and chips move softly with haptic feedback. One plan drives the estimate and the compression, an impossible target suggests the nearest sensible size, and a failure shows a proper screen with the reason and Try Again. The gear holds editable target sizes, file name pattern, save folder and haptics. Developer Zayed Ali.",
         "v1.14.79: Compress Video second polish from real phone testing, Clean, Modern and Beautiful with soft and smoothness. Ghost and double text while scrolling, switching tabs, moving the slider and watching progress is gone, and the estimate card is clean and simple with Original, Estimated and the saving. A video already smaller than your target keeps its full quality with no wrong quality warning, the target slider estimate moves smoothly in one direction, and audio controls look properly off when there is no audio. Compression finishes cleanly without endless retries, Cancel works right away even while saving, Done in the picker stays off until a video is picked, and collections never overlap. Developer Zayed Ali.",

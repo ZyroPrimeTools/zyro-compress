@@ -1473,6 +1473,18 @@ public class MainActivity extends Activity {
         jobStatus = "Cancelling";
         notifyJobUi();
         engine.cancel();
+        // Partial file must not survive a cancel, even if a
+        // slow codec writes a last chunk after the job thread
+        // deletes it. One delayed sweep, cancel-scoped only.
+        final java.io.File partial = currentJobTempFile;
+        if (partial != null) {
+            main.postDelayed(() -> {
+                if (cancelRequested || !jobRunning) {
+                    try { partial.delete(); }
+                    catch (Exception ignored) {}
+                }
+            }, 11_000);
+        }
     }
 
     /**
@@ -2780,6 +2792,11 @@ public class MainActivity extends Activity {
                 // and defeat every correction retry.
                 && limitBytes == null;
             try {
+                // Cancel pressed while this task waited on
+                // the executor is honoured, never wiped.
+                if (cancelRequested) {
+                    throw new Exception("Cancelled.");
+                }
                 // Automatic encoder fallback: if this phone rejects
                 // the chosen settings, retry with safer ones instead
                 // of failing the whole job. The user sees each step.

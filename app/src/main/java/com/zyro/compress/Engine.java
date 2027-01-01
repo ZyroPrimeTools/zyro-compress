@@ -308,13 +308,30 @@ public final class Engine {
 
     public void cancel() {
         cancelled = true;
-        main.post(() -> {
+        // Real stop, owner video 2027-01-02: one cancel post
+        // could be missed while the codec was busy and the
+        // encode kept running behind the setup screen. Keep
+        // asking the same Transformer every 400ms until its
+        // callback clears the reference (bounded 12s). The
+        // run() watchdog only gives up after 10s, so the UI
+        // stays on Cancelling until the process truly ends
+        // or the quarantine bound is hit.
+        final long stopAt = System.currentTimeMillis() + 12_000;
+        Runnable[] again = new Runnable[1];
+        again[0] = () -> {
             Transformer t = transformer;
             if (t != null) {
                 try { t.cancel(); } catch (Exception ignored) {}
             }
-        });
+            if (cancelled && transformer != null
+                    && System.currentTimeMillis() < stopAt) {
+                main.postDelayed(again[0], 400);
+            }
+        };
+        main.post(again[0]);
     }
+
+    public boolean isCancelled() { return cancelled; }
 
 
     /** Called once when a fresh job starts. Attempts inside the
