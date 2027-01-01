@@ -4417,6 +4417,8 @@ public final class Logic {
         public long smallestMb;
         public boolean audioLowered;
         public boolean steppedDown;
+        public boolean alreadySmaller;
+        public boolean estimateCapped;
     }
 
     public static A1Plan a1Plan(int srcWidth, int srcHeight,
@@ -4441,8 +4443,25 @@ public final class Logic {
             return plan;
         }
         if (plan.targetBytes > 0) {
-            long aim = Math.round(plan.targetBytes
-                * a1SliderFactor(slider, true));
+            // Target only limits downward: never fill the limit.
+            // Aim is the smaller of the target and the quality
+            // estimate for the chosen settings, so a 20 MB video
+            // with a 100 MB target estimates near 20 MB, not 93.
+            A1Plan quality = a1Plan(srcWidth, srcHeight, srcFps,
+                durationMs, srcBytes, srcBitrate, srcAudioBps,
+                hasAudio, preset, 0, slider, h265,
+                resolutionChoice, fpsChoice, audioChoice,
+                removeAudio);
+            long qualityAim = quality.estimateBytes > 0
+                ? quality.estimateBytes : plan.targetBytes;
+            if (srcBytes > 0) {
+                qualityAim = Math.min(qualityAim, srcBytes);
+            }
+            plan.alreadySmaller = srcBytes > 0
+                && srcBytes <= plan.targetBytes;
+            long aim = Math.min(Math.round(plan.targetBytes
+                * a1SliderFactor(slider, true)), qualityAim);
+            aim = Math.max(1, aim);
             TargetPlan tp = planEncode(aim, durationMs, audioBps,
                 removeAudio || !hasAudio, srcWidth, srcHeight,
                 cap, fps, h265);
@@ -4481,6 +4500,33 @@ public final class Logic {
         plan.videoBitrate = (int) capped[0];
         plan.audioBitrate = (int) capped[1];
         plan.estimateBytes = capped[2];
+        // Owner device bug: Medium estimated 27.6 MB from a
+        // 21.7 MB original (encoder floor clamped bitrate up
+        // after the never-bigger cap). Presets never estimate
+        // bigger than the original: scale the video bitrate
+        // down to fit 95% of the source. Only the explicit
+        // Higher Quality slider may estimate bigger, honestly.
+        if (srcBytes > 0 && durationMs > 0
+                && plan.estimateBytes >= srcBytes
+                && slider != 2) {
+            long budgetBps = srcBytes * 8000L * 95L
+                / (durationMs * 100L);
+            int audio = plan.audioBitrate;
+            if (audio > budgetBps / 2) {
+                audio = (int) Math.max(0, budgetBps / 2);
+            }
+            int video2 = (int) Math.max(16_000,
+                budgetBps - audio);
+            plan.videoBitrate = video2;
+            plan.audioBitrate = audio;
+            plan.estimateBytes = Math.min(srcBytes - 1,
+                estimateBytes(video2, audio, durationMs));
+            if (plan.estimateBytes <= 0) {
+                plan.estimateBytes = Math.max(1,
+                    srcBytes * 95L / 100L);
+            }
+            plan.estimateCapped = true;
+        }
         plan.feasible = plan.estimateBytes > 0;
         plan.impossible = !plan.feasible;
         return plan;
@@ -10277,6 +10323,7 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.14.78: Compress Video polish from real phone testing. Ghost and double text while opening the picker, switching tabs and finishing is gone, the empty screen shows a clean + circle, and Done and Preview stay off until a video is picked. Estimates are honest now: quality presets never estimate bigger than your original, and a target size only limits downward, so a small video with a big target stays small. Labels are complete, Advanced Options and Target Size show the MB value, audio controls truly turn off when there is no audio or Remove Audio is on, the preview time is never cut, and the result offers Delete Original Video and Compress Another Video. Developer Zayed Ali.",
         "v1.14.77: Compress Video is now clean and simple inside, like the outside. Pick a video from Videos or Collections, see Original vs Estimated, then Presets, Video and Audio tabs: quality presets and target size chips, encoding, resolution and framerate, remove audio, audio bitrate and volume, all real and the estimate updates live. Exact target sizes are measured and never saved over the limit. Progress shows the real size so far with Cancel, and the result offers Share, Saved, Delete Original and Compress Another. Developer Zayed Ali.",
         "v1.14.76: File Manager back button is always visible beside the folder path. Developer Zayed Ali.",
         "v1.14.75: Final audit polish. Every Pro row on the Pro screen now really opens its tool with its real name, tool icons are one blue family with no orange, pink or green, menu rows and Pro pills have full 48dp touch targets, the logo is back in exactly one place in the Home header, and white text on blue buttons meets contrast. Privacy text now names the crash-report relay and every permission honestly. Developer Zayed Ali.",

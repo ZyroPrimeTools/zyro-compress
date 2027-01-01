@@ -10,11 +10,11 @@ public class Ui11430Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
-    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
-    check(Logic.CHANGELOG_LINES[47].startsWith("v1.14.30"),"changelog grid line");
-    check(Logic.CHANGELOG_LINES[47].contains("full width"),"changelog grid");
-    check(Logic.CHANGELOG_LINES[48].startsWith("v1.14.29"),"header kept");
+    check(gradle.contains("versionCode 158")&&gradle.contains("1.14.78"),"gradle version");
+    check(mf.contains("versionCode=\"158\"")&&mf.contains("1.14.78"),"manifest version");
+    check(Logic.CHANGELOG_LINES[48].startsWith("v1.14.30"),"changelog grid line");
+    check(Logic.CHANGELOG_LINES[48].contains("full width"),"changelog grid");
+    check(Logic.CHANGELOG_LINES[49].startsWith("v1.14.29"),"header kept");
     check(upd.contains("\"versionName\": \"1.14.77\""),"feed untouched held");
     // Root cause gone: browse folder view no side padding on
     // the list column, so direct-files grid is edge-to-edge.

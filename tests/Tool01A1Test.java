@@ -130,13 +130,13 @@ public class Tool01A1Test {
     for(String need:new String[]{"Select a video to compress",
         "\"Videos\", \"Collections\"","Preview","Done",
         "Original","Estimated","\"Presets\", \"Video\", \"Audio\"",
-        "High quality","Optimized bitrate only","Medium quality",
-        "Low quality","Target size","Advanced","H.264",
+        "\"High\"","Optimized bitrate only","\"Medium\"",
+        "\"Low\"","Target Size Presets","Advanced Options","H.264",
         "Compatibility","H.265","Efficient","Resolution",
-        "Framerate","Remove audio","Audio bitrate","Volume",
+        "Framerate","Remove Audio","Audio Bitrate","Volume",
         "Start Compression","COMPRESSING VIDEO","Cancel",
         "Compression Complete!","Share","Saved",
-        "Delete Original","Compress Another",
+        "Delete Original Video","Compress Another Video",
         "MediaRepository.loadKindEx","deleteRequest",
         "requestMediaConsent","currentJobTempFile",
         "spec.volumePercent","spec.exactLimit",
@@ -151,6 +151,47 @@ public class Tool01A1Test {
     String engine=read("app/src/main/java/com/zyro/compress/Engine.java");
     check(engine.contains("new VolumeProcessor(spec.volumePercent / 100f)"),
       "volume gain real processor");
+
+    // Owner device fix: estimate never bigger for presets,
+    // target never fills the limit.
+    Logic.A1Plan ownerMed=Logic.a1Plan(1920,1080,30,551_000,
+      21_700_000L,300_000,128_000,true,Logic.A1_PRESET_MEDIUM,
+      0,1,false,1,2,0,false);
+    check(ownerMed.estimateBytes<21_700_000L,
+      "owner medium estimate smaller "+ownerMed.estimateBytes);
+    Logic.A1Plan ownerTarget=Logic.a1Plan(1920,1080,30,551_000,
+      20_500_000L,300_000,128_000,true,Logic.A1_PRESET_CUSTOM,
+      100_000_000L,1,false,0,0,0,false);
+    check(ownerTarget.estimateBytes<=20_500_000L,
+      "target100 does not fill "+ownerTarget.estimateBytes);
+    check(ownerTarget.alreadySmaller,"already smaller flagged");
+    Logic.A1Plan higherQ=Logic.a1Plan(1920,1080,30,551_000,
+      21_700_000L,300_000,128_000,true,Logic.A1_PRESET_MEDIUM,
+      0,2,false,1,2,0,false);
+    check(higherQ.feasible,"higher quality feasible honest");
+    for(int preset=0;preset<3;preset++){
+      Logic.A1Plan pp=Logic.a1Plan(1280,720,30,600_000,
+        15_000_000L,200_000,96_000,true,preset,0,1,false,
+        Logic.a1PresetResolutionChoice(preset),
+        Logic.a1PresetFpsChoice(preset),0,false);
+      check(pp.estimateBytes<15_000_000L,
+        "preset "+preset+" never bigger estimate");
+    }
+    // Ghost/state wiring regressions
+    check(screen.contains("attrs.windowAnimations = 0"),
+      "picker no window animation");
+    check(screen.contains("paintSelection"),
+      "picker selection in place");
+    check(screen.contains("previewBtn.setEnabled(has)"),
+      "preview disabled truly");
+    check(screen.contains("doneBtn.setEnabled(has)"),
+      "done disabled truly");
+    check(!screen.contains("Tap to choose from your videos"),
+      "empty extra line removed");
+    check(screen.contains("Already smaller than this target"),
+      "already smaller note");
+    check(screen.contains("Less Space")
+      &&screen.contains("Higher Quality"),"slider full labels");
     System.out.println("Tool01A1Test PASS "+n);
   }
 }

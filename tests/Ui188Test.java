@@ -33,9 +33,9 @@ public final class Ui188Test {
   check(ui.contains("bodyShader = new LinearGradient("),"logo/hero shader cached");
   check(ui.contains("setElevation(dp(c, 4));"),"hero shadow lightened");
   check(!ui.contains("setElevation(dp(c, 10));"),"hero heavy shadow gone");
-  check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
-  check(manifest.contains("versionCode=\"157\"")&&manifest.contains("1.14.77"),"manifest version");
-  check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 158")&&gradle.contains("1.14.78"),"gradle version");
+  check(manifest.contains("versionCode=\"158\"")&&manifest.contains("1.14.78"),"manifest version");
+  check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui188Test: "+passed+" passed");
  }
 }

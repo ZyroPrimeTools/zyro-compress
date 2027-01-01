@@ -15,11 +15,11 @@ public class Ui11437Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
-    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
-    check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.37"),"changelog first");
-    check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.36"),"player kept");
-    check(Logic.CHANGELOG_LINES[40].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 158")&&gradle.contains("1.14.78"),"gradle version");
+    check(mf.contains("versionCode=\"158\"")&&mf.contains("1.14.78"),"manifest version");
+    check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.37"),"changelog first");
+    check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.36"),"player kept");
+    check(Logic.CHANGELOG_LINES[41].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.77\""),"feed untouched held");
     // palette: stable per name, spread across files, safe bounds
     check(Logic.artworkPaletteIndex("Hasrate_Bar_Bar.mp3",12)

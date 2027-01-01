@@ -63,9 +63,19 @@ final class CompressVideoScreen {
         MainActivity.ResultData result;
         boolean originalDeleted;
         boolean deleteBusy;
+        Bitmap thumbCache;
+        String thumbCacheUri;
     }
 
     private static State state;
+    private static final java.util.LinkedHashMap<String, Bitmap>
+        THUMB_CACHE = new java.util.LinkedHashMap<String, Bitmap>(
+            64, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(
+                    Map.Entry<String, Bitmap> eldest) {
+                return size() > 90;
+            }
+        };
 
     private static State stateFor(MainActivity a,
                                   Store.VideoInfo info) {
@@ -104,10 +114,13 @@ final class CompressVideoScreen {
         soft.setShape(GradientDrawable.OVAL);
         soft.setColor(a.palette.dark ? 0xFF1B2A52 : 0xFFDCEBFF);
         circle.setBackground(soft);
-        Ui.IconView icon = Ui.icon(a, "compress", 64,
-            Ui.SELECTION_BLUE);
-        circle.addView(icon, new FrameLayout.LayoutParams(
-            Ui.dp(a, 64), Ui.dp(a, 64), Gravity.CENTER));
+        TextView plus = Ui.text(a, "+", 72,
+            Ui.SELECTION_BLUE, false);
+        plus.setGravity(Gravity.CENTER);
+        plus.setIncludeFontPadding(false);
+        circle.addView(plus, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         circle.setContentDescription("Select a video to compress");
         Ui.ripple(circle, a.palette, 999);
         Ui.pressable(circle);
@@ -121,17 +134,10 @@ final class CompressVideoScreen {
         TextView title = Ui.text(a, "Select a video to compress",
             19, a.palette.text, true);
         title.setGravity(Gravity.CENTER);
+        title.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
+        Ui.pressable(title);
+        title.setOnClickListener(v -> showPicker(a));
         col.addView(title);
-        col.addView(Ui.spacer(a, 10));
-        TextView sub = Ui.text(a,
-            "Tap to choose from your videos", 13.5f,
-            a.palette.muted, false);
-        sub.setGravity(Gravity.CENTER);
-        sub.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
-        sub.setGravity(Gravity.CENTER);
-        Ui.pressable(sub);
-        sub.setOnClickListener(v -> showPicker(a));
-        col.addView(sub);
 
         ScrollView scroll = a.scroll(col);
         page.addView(scroll);
@@ -253,6 +259,10 @@ final class CompressVideoScreen {
         boolean loading = true;
         boolean loadComplete = true;
         int generation;
+        final java.util.Map<String, FrameLayout> cells =
+            new java.util.HashMap<>();
+        LinearLayout segmentedBar;
+        FrameLayout clearBtn;
 
         Picker(MainActivity a) { this.a = a; }
 
@@ -274,7 +284,8 @@ final class CompressVideoScreen {
             handleLp.gravity = Gravity.CENTER_HORIZONTAL;
             sheet.addView(handle, handleLp);
             sheet.addView(Ui.spacer(a, 12));
-            sheet.addView(segmented());
+            segmentedBar = (LinearLayout) segmented();
+            sheet.addView(segmentedBar);
             sheet.addView(Ui.spacer(a, 12));
             body = Ui.column(a);
             ScrollView scroll = new ScrollView(a);
@@ -303,6 +314,9 @@ final class CompressVideoScreen {
                 android.view.WindowManager.LayoutParams attrs =
                     dialog.getWindow().getAttributes();
                 attrs.dimAmount = Logic.SHEET_DIM;
+                // No window animation: default fade/scale read
+                // as ghost/double over the empty screen.
+                attrs.windowAnimations = 0;
                 dialog.getWindow().setAttributes(attrs);
                 dialog.getWindow().addFlags(
                     android.view.WindowManager.LayoutParams
@@ -347,11 +361,12 @@ final class CompressVideoScreen {
         LinearLayout bottomBar() {
             LinearLayout bar = Ui.row(a);
             bar.setGravity(Gravity.CENTER_VERTICAL);
-            FrameLayout clear = Ui.iconAction(a, a.palette,
+            FrameLayout clear = clearBtn = Ui.iconAction(a, a.palette,
                 "close", "Clear selection", a.palette.muted,
                 v -> {
+                    MediaRepository.Row old = selected;
                     selected = null;
-                    rebuild();
+                    paintSelection(old, null);
                 });
             bar.addView(clear);
             countText = Ui.text(a, "0 selected", 13.5f,
@@ -428,11 +443,10 @@ final class CompressVideoScreen {
 
         void rebuild() {
             if (body == null) return;
-            // Segmented + bottom bar repaint in place.
-            ViewGroup sheet = (ViewGroup) body.getParent()
-                .getParent();
-            sheet.removeViewAt(2);
-            sheet.addView(segmented(), 2);
+            // Segmented repaint in place: replacing the view
+            // mid-tap painted old+new tabs together (ghost).
+            paintSegmented();
+            cells.clear();
             body.removeAllViews();
             if (a.isPartialScanAccess()) {
                 body.addView(Ui.text(a,
@@ -453,10 +467,96 @@ final class CompressVideoScreen {
             } else {
                 rebuildGrid();
             }
+            updateBottomBar();
+        }
+
+        void paintSegmented() {
+            if (segmentedBar == null) return;
+            for (int i = 0; i < segmentedBar.getChildCount(); i++) {
+                View child = segmentedBar.getChildAt(i);
+                if (!(child instanceof TextView)) continue;
+                boolean sel = collectionsTab == (i == 1);
+                TextView tab = (TextView) child;
+                tab.setTextColor(sel ? Color.WHITE
+                    : a.palette.muted);
+                tab.setBackground(sel
+                    ? Ui.solid(a, Ui.SELECTION_BLUE, 999) : null);
+            }
+            updateBottomBar();
+        }
+
+        void updateBottomBar() {
             boolean has = selected != null;
-            countText.setText(has ? "1 selected" : "0 selected");
-            previewBtn.setAlpha(has ? 1f : 0.45f);
-            doneBtn.setAlpha(has ? 1f : 0.45f);
+            if (countText != null) {
+                countText.setText(has ? "1 selected"
+                    : "0 selected");
+            }
+            if (previewBtn != null) {
+                previewBtn.setEnabled(has);
+                previewBtn.setClickable(has);
+                previewBtn.setAlpha(has ? 1f : 0.4f);
+            }
+            if (clearBtn != null) {
+                clearBtn.setEnabled(has);
+                clearBtn.setClickable(has);
+                clearBtn.setAlpha(has ? 1f : 0.4f);
+            }
+            if (doneBtn != null) {
+                doneBtn.setEnabled(has);
+                doneBtn.setClickable(has);
+                doneBtn.setAlpha(has ? 1f : 0.4f);
+            }
+        }
+
+        /** Selection paint in place: only the old and new cell
+         *  ring/check change. Rebuilding the whole grid on tap
+         *  reloaded every thumbnail and flickered two checks. */
+        void paintSelection(MediaRepository.Row oldRow,
+                            MediaRepository.Row newRow) {
+            paintCell(oldRow, false);
+            paintCell(newRow, true);
+            updateBottomBar();
+        }
+
+        void paintCell(MediaRepository.Row row, boolean sel) {
+            if (row == null || row.uri == null) return;
+            FrameLayout cell = cells.get(row.uri.toString());
+            if (cell == null) return;
+            // Remove any existing ring/check (tagged views).
+            for (int i = cell.getChildCount() - 1; i >= 0; i--) {
+                View child = cell.getChildAt(i);
+                if ("a1ring".equals(child.getTag())
+                        || "a1check".equals(child.getTag())) {
+                    cell.removeViewAt(i);
+                }
+            }
+            if (!sel) return;
+            View ring = new View(a);
+            ring.setTag("a1ring");
+            GradientDrawable ringBg = new GradientDrawable();
+            ringBg.setColor(Color.TRANSPARENT);
+            ringBg.setCornerRadius(Ui.dp(a, 14));
+            ringBg.setStroke(Ui.dp(a, 3), Ui.SELECTION_BLUE);
+            ring.setBackground(ringBg);
+            cell.addView(ring, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+            FrameLayout check = new FrameLayout(a);
+            check.setTag("a1check");
+            GradientDrawable checkBg = new GradientDrawable();
+            checkBg.setShape(GradientDrawable.OVAL);
+            checkBg.setColor(Ui.SELECTION_BLUE);
+            check.setBackground(checkBg);
+            Ui.IconView checkIcon = Ui.icon(a, "check", 16,
+                Color.WHITE);
+            check.addView(checkIcon, new FrameLayout.LayoutParams(
+                Ui.dp(a, 16), Ui.dp(a, 16), Gravity.CENTER));
+            FrameLayout.LayoutParams checkLp =
+                new FrameLayout.LayoutParams(
+                    Ui.dp(a, 26), Ui.dp(a, 26));
+            checkLp.gravity = Gravity.TOP | Gravity.END;
+            checkLp.setMargins(0, Ui.dp(a, 6), Ui.dp(a, 6), 0);
+            cell.addView(check, checkLp);
         }
 
         void rebuildGrid() {
@@ -572,10 +672,12 @@ final class CompressVideoScreen {
             durLp.gravity = Gravity.BOTTOM | Gravity.END;
             durLp.setMargins(0, 0, Ui.dp(a, 6), Ui.dp(a, 6));
             cell.addView(duration, durLp);
+            cells.put(row.uri.toString(), cell);
             boolean sel = selected != null
                 && row.uri.equals(selected.uri);
             if (sel) {
                 View ring = new View(a);
+                ring.setTag("a1ring");
                 GradientDrawable ringBg = new GradientDrawable();
                 ringBg.setColor(Color.TRANSPARENT);
                 ringBg.setCornerRadius(Ui.dp(a, 14));
@@ -586,6 +688,7 @@ final class CompressVideoScreen {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
                 FrameLayout check = new FrameLayout(a);
+                check.setTag("a1check");
                 GradientDrawable checkBg = new GradientDrawable();
                 checkBg.setShape(GradientDrawable.OVAL);
                 checkBg.setColor(Ui.SELECTION_BLUE);
@@ -611,8 +714,11 @@ final class CompressVideoScreen {
             cell.setClickable(true);
             cell.setOnClickListener(v -> {
                 a.hapticTick(v);
-                selected = sel ? null : row;
-                rebuild();
+                MediaRepository.Row old = selected;
+                boolean nowSel = old == null
+                    || !row.uri.equals(old.uri);
+                selected = nowSel ? row : null;
+                paintSelection(old, selected);
             });
             return cell;
         }
@@ -707,10 +813,7 @@ final class CompressVideoScreen {
         }
 
         void preview() {
-            if (selected == null) {
-                a.toast("Select a video first.");
-                return;
-            }
+            if (selected == null) return;
             LinearLayout bodyCol = Ui.column(a);
             Ui.PlayerView player = new Ui.PlayerView(a,
                 a.palette, selected.uri, 220);
@@ -737,10 +840,7 @@ final class CompressVideoScreen {
         }
 
         void done() {
-            if (selected == null) {
-                a.toast("Select a video first.");
-                return;
-            }
+            if (selected == null) return;
             final Uri uri = selected.uri;
             dialog.dismiss();
             a.thumbExecutor.execute(() -> {
@@ -769,8 +869,23 @@ final class CompressVideoScreen {
 
     private static void loadThumb(MainActivity a, Uri uri,
                                   ImageView into) {
+        loadThumb(a, uri, into, null);
+    }
+
+    private static void loadThumb(MainActivity a, Uri uri,
+            ImageView into,
+            java.util.function.Consumer<Bitmap> onLoaded) {
         if (uri == null || into == null) return;
         into.setTag(uri.toString());
+        Bitmap cached;
+        synchronized (THUMB_CACHE) {
+            cached = THUMB_CACHE.get(uri.toString());
+        }
+        if (cached != null) {
+            into.setImageBitmap(cached);
+            if (onLoaded != null) onLoaded.accept(cached);
+            return;
+        }
         a.thumbExecutor.execute(() -> {
             Bitmap bmp = null;
             try {
@@ -778,9 +893,13 @@ final class CompressVideoScreen {
             } catch (Exception ignored) {}
             final Bitmap found = bmp;
             if (found == null) return;
+            synchronized (THUMB_CACHE) {
+                THUMB_CACHE.put(uri.toString(), found);
+            }
             a.main.post(() -> {
                 if (uri.toString().equals(into.getTag())) {
                     into.setImageBitmap(found);
+                    if (onLoaded != null) onLoaded.accept(found);
                 }
             });
         });
@@ -820,7 +939,7 @@ final class CompressVideoScreen {
         page.addView(header(a, false));
         LinearLayout col = Screens.padded(a, Ui.column(a));
         col.setPadding(Ui.dp(a, 20), Ui.dp(a, 6),
-            Ui.dp(a, 20), Ui.dp(a, 24));
+            Ui.dp(a, 20), Ui.dp(a, 48));
 
         if (s.error != null) {
             LinearLayout errorCard = Ui.card(a, a.palette);
@@ -883,7 +1002,16 @@ final class CompressVideoScreen {
         thumbBox.addView(thumb, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT));
-        loadThumb(a, info.uri, thumb);
+        if (s.thumbCache != null && info.uri != null
+                && info.uri.toString().equals(s.thumbCacheUri)) {
+            thumb.setImageBitmap(s.thumbCache);
+        } else {
+            loadThumb(a, info.uri, thumb, bmp -> {
+                s.thumbCache = bmp;
+                s.thumbCacheUri = info.uri == null ? null
+                    : info.uri.toString();
+            });
+        }
         Ui.IconView play = Ui.icon(a, "play", 20, Color.WHITE);
         thumbBox.addView(play, new FrameLayout.LayoutParams(
             Ui.dp(a, 20), Ui.dp(a, 20), Gravity.CENTER));
@@ -919,7 +1047,8 @@ final class CompressVideoScreen {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView name = Ui.text(a, info.name, 14,
             a.palette.text, true);
-        name.setMaxLines(2);
+        name.setMaxLines(1);
+        name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils
             .TruncateAt.MIDDLE);
         texts.addView(name);
@@ -963,6 +1092,19 @@ final class CompressVideoScreen {
         estimated.addView(estValue);
         sizes.addView(estimated);
         card.addView(sizes);
+        if (info.sizeBytes > 0 && plan.estimateBytes > 0) {
+            int pct = Logic.smallerPercent(info.sizeBytes,
+                plan.estimateBytes);
+            TextView pctText = Ui.text(a, plan.alreadySmaller
+                ? "Already smaller than this target"
+                : pct > 0 ? pct + "% smaller"
+                : pct < 0 ? (-pct) + "% bigger (Higher Quality)"
+                : "About the same size", 12.5f,
+                Ui.accentText(a.palette), true);
+            pctText.setGravity(Gravity.CENTER);
+            card.addView(Ui.spacer(a, 6));
+            card.addView(pctText);
+        }
         card.addView(Ui.spacer(a, 8));
         String detail = plan.outWidth + "x" + plan.outHeight
             + " · " + plan.outFps + "fps · "
@@ -1013,7 +1155,8 @@ final class CompressVideoScreen {
                 a.hapticTick(v);
                 if (s.tab == tab) return;
                 s.tab = tab;
-                a.markRefresh();
+                // No markRefresh: tab switch starts at top, so
+                // Framerate never lands half-clipped by Start.
                 renderSetup(a, s);
             });
             seg.addView(view);
@@ -1024,9 +1167,9 @@ final class CompressVideoScreen {
     private static void presetsTab(MainActivity a, State s,
                                    LinearLayout col) {
         String[][] presets = {
-            {"High quality", "Optimized bitrate only"},
-            {"Medium quality", "1080p · 30fps"},
-            {"Low quality", "720p · 30fps"}};
+            {"High", "Optimized bitrate only"},
+            {"Medium", "1080p · 30fps"},
+            {"Low", "720p · 30fps"}};
         for (int i = 0; i < presets.length; i++) {
             final int preset = i;
             boolean sel = s.preset == i && s.targetChip < 0;
@@ -1083,13 +1226,15 @@ final class CompressVideoScreen {
             col.addView(Ui.spacer(a, 10));
         }
         col.addView(Ui.spacer(a, 8));
-        col.addView(Ui.text(a, "Target size", 15,
+        col.addView(Ui.text(a, "Target Size Presets", 15,
             a.palette.text, true));
         col.addView(Ui.spacer(a, 10));
         HorizontalScrollView hscroll =
             new HorizontalScrollView(a);
         hscroll.setHorizontalScrollBarEnabled(false);
         hscroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        hscroll.setClipToPadding(false);
+        hscroll.setPadding(0, 0, Ui.dp(a, 20), 0);
         LinearLayout chips = Ui.row(a);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         for (int i = 0; i < Logic.A1_TARGET_NAMES.length; i++) {
@@ -1139,11 +1284,21 @@ final class CompressVideoScreen {
     private static void videoTab(MainActivity a, State s,
                                  Logic.A1Plan plan,
                                  LinearLayout col) {
-        col.addView(Ui.text(a, "Advanced", 15,
+        col.addView(Ui.text(a, "Advanced Options", 15,
             a.palette.text, true));
         col.addView(Ui.spacer(a, 14));
-        col.addView(Ui.text(a, "Target", 13.5f,
-            a.palette.muted, true));
+        LinearLayout targetHead = Ui.row(a);
+        TextView targetLabel = Ui.text(a, "Target Size", 13.5f,
+            a.palette.muted, true);
+        targetLabel.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        targetHead.addView(targetLabel);
+        Logic.A1Plan headPlan = plan(a, s);
+        targetHead.addView(Ui.text(a,
+            headPlan.estimateBytes > 0
+                ? Logic.formatBytes(headPlan.estimateBytes)
+                : "", 14, Ui.accentText(a.palette), true));
+        col.addView(targetHead);
         SeekBar slider = new SeekBar(a);
         slider.setMax(2);
         slider.setProgress(s.slider);
@@ -1167,12 +1322,14 @@ final class CompressVideoScreen {
             });
         col.addView(slider);
         LinearLayout sliderLabels = Ui.row(a);
-        String[] labels = {"Less", "Balanced", "Higher"};
+        String[] labels = {"Less Space", "Balanced",
+            "Higher Quality"};
         for (int i = 0; i < labels.length; i++) {
             TextView label = Ui.text(a, labels[i], 12.5f,
                 s.slider == i ? Ui.accentText(a.palette)
                     : a.palette.muted,
                 s.slider == i);
+            label.setSingleLine(true);
             label.setGravity(i == 0 ? Gravity.START
                 : i == 2 ? Gravity.END : Gravity.CENTER);
             label.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1272,6 +1429,12 @@ final class CompressVideoScreen {
     private static View chipRow(MainActivity a, String[] names,
             int selected,
             java.util.function.IntConsumer onTap) {
+        return chipRow(a, names, selected, false, onTap);
+    }
+
+    private static View chipRow(MainActivity a, String[] names,
+            int selected, boolean disabled,
+            java.util.function.IntConsumer onTap) {
         LinearLayout row = Ui.row(a);
         for (int i = 0; i < names.length; i++) {
             final int choice = i;
@@ -1290,12 +1453,19 @@ final class CompressVideoScreen {
             chip.setLayoutParams(lp);
             chip.setContentDescription(names[i]
                 + (sel ? ", selected" : ""));
-            Ui.ripple(chip, a.palette, 999);
-            Ui.pressable(chip);
-            chip.setOnClickListener(v -> {
-                a.hapticTick(v);
-                if (!sel) onTap.accept(choice);
-            });
+            if (disabled) {
+                // Truly disabled: no ripple, no press, no tap.
+                chip.setEnabled(false);
+                chip.setClickable(false);
+                chip.setFocusable(false);
+            } else {
+                Ui.ripple(chip, a.palette, 999);
+                Ui.pressable(chip);
+                chip.setOnClickListener(v -> {
+                    a.hapticTick(v);
+                    if (!sel) onTap.accept(choice);
+                });
+            }
             row.addView(chip);
         }
         return row;
@@ -1368,7 +1538,7 @@ final class CompressVideoScreen {
         removeTexts.setLayoutParams(
             new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        removeTexts.addView(Ui.text(a, "Remove audio", 15.5f,
+        removeTexts.addView(Ui.text(a, "Remove Audio", 15.5f,
             a.palette.text, true));
         removeTexts.addView(Ui.text(a, hasAudio
             ? "Output video will have no sound"
@@ -1377,7 +1547,7 @@ final class CompressVideoScreen {
         removeRow.addView(removeTexts);
         Ui.ToggleView toggle = new Ui.ToggleView(a, a.palette,
             s.removeAudio && hasAudio);
-        toggle.setContentDescription("Remove audio");
+        toggle.setContentDescription("Remove Audio");
         if (!hasAudio) {
             toggle.setAlpha(0.45f);
             toggle.setEnabled(false);
@@ -1396,12 +1566,12 @@ final class CompressVideoScreen {
         boolean dim = s.removeAudio || !hasAudio;
         LinearLayout controls = Ui.column(a);
         controls.setAlpha(dim ? 0.45f : 1f);
-        controls.addView(Ui.text(a, "Audio bitrate", 13.5f,
+        controls.addView(Ui.text(a, "Audio Bitrate", 13.5f,
             a.palette.muted, true));
         controls.addView(Ui.spacer(a, 10));
         controls.addView(chipRow(a,
             new String[]{"Original", "160", "128", "96", "64"},
-            s.audioChoice, choice -> {
+            s.audioChoice, dim, choice -> {
                 if (dim) return;
                 s.audioChoice = choice;
                 a.markRefresh();
@@ -1430,6 +1600,7 @@ final class CompressVideoScreen {
         volume.setProgress(s.volumePercent);
         volume.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
         volume.setEnabled(!dim);
+        volume.setFocusable(!dim);
         Ui.styleSeekBar(volume, a.palette);
         volume.setContentDescription("Volume percent");
         volume.setOnSeekBarChangeListener(
@@ -1600,7 +1771,8 @@ final class CompressVideoScreen {
         a.jobStatus = "Saving copy";
         a.jobProgress = 0;
         a.notifyJobUi();
-        showProgress(a, s);
+        // No progress flash for a fast copy: stay on setup,
+        // then land on complete in one clean swap.
         String outName = a.buildOutputName(info,
             Logic.A1_TARGET_NAMES[s.targetChip], "mp4",
             plan.videoBitrate / 1000,
@@ -1654,7 +1826,9 @@ final class CompressVideoScreen {
 
     private static void showProgress(MainActivity a, State s) {
         LinearLayout page = Ui.column(a);
-        page.addView(header(a, false));
+        // No back while compressing: Cancel is the way out,
+        // back never lands on setup mid-job.
+        page.addView(header(a, true));
         LinearLayout col = Screens.padded(a, Ui.column(a));
         col.setPadding(Ui.dp(a, 20), Ui.dp(a, 6),
             Ui.dp(a, 20), Ui.dp(a, 24));
@@ -1800,12 +1974,14 @@ final class CompressVideoScreen {
         page.addView(scroll);
         a.enterSubScreen("CompressVideoA1:progress",
             () -> showProgress(a, s));
+        a.markRefresh();
         a.setScreen(page);
     }
 
     // --------------------------------------------------- complete
 
     private static void showComplete(MainActivity a, State s) {
+        a.pendingJobUiListener = null;
         MainActivity.ResultData data = s.result;
         if (data == null) {
             renderSetup(a, s);
@@ -1906,7 +2082,7 @@ final class CompressVideoScreen {
             && (data.outputUri == null
                 || !data.inputUri.equals(data.outputUri));
         TextView delete = Ui.text(a, s.originalDeleted
-            ? "Original deleted" : "Delete Original", 15,
+            ? "Original deleted" : "Delete Original Video", 15,
             canDelete ? Ui.ERROR : a.palette.muted, true);
         delete.setGravity(Gravity.CENTER);
         GradientDrawable deleteBg = new GradientDrawable();
@@ -1931,7 +2107,7 @@ final class CompressVideoScreen {
         });
         col.addView(delete);
         col.addView(Ui.spacer(a, 18));
-        TextView another = Ui.text(a, "Compress Another",
+        TextView another = Ui.text(a, "Compress Another Video",
             15, Ui.accentText(a.palette), true);
         another.setGravity(Gravity.CENTER);
         another.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
@@ -1949,6 +2125,7 @@ final class CompressVideoScreen {
         page.addView(scroll);
         a.enterSubScreen("CompressVideoA1:complete",
             () -> showComplete(a, s));
+        a.markRefresh();
         a.setScreen(page);
     }
 

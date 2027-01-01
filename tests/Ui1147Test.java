@@ -10,12 +10,12 @@ public class Ui1147Test {
     String sc=read("app/src/main/java/com/zyro/compress/Screens.java");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
-    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
-    check(Logic.CHANGELOG_LINES[69].startsWith("v1.14.8"),"changelog first");
-    check(Logic.CHANGELOG_LINES[70].startsWith("v1.14.7"),"changelog second kept");
-    check(Logic.CHANGELOG_LINES[70].contains("true full screen"),"changelog fullscreen");
-    check(Logic.CHANGELOG_LINES[70].contains("original"),"changelog original quality");
+    check(gradle.contains("versionCode 158")&&gradle.contains("1.14.78"),"gradle version");
+    check(mf.contains("versionCode=\"158\"")&&mf.contains("1.14.78"),"manifest version");
+    check(Logic.CHANGELOG_LINES[70].startsWith("v1.14.8"),"changelog first");
+    check(Logic.CHANGELOG_LINES[71].startsWith("v1.14.7"),"changelog second kept");
+    check(Logic.CHANGELOG_LINES[71].contains("true full screen"),"changelog fullscreen");
+    check(Logic.CHANGELOG_LINES[71].contains("original"),"changelog original quality");
     // True full screen immersive (owner: full screen mein nahi dikh raha).
     check(gv.contains("applyImmersive"),"immersive applied");
     check(gv.contains("setDecorFitsSystemWindows(false)"),"edge to edge window");
@@ -64,7 +64,7 @@ public class Ui1147Test {
     check(!fm.contains("chipSurface"),"no dead chip surface");
     check(fm.contains("bucketFilter = f.key"),"folder tap still filters");
     check(fm.contains("tab = TAB_FOLDERS;"),"back returns to folders");
-    check(Logic.CHANGELOG_LINES[70].contains("folder name chip"),"changelog chip gone");
+    check(Logic.CHANGELOG_LINES[71].contains("folder name chip"),"changelog chip gone");
     // Faded back fit left like Device right.
     check(ui.contains("fadedBackAction"),"faded back helper");
     check(fm.contains("Ui.fadedBackAction(a, p,"),"picker uses faded back");
@@ -75,7 +75,7 @@ public class Ui1147Test {
     check(ui.contains("paint.setColor(palette.elevated);"),"tool back softer dark");
     check(ui.contains("0x592F7CF6"),"tool back ring blue faded step28");
     check(sc.contains("0xD9FFFFFF : 0xFF6A7086"),"settings arrow faded");
-    check(Logic.CHANGELOG_LINES[70].contains("Device button"),"changelog back fit");
+    check(Logic.CHANGELOG_LINES[71].contains("Device button"),"changelog back fit");
     // Compare + wipe real aspect (owner screenshots: portrait
     // tiny at left, huge empty, Change floating mid-right).
     int[] port=Logic.compareBoxDp(374,1080,2340);
@@ -101,7 +101,7 @@ public class Ui1147Test {
     check(cmp.contains("\"Change\""),"change in meta row");
     check(!sc.contains("changeLp.gravity = Gravity.BOTTOM | Gravity.END;"),"change not floating overlay");
     check(sc.contains("wipeAvailDp, frameW, frameH"),"wipe resized to real frame aspect");
-    check(Logic.CHANGELOG_LINES[70].contains("Compare now fits portrait"),"changelog compare fit");
+    check(Logic.CHANGELOG_LINES[71].contains("Compare now fits portrait"),"changelog compare fit");
     // All <-> Folder clean transition (owner video: ghost/
     // overlap double screens, both pill sides white/faded,
     // folder text overlapping, laggy switch).
@@ -132,7 +132,7 @@ public class Ui1147Test {
     check(fm.contains("appendChunk(browse ? 16 : 18)"),"light first grid screenful");
     check(fm.contains("int firstEnd = Math.min(list.size(), 8)"),"light first folder screenful");
     check(fm.contains("gen == renderGen"),"scroll reset generation checked");
-    check(Logic.CHANGELOG_LINES[70].contains("no ghost or double screen"),"changelog clean switch");
+    check(Logic.CHANGELOG_LINES[71].contains("no ghost or double screen"),"changelog clean switch");
     System.out.println("Ui1147Test: "+n+" checks passed");
   }
 }

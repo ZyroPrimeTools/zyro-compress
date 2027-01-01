@@ -38,9 +38,9 @@ public final class Ui186Test {
   check(main.contains("Ui.cappedScroll(this,"),"update notes scroll");
   // Touch press handler never consumes scroll gestures.
   check(ui.contains("press answer is the clipped ripple only"),"pressable does not consume");
-  check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
-  check(manifest.contains("versionCode=\"157\"")&&manifest.contains("1.14.77"),"manifest version");
-  check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 158")&&gradle.contains("1.14.78"),"gradle version");
+  check(manifest.contains("versionCode=\"158\"")&&manifest.contains("1.14.78"),"manifest version");
+  check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui186Test: "+passed+" passed");
  }
 }

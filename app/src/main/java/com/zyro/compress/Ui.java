@@ -928,11 +928,13 @@ public final class Ui {
      */
     public static final class ToggleView extends View {
         private boolean on;
+        private final boolean darkTheme;
         private float fraction;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private ValueAnimator animator;
         public ToggleView(Context c, Palette p, boolean initial) {
             super(c);
+            darkTheme = p == null || p.dark;
             on = initial;
             fraction = Logic.toggleKnobFraction(initial);
             // 60x48 hit area, 52x32 track drawn centred inside.
@@ -983,7 +985,7 @@ public final class Ui {
                 paint.setColor(SELECTION_BLUE);
             } else {
                 paint.setShader(null);
-                paint.setColor(Logic.toggleTrackColor(false, true));
+                paint.setColor(Logic.toggleTrackColor(false, darkTheme));
             }
             paint.setStyle(Paint.Style.FILL);
             canvas.drawRoundRect(new RectF(0, 0, w, h), r, r, paint);
@@ -3549,6 +3551,10 @@ public final class Ui {
             // Full h:mm:ss always (was 0:09 / 3:5...): no ellipsize,
             // slimmer controls give the label its width.
             time.setPadding(dp(c, 4), 0, dp(c, 4), 0);
+            // Full "0:00 / 9:11" always: never ellipsize, and
+            // reserve real width so controls cannot squeeze it.
+            time.setEllipsize(null);
+            time.setMinWidth(dp(c, 96));
             speedChip = text(c, Logic.playerSpeedLabel(speed), 12.5f,
                 Color.WHITE, true);
             speedChip.setGravity(Gravity.CENTER);
@@ -3573,12 +3579,18 @@ public final class Ui {
             controls.addView(playBtn);
             controls.addView(fwd);
             controls.addView(stop);
+            // Time on its own row above the controls: full
+            // "0:00 / 9:11" (and h:mm:ss) can never be squeezed
+            // or overlapped by the speed chip in a narrow sheet.
+            time.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
             time.setLayoutParams(tlp);
-            controls.addView(time);
+            bar.addView(time);
             controls.addView(speedChip);
             controls.addView(full);
+            controls.setGravity(Gravity.CENTER);
             bar.addView(controls);
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
