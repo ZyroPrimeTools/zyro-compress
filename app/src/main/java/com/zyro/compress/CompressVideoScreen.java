@@ -8,9 +8,14 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AbsListView;
+import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.ListView;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -132,18 +137,23 @@ final class CompressVideoScreen {
     private static void popIn(View v) {
         if (v == null) return;
         v.animate().cancel();
-        v.setAlpha(1f);
+        // Alpha untouched: intentional dimming (audio
+        // controls 0.45) must survive flatten.
         v.setScaleX(1f);
         v.setScaleY(1f);
     }
 
-    /** Opaque Tool 1 surfaces: page, column and scroll all
-     *  paint the theme background, so no frame can show a
-     *  previous layer through a transparent container. */
+    /** One opaque Tool 1 surface: the page paints the theme
+     *  background once; column/scroll stay transparent so a
+     *  scroll frame is not three full-screen fills stacked
+     *  (overdraw jank) and no previous layer shows through. */
     private static void opaque(MainActivity a, View... views) {
-        for (View v : views) {
-            if (v != null) {
-                v.setBackgroundColor(a.palette.bgBottom);
+        for (int i = 0; i < views.length; i++) {
+            if (views[i] == null) continue;
+            if (i == 0) {
+                views[i].setBackgroundColor(a.palette.bgBottom);
+            } else {
+                views[i].setBackgroundColor(Color.TRANSPARENT);
             }
         }
     }
@@ -185,6 +195,85 @@ final class CompressVideoScreen {
             flatten(d.getWindow().getDecorView());
         }
         return d;
+    }
+
+    // ---- One Tool 1 dialog at a time (owner v85 video root
+    // cause): the permission sheet stayed alive under the
+    // picker, so closing the picker showed "Allow access"
+    // again and every tap stacked another window layer =
+    // double/ghost. Every Tool 1 dialog (picker, permission,
+    // preview, exact target, warning, gear settings) goes
+    // through this registry: showing one dismisses the last,
+    // and dismiss always clears the shared sheetOpen flag
+    // (preview used to overwrite that listener, leaving
+    // sheetOpen stuck true and later sheets silently dead).
+    private static Dialog toolDialog;
+
+    private static void dismissToolDialog(MainActivity a) {
+        Dialog old = toolDialog;
+        toolDialog = null;
+        if (old != null && old.isShowing()) old.dismiss();
+        if (a != null) a.sheetOpen = false;
+    }
+
+    private static Dialog registerToolDialog(MainActivity a,
+            Dialog d, Runnable onDismiss) {
+        if (d == null) return null;
+        toolDialog = d;
+        a.sheetOpen = true;
+        d.setOnDismissListener(x -> {
+            if (toolDialog == d) toolDialog = null;
+            a.sheetOpen = false;
+            if (onDismiss != null) onDismiss.run();
+        });
+        return flattenDialog(d);
+    }
+
+    /** Preview is the one honest stack: it sits over the
+     *  picker/setup and Close returns to exactly that layer.
+     *  The registry tracks the parent so sheetOpen and the
+     *  one-dialog rule survive the preview closing. */
+    private static Dialog registerStackedDialog(
+            MainActivity a, Dialog d, Runnable onDismiss) {
+        if (d == null) return null;
+        final Dialog parent = toolDialog;
+        toolDialog = d;
+        a.sheetOpen = true;
+        d.setOnDismissListener(x -> {
+            toolDialog = parent != null && parent.isShowing()
+                ? parent : null;
+            a.sheetOpen = toolDialog != null;
+            if (onDismiss != null) onDismiss.run();
+        });
+        return flattenDialog(d);
+    }
+
+    private static Dialog toolPreviewSheet(MainActivity a,
+            View body, Runnable onDismiss) {
+        // sheetDialog refuses while sheetOpen; the picker is
+        // the tracked parent, so clear the flag for this one
+        // stacked sheet and let the registry restore it.
+        a.sheetOpen = false;
+        Dialog d = Screens.sheetDialog(a, "Preview", body,
+            "Close", null);
+        return registerStackedDialog(a, d, onDismiss);
+    }
+
+    private static Dialog toolSheet(MainActivity a, String title,
+            View body, String positiveLabel, Runnable onPositive) {
+        dismissToolDialog(a);
+        return registerToolDialog(a,
+            Screens.sheetDialog(a, title, body, positiveLabel,
+                onPositive), null);
+    }
+
+    private static Dialog toolSheetValidated(MainActivity a,
+            String title, View body, String positiveLabel,
+            java.util.function.BooleanSupplier onPositive) {
+        dismissToolDialog(a);
+        return registerToolDialog(a,
+            Screens.sheetDialogValidated(a, title, body,
+                positiveLabel, onPositive), null);
     }
 
     // ------------------------------------------------------ empty
@@ -329,17 +418,24 @@ final class CompressVideoScreen {
                 13.5f, a.palette.muted, false));
             body.addView(Ui.spacer(a, 14));
             body.addView(Ui.primaryButton(a, "Allow access",
-                v -> a.requestScanPermission(() -> {
-                    if (a.hasScanPermission()) showPicker(a);
-                    else a.toast("Video access was not allowed.");
-                })));
+                v -> {
+                    // This sheet dies before the system prompt
+                    // and the picker: never two windows stacked.
+                    dismissToolDialog(a);
+                    a.requestScanPermission(() -> {
+                        if (a.hasScanPermission()) showPicker(a);
+                        else a.toast(
+                            "Video access was not allowed.");
+                    });
+                }));
             body.addView(Ui.spacer(a, 10));
             TextView files = Ui.tonalButtonFull(a, a.palette,
-                "Choose from files", v -> a.pickVideoInfo(
-                    info -> show(a, info)));
+                "Choose from files", v -> {
+                    dismissToolDialog(a);
+                    a.pickVideoInfo(info -> show(a, info));
+                });
             body.addView(files);
-            flattenDialog(Screens.sheetDialog(a, "Select a video", body,
-                "Close", null));
+            toolSheet(a, "Select a video", body, "Close", null);
             return;
         }
         Picker picker = new Picker(a);
@@ -366,13 +462,78 @@ final class CompressVideoScreen {
             new java.util.HashMap<>();
         LinearLayout segmentedBar;
         FrameLayout clearBtn;
+        LinearLayout sheet;
+        AbsListView listView;
+        int collapsedPx;
+        int expandedPx;
+        android.animation.ValueAnimator settleAnimator;
+
+        void settleSheet(float fromHeightDp, float toHeightDp,
+                float fromTranslationDp) {
+            final float density = a.getResources()
+                .getDisplayMetrics().density;
+            if (settleAnimator != null) settleAnimator.cancel();
+            if (fromHeightDp == toHeightDp
+                    && fromTranslationDp == 0f) {
+                sheet.setTranslationY(0f);
+                sheet.setLayerType(View.LAYER_TYPE_NONE, null);
+                return;
+            }
+            settleAnimator = android.animation.ValueAnimator
+                .ofFloat(0f, 1f);
+            settleAnimator.setDuration(200);
+            settleAnimator.setInterpolator(
+                new android.view.animation
+                    .DecelerateInterpolator(1.6f));
+            settleAnimator.addUpdateListener(anim -> {
+                float f = (Float) anim.getAnimatedValue();
+                float h = fromHeightDp
+                    + (toHeightDp - fromHeightDp) * f;
+                ViewGroup.LayoutParams lp =
+                    sheet.getLayoutParams();
+                lp.height = Math.round(h * density);
+                sheet.setLayoutParams(lp);
+                sheet.setTranslationY(
+                    fromTranslationDp * (1f - f) * density);
+            });
+            settleAnimator.addListener(
+                new android.animation.AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(
+                            android.animation.Animator anim) {
+                        sheet.setLayerType(
+                            View.LAYER_TYPE_NONE, null);
+                    }
+                });
+            settleAnimator.start();
+        }
 
         Picker(MainActivity a) { this.a = a; }
 
         void show() {
+            // One dialog at a time, always.
+            dismissToolDialog(a);
             dialog = new Dialog(a);
             dialog.setCancelable(true);
-            LinearLayout sheet = Ui.column(a);
+            // Fixed full-screen window (owner v85 ghost root
+            // cause): the old WRAP_CONTENT bottom window was
+            // resized on every drag MOVE while the sheet also
+            // translated, so the compositor presented the old
+            // and new window buffers together = double layer,
+            // and expanded height pushed the footer off-screen.
+            // Now the window never resizes: one scrim + one
+            // bottom sheet inside it; drag changes only the
+            // sheet height/translation inside that one layer,
+            // scroll takes the leftover height (weight), so
+            // Preview/Done footer is always on screen.
+            FrameLayout root = new FrameLayout(a);
+            View scrim = new View(a);
+            scrim.setBackgroundColor(0x9E000000);
+            scrim.setContentDescription("Close video picker");
+            scrim.setOnClickListener(v -> dialog.dismiss());
+            root.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+            sheet = Ui.column(a);
             sheet.setBackground(Ui.sheetSurface(a, a.palette));
             sheet.setPadding(Ui.dp(a, 16), Ui.dp(a, 2),
                 Ui.dp(a, 16), Ui.dp(a, 12));
@@ -385,52 +546,238 @@ final class CompressVideoScreen {
             segmentedBar = (LinearLayout) segmented();
             sheet.addView(segmentedBar);
             sheet.addView(Ui.spacer(a, 12));
+            // Recycling list area (owner: main masla smooth
+            // scroll): GridView/ListView reuse cells and fling
+            // with native physics; the old ScrollView held all
+            // 45 thumbnail cells in one huge LinearLayout and
+            // remeasured/redrew them on every scroll frame.
             body = Ui.column(a);
-            ScrollView scroll = new ScrollView(a);
-            scroll.setVerticalScrollBarEnabled(false);
-            scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            float screenDp = a.getResources()
-                .getDisplayMetrics().heightPixels
-                / a.getResources().getDisplayMetrics().density;
-            int heightDp = Math.round(screenDp * 0.58f);
-            final int collapsedPx =
-                Ui.dp(a, Math.max(280, heightDp));
-            final int expandedPx =
-                Ui.dp(a, Math.max(280,
-                    Math.round(screenDp * 0.80f)));
-            scroll.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                collapsedPx));
-            scroll.addView(body);
-            sheet.addView(scroll);
+            body.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            sheet.addView(body);
             sheet.addView(Ui.spacer(a, 10));
             bottomBar = bottomBar();
             sheet.addView(bottomBar);
-            dialog.setContentView(sheet);
+            float screenDp = a.getResources()
+                .getDisplayMetrics().heightPixels
+                / a.getResources().getDisplayMetrics().density;
+            collapsedPx = Ui.dp(a, Math.max(360,
+                Math.round(screenDp * 0.80f)));
+            expandedPx = Ui.dp(a, Math.max(420,
+                Math.round(screenDp * 0.94f)));
+            FrameLayout.LayoutParams sheetLp =
+                new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    collapsedPx);
+            sheetLp.gravity = Gravity.BOTTOM;
+            root.addView(sheet, sheetLp);
+            dialog.setContentView(root);
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawable(
                     new ColorDrawable(Color.TRANSPARENT));
                 dialog.getWindow().setLayout(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-                dialog.getWindow().setGravity(Gravity.BOTTOM);
+                    ViewGroup.LayoutParams.MATCH_PARENT);
                 android.view.WindowManager.LayoutParams attrs =
                     dialog.getWindow().getAttributes();
-                attrs.dimAmount = Logic.SHEET_DIM;
+                attrs.dimAmount = 0f;
                 // No window animation: default fade/scale read
                 // as ghost/double over the empty screen.
                 attrs.windowAnimations = 0;
                 dialog.getWindow().setAttributes(attrs);
-                dialog.getWindow().addFlags(
+                dialog.getWindow().clearFlags(
                     android.view.WindowManager.LayoutParams
                         .FLAG_DIM_BEHIND);
             }
-            flatten(sheet);
-            Ui.attachSheetDrag(dialog, sheet, scroll,
-                collapsedPx, expandedPx, handle);
+            flatten(root);
+            attachPickerDrag(handle);
+            registerToolDialog(a, dialog, null);
             dialog.show();
             // Instant opaque sheet: no rise/fade ghost.
             load();
+        }
+
+        /** Tool 1-local sheet drag inside the fixed window:
+         *  height and translation only, window never resizes,
+         *  exactly one layer paints during the whole drag. */
+        void attachPickerDrag(View handle) {
+            final float density = a.getResources()
+                .getDisplayMetrics().density;
+            View.OnTouchListener drag =
+                new View.OnTouchListener() {
+                private float downY;
+                private float lastY;
+                private long lastTime;
+                private float velocity;
+                private float startHeightDp;
+                private boolean active;
+
+                @Override public boolean onTouch(View v,
+                        MotionEvent e) {
+                    float y = e.getRawY();
+                    switch (e.getActionMasked()) {
+                        case MotionEvent.ACTION_DOWN:
+                            if (settleAnimator != null) {
+                                settleAnimator.cancel();
+                                settleAnimator = null;
+                            }
+                            sheet.setLayerType(
+                                View.LAYER_TYPE_HARDWARE, null);
+                            downY = y;
+                            lastY = y;
+                            lastTime = e.getEventTime();
+                            velocity = 0f;
+                            active = true;
+                            startHeightDp = sheet
+                                .getLayoutParams().height
+                                / density;
+                            if (v.getParent() != null) {
+                                v.getParent()
+                                    .requestDisallowInterceptTouchEvent(
+                                        true);
+                            }
+                            return true;
+                        case MotionEvent.ACTION_MOVE: {
+                            if (!active) return false;
+                            long now = e.getEventTime();
+                            if (now > lastTime) {
+                                float inst = (y - lastY)
+                                    / density * 1000f
+                                    / (now - lastTime);
+                                velocity = velocity * 0.6f
+                                    + inst * 0.4f;
+                                lastY = y;
+                                lastTime = now;
+                            }
+                            float dyDp = (y - downY) / density;
+                            float collapsedDp =
+                                collapsedPx / density;
+                            float expandedDp =
+                                expandedPx / density;
+                            float h = Logic.sheetDragHeightDp(
+                                startHeightDp, dyDp,
+                                collapsedDp, expandedDp);
+                            ViewGroup.LayoutParams lp =
+                                sheet.getLayoutParams();
+                            int newH = Math.round(h * density);
+                            if (lp.height != newH) {
+                                lp.height = newH;
+                                sheet.setLayoutParams(lp);
+                            }
+                            sheet.setTranslationY(
+                                Logic.sheetDragTranslationDp(
+                                    startHeightDp, dyDp,
+                                    collapsedDp) * density);
+                            return true;
+                        }
+                        case MotionEvent.ACTION_UP:
+                        case MotionEvent.ACTION_CANCEL: {
+                            if (!active) return false;
+                            active = false;
+                            float translationDp =
+                                sheet.getTranslationY() / density;
+                            int outcome = e.getActionMasked()
+                                    == MotionEvent.ACTION_CANCEL
+                                ? Logic.SHEET_SETTLE
+                                : Logic.sheetDragOutcome(
+                                    translationDp, velocity);
+                            if (outcome
+                                    == Logic.SHEET_DISMISS) {
+                                dialog.dismiss();
+                            } else {
+                                // Settle as one layer: height
+                                // and translation ease together
+                                // in a single animator, never an
+                                // instant jump of two values.
+                                float collapsedDp =
+                                    collapsedPx / density;
+                                float expandedDp =
+                                    expandedPx / density;
+                                float curDp = sheet
+                                    .getLayoutParams().height
+                                    / density;
+                                float targetDp =
+                                    Logic.sheetSnapHeightDp(
+                                        curDp, velocity,
+                                        collapsedDp, expandedDp);
+                                settleSheet(curDp, targetDp,
+                                    sheet.getTranslationY()
+                                        / density);
+                            }
+                            return true;
+                        }
+                        default:
+                            return false;
+                    }
+                }
+            };
+            handle.setOnTouchListener(drag);
+            pickerDrag = drag;
+            if (listView != null) attachListDrag(listView);
+        }
+
+        View.OnTouchListener pickerDrag;
+
+        /** Grid/list scroll conflict, Samsung-style: list
+         *  scrolls/flings normally; a downward pull at its
+         *  very top hands over to the sheet drag. */
+        void attachListDrag(AbsListView list) {
+            final View.OnTouchListener drag = pickerDrag;
+            if (drag == null) return;
+            list.setOnTouchListener(
+                new View.OnTouchListener() {
+                private float downY;
+                private float downX;
+                private boolean sheetDrag;
+
+                @Override public boolean onTouch(View v,
+                        MotionEvent e) {
+                    switch (e.getActionMasked()) {
+                        case MotionEvent.ACTION_DOWN:
+                            downY = e.getRawY();
+                            downX = e.getRawX();
+                            sheetDrag = false;
+                            return false;
+                        case MotionEvent.ACTION_MOVE: {
+                            if (sheetDrag) {
+                                return drag.onTouch(v, e);
+                            }
+                            float dy = e.getRawY() - downY;
+                            float dx = e.getRawX() - downX;
+                            if (listAtTop(list)
+                                    && dy > Ui.dp(a, 10)
+                                    && dy > Math.abs(dx)) {
+                                sheetDrag = true;
+                                // Pressed cell/scroll must let
+                                // go before the sheet moves.
+                                MotionEvent cancel =
+                                    MotionEvent.obtain(e);
+                                cancel.setAction(
+                                    MotionEvent.ACTION_CANCEL);
+                                list.dispatchTouchEvent(cancel);
+                                cancel.recycle();
+                                MotionEvent rebased =
+                                    MotionEvent.obtain(e);
+                                rebased.setAction(
+                                    MotionEvent.ACTION_DOWN);
+                                drag.onTouch(v, rebased);
+                                rebased.recycle();
+                                return drag.onTouch(v, e);
+                            }
+                            return false;
+                        }
+                        case MotionEvent.ACTION_UP:
+                        case MotionEvent.ACTION_CANCEL:
+                            if (sheetDrag) {
+                                sheetDrag = false;
+                                return drag.onTouch(v, e);
+                            }
+                            return false;
+                        default:
+                            return false;
+                    }
+                }
+            });
         }
 
         View segmented() {
@@ -459,6 +806,9 @@ final class CompressVideoScreen {
                     collectionsTab = collections;
                     shown = 45;
                     rebuild();
+                    // New list starts at top: retained scrollY
+                    // into a shorter list overlapped rows.
+                    scrollListTop();
                 });
                 seg.addView(tab);
             }
@@ -547,6 +897,17 @@ final class CompressVideoScreen {
             return out;
         }
 
+        boolean listAtTop(AbsListView list) {
+            if (list.getFirstVisiblePosition() > 0) return false;
+            View first = list.getChildAt(0);
+            return first == null
+                || first.getTop() >= list.getPaddingTop();
+        }
+
+        void scrollListTop() {
+            if (listView != null) listView.setSelection(0);
+        }
+
         void rebuild() {
             if (body == null) return;
             // Segmented repaint in place: replacing the view
@@ -554,6 +915,7 @@ final class CompressVideoScreen {
             paintSegmented();
             cells.clear();
             body.removeAllViews();
+            listView = null;
             if (a.isPartialScanAccess()) {
                 body.addView(Ui.text(a,
                     "Showing only the videos you allowed.",
@@ -630,6 +992,10 @@ final class CompressVideoScreen {
         /** Selection paint in place: only the old and new cell
          *  ring/check change. Rebuilding the whole grid on tap
          *  reloaded every thumbnail and flickered two checks. */
+
+        /** Selection paint in place on visible recycled
+         *  cells only: ring/check visibility toggles, the
+         *  list never rebuilds or reloads thumbnails. */
         void paintSelection(MediaRepository.Row oldRow,
                             MediaRepository.Row newRow) {
             paintCell(oldRow, false);
@@ -641,42 +1007,31 @@ final class CompressVideoScreen {
             if (row == null || row.uri == null) return;
             FrameLayout cell = cells.get(row.uri.toString());
             if (cell == null) return;
-            // Remove any existing ring/check (tagged views).
-            for (int i = cell.getChildCount() - 1; i >= 0; i--) {
+            for (int i = 0; i < cell.getChildCount(); i++) {
                 View child = cell.getChildAt(i);
                 if ("a1ring".equals(child.getTag())
                         || "a1check".equals(child.getTag())) {
-                    cell.removeViewAt(i);
+                    child.setVisibility(sel
+                        ? View.VISIBLE : View.GONE);
                 }
             }
-            if (!sel) return;
-            View ring = new View(a);
-            ring.setTag("a1ring");
-            GradientDrawable ringBg = new GradientDrawable();
-            ringBg.setColor(Color.TRANSPARENT);
-            ringBg.setCornerRadius(Ui.dp(a, 14));
-            ringBg.setStroke(Ui.dp(a, 3), Ui.SELECTION_BLUE);
-            ring.setBackground(ringBg);
-            cell.addView(ring, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-            FrameLayout check = new FrameLayout(a);
-            check.setTag("a1check");
-            GradientDrawable checkBg = new GradientDrawable();
-            checkBg.setShape(GradientDrawable.OVAL);
-            checkBg.setColor(Color.WHITE);
-            check.setBackground(checkBg);
-            Ui.IconView checkIcon = Ui.icon(a, "check", 14,
-                Ui.SELECTION_BLUE);
-            check.addView(checkIcon, new FrameLayout.LayoutParams(
-                Ui.dp(a, 14), Ui.dp(a, 14), Gravity.CENTER));
-            FrameLayout.LayoutParams checkLp =
-                new FrameLayout.LayoutParams(
-                    Ui.dp(a, 26), Ui.dp(a, 26));
-            checkLp.gravity = Gravity.TOP | Gravity.END;
-            checkLp.setMargins(0, Ui.dp(a, 6), Ui.dp(a, 6), 0);
-            cell.addView(check, checkLp);
-            popIn(check);
+        }
+
+        /** Smooth-scroll list setup: native fling physics,
+         *  recycled cells, no bitmap scrolling cache (that
+         *  cache is a classic ghost source), no edge glow,
+         *  no fading edge, transparent cache hint. */
+        void smoothList(AbsListView list) {
+            list.setVerticalScrollBarEnabled(false);
+            list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            list.setFadingEdgeLength(0);
+            list.setCacheColorHint(Color.TRANSPARENT);
+            list.setScrollingCacheEnabled(false);
+            list.setClipToPadding(true);
+            list.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            listView = list;
+            attachListDrag(list);
         }
 
         void rebuildGrid() {
@@ -690,13 +1045,14 @@ final class CompressVideoScreen {
                 head.addView(Ui.tonalButton(a, a.palette,
                     "All videos", v -> {
                         collectionFilter = null;
-                        shown = 45;
                         rebuild();
+                        scrollListTop();
                     }));
                 body.addView(head);
                 body.addView(Ui.spacer(a, 10));
             }
-            List<MediaRepository.Row> visible = visibleRows();
+            final List<MediaRepository.Row> visible =
+                visibleRows();
             if (visible.isEmpty()) {
                 TextView empty = Ui.text(a, loadComplete
                     ? "No videos found on this phone."
@@ -710,112 +1066,134 @@ final class CompressVideoScreen {
                 body.addView(Ui.tonalButtonFull(a, a.palette,
                     "Choose from files", v -> {
                         dialog.dismiss();
-                        a.pickVideoInfo(info -> CompressVideoScreen.show(a, info));
+                        a.pickVideoInfo(info ->
+                            CompressVideoScreen.show(a, info));
                     }));
                 return;
             }
-            int count = Math.min(shown, visible.size());
-            for (int i = 0; i < count; i += 3) {
-                LinearLayout row = Ui.row(a);
-                row.setGravity(Gravity.TOP);
-                for (int j = 0; j < 3; j++) {
-                    if (j > 0) row.addView(Ui.hSpacer(a, 8));
-                    if (i + j < count) {
-                        row.addView(cell(visible.get(i + j)));
-                    } else {
-                        View filler = new View(a);
-                        filler.setLayoutParams(
-                            new LinearLayout.LayoutParams(
-                                0, 1, 1f));
-                        row.addView(filler);
-                    }
+            // Every video in one recycling grid: no 45-cell
+            // cap, no Show more rebuild, fling stays smooth
+            // however long the library is.
+            GridView grid = new GridView(a);
+            grid.setNumColumns(3);
+            grid.setHorizontalSpacing(Ui.dp(a, 8));
+            grid.setVerticalSpacing(Ui.dp(a, 8));
+            grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+            grid.setSelector(new ColorDrawable(
+                Color.TRANSPARENT));
+            smoothList(grid);
+            grid.setAdapter(new BaseAdapter() {
+                @Override public int getCount() {
+                    return visible.size();
                 }
-                body.addView(row);
-                body.addView(Ui.spacer(a, 8));
-            }
-            if (count < visible.size()) {
-                body.addView(Ui.tonalButtonFull(a, a.palette,
-                    "Show more (" + (visible.size() - count)
-                        + " more)", v -> {
-                        shown += 45;
-                        rebuild();
-                    }));
-            }
+                @Override public Object getItem(int pos) {
+                    return visible.get(pos);
+                }
+                @Override public long getItemId(int pos) {
+                    return pos;
+                }
+                @Override public View getView(int pos,
+                        View convert, ViewGroup parent) {
+                    return cell(visible.get(pos), convert);
+                }
+            });
+            body.addView(grid);
         }
 
-        View cell(MediaRepository.Row row) {
-            FrameLayout cell = new FrameLayout(a);
-            int screenDp = Math.round(a.getResources()
-                .getDisplayMetrics().widthPixels
-                / a.getResources().getDisplayMetrics().density);
-            int cellDp = Math.max(84,
-                (screenDp - 32 - 16) / 3);
-            cell.setLayoutParams(new LinearLayout.LayoutParams(
-                0, Ui.dp(a, cellDp), 1f));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(a.palette.secondary);
-            bg.setCornerRadius(Ui.dp(a, 14));
-            cell.setBackground(bg);
-            cell.setClipToOutline(true);
-            cell.setOutlineProvider(
-                new android.view.ViewOutlineProvider() {
-                    @Override public void getOutline(View view,
-                            android.graphics.Outline outline) {
-                        outline.setRoundRect(0, 0,
-                            view.getWidth(), view.getHeight(),
-                            Ui.dp(a, 14));
-                    }
-                });
-            ImageView thumb = new ImageView(a);
-            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            cell.addView(thumb, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-            loadThumb(a, row.uri, thumb);
-            Ui.IconView play = Ui.icon(a, "play", 22,
-                Color.WHITE);
-            FrameLayout.LayoutParams playLp =
-                new FrameLayout.LayoutParams(
-                    Ui.dp(a, 22), Ui.dp(a, 22));
-            playLp.gravity = Gravity.CENTER;
-            cell.addView(play, playLp);
-            TextView duration = Ui.text(a,
-                Logic.formatDuration(row.durationMs), 11,
-                Color.WHITE, true);
-            duration.setBackground(Ui.solid(a, 0xB3000000, 999));
-            duration.setPadding(Ui.dp(a, 7), Ui.dp(a, 2),
-                Ui.dp(a, 7), Ui.dp(a, 2));
-            FrameLayout.LayoutParams durLp =
-                new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            durLp.gravity = Gravity.BOTTOM | Gravity.END;
-            durLp.setMargins(0, 0, Ui.dp(a, 6), Ui.dp(a, 6));
-            cell.addView(duration, durLp);
-            cells.put(row.uri.toString(), cell);
-            boolean sel = selected != null
-                && row.uri.equals(selected.uri);
-            if (sel) {
-                View ring = new View(a);
-                ring.setTag("a1ring");
-                GradientDrawable ringBg = new GradientDrawable();
+        static final class CellHolder {
+            ImageView thumb;
+            TextView duration;
+            View ring;
+            FrameLayout check;
+        }
+
+        View cell(MediaRepository.Row row, View convert) {
+            FrameLayout cell;
+            CellHolder holder;
+            if (convert instanceof FrameLayout
+                    && convert.getTag() instanceof CellHolder) {
+                cell = (FrameLayout) convert;
+                holder = (CellHolder) convert.getTag();
+            } else {
+                cell = new FrameLayout(a);
+                int screenDp = Math.round(a.getResources()
+                    .getDisplayMetrics().widthPixels
+                    / a.getResources()
+                        .getDisplayMetrics().density);
+                int cellDp = Math.max(84,
+                    (screenDp - 32 - 16) / 3);
+                cell.setLayoutParams(
+                    new AbsListView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        Ui.dp(a, cellDp)));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(a.palette.secondary);
+                bg.setCornerRadius(Ui.dp(a, 14));
+                cell.setBackground(bg);
+                cell.setClipToOutline(true);
+                cell.setOutlineProvider(
+                    new android.view.ViewOutlineProvider() {
+                        @Override public void getOutline(
+                                View view,
+                                android.graphics.Outline outline) {
+                            outline.setRoundRect(0, 0,
+                                view.getWidth(),
+                                view.getHeight(),
+                                Ui.dp(a, 14));
+                        }
+                    });
+                holder = new CellHolder();
+                holder.thumb = new ImageView(a);
+                holder.thumb.setScaleType(
+                    ImageView.ScaleType.CENTER_CROP);
+                cell.addView(holder.thumb,
+                    new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+                Ui.IconView play = Ui.icon(a, "play", 22,
+                    Color.WHITE);
+                FrameLayout.LayoutParams playLp =
+                    new FrameLayout.LayoutParams(
+                        Ui.dp(a, 22), Ui.dp(a, 22));
+                playLp.gravity = Gravity.CENTER;
+                cell.addView(play, playLp);
+                holder.duration = Ui.text(a, "", 11,
+                    Color.WHITE, true);
+                holder.duration.setBackground(
+                    Ui.solid(a, 0xB3000000, 999));
+                holder.duration.setPadding(Ui.dp(a, 7),
+                    Ui.dp(a, 2), Ui.dp(a, 7), Ui.dp(a, 2));
+                FrameLayout.LayoutParams durLp =
+                    new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                durLp.gravity = Gravity.BOTTOM | Gravity.END;
+                durLp.setMargins(0, 0, Ui.dp(a, 6),
+                    Ui.dp(a, 6));
+                cell.addView(holder.duration, durLp);
+                holder.ring = new View(a);
+                holder.ring.setTag("a1ring");
+                GradientDrawable ringBg =
+                    new GradientDrawable();
                 ringBg.setColor(Color.TRANSPARENT);
                 ringBg.setCornerRadius(Ui.dp(a, 14));
                 ringBg.setStroke(Ui.dp(a, 3),
                     Ui.SELECTION_BLUE);
-                ring.setBackground(ringBg);
-                cell.addView(ring, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-                FrameLayout check = new FrameLayout(a);
-                check.setTag("a1check");
-                GradientDrawable checkBg = new GradientDrawable();
+                holder.ring.setBackground(ringBg);
+                cell.addView(holder.ring,
+                    new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+                holder.check = new FrameLayout(a);
+                holder.check.setTag("a1check");
+                GradientDrawable checkBg =
+                    new GradientDrawable();
                 checkBg.setShape(GradientDrawable.OVAL);
                 checkBg.setColor(Color.WHITE);
-                check.setBackground(checkBg);
-                Ui.IconView checkIcon = Ui.icon(a, "check", 14,
-                    Ui.SELECTION_BLUE);
-                check.addView(checkIcon,
+                holder.check.setBackground(checkBg);
+                Ui.IconView checkIcon = Ui.icon(a, "check",
+                    14, Ui.SELECTION_BLUE);
+                holder.check.addView(checkIcon,
                     new FrameLayout.LayoutParams(
                         Ui.dp(a, 14), Ui.dp(a, 14),
                         Gravity.CENTER));
@@ -825,13 +1203,25 @@ final class CompressVideoScreen {
                 checkLp.gravity = Gravity.TOP | Gravity.END;
                 checkLp.setMargins(0, Ui.dp(a, 6),
                     Ui.dp(a, 6), 0);
-                cell.addView(check, checkLp);
+                cell.addView(holder.check, checkLp);
+                cell.setTag(holder);
+                Ui.pressable(cell);
+                cell.setClickable(true);
             }
+            boolean sel = selected != null
+                && row.uri.equals(selected.uri);
+            holder.thumb.setImageBitmap(null);
+            loadThumb(a, row.uri, holder.thumb);
+            holder.duration.setText(
+                Logic.formatDuration(row.durationMs));
+            holder.ring.setVisibility(sel
+                ? View.VISIBLE : View.GONE);
+            holder.check.setVisibility(sel
+                ? View.VISIBLE : View.GONE);
+            cells.put(row.uri.toString(), cell);
             cell.setContentDescription(row.name + ", "
                 + Logic.formatDuration(row.durationMs)
                 + (sel ? ", selected" : ""));
-            Ui.pressable(cell);
-            cell.setClickable(true);
             cell.setOnClickListener(v -> {
                 a.hapticTick(v);
                 MediaRepository.Row old = selected;
@@ -846,6 +1236,12 @@ final class CompressVideoScreen {
                 paintSelection(old, selected);
             });
             return cell;
+        }
+
+        static final class CollHolder {
+            ImageView thumb;
+            TextView name;
+            TextView count;
         }
 
         void rebuildCollections() {
@@ -872,75 +1268,127 @@ final class CompressVideoScreen {
                 body.addView(empty);
                 return;
             }
-            for (Map.Entry<String, List<MediaRepository.Row>> e
-                    : groups.entrySet()) {
-                LinearLayout row = Ui.row(a);
-                row.setMinimumHeight(Ui.dp(a, 64));
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(Ui.dp(a, 6), Ui.dp(a, 6),
-                    Ui.dp(a, 6), Ui.dp(a, 6));
-                FrameLayout thumbBox = new FrameLayout(a);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(a.palette.secondary);
-                bg.setCornerRadius(Ui.dp(a, 12));
-                thumbBox.setBackground(bg);
-                thumbBox.setClipToOutline(true);
-                thumbBox.setOutlineProvider(
-                    new android.view.ViewOutlineProvider() {
-                        @Override public void getOutline(
-                                View view,
-                                android.graphics.Outline outline) {
-                            outline.setRoundRect(0, 0,
-                                view.getWidth(),
-                                view.getHeight(),
-                                Ui.dp(a, 12));
-                        }
-                    });
-                thumbBox.setLayoutParams(
-                    new LinearLayout.LayoutParams(
-                        Ui.dp(a, 56), Ui.dp(a, 56)));
-                ImageView thumb = new ImageView(a);
-                thumb.setScaleType(
-                    ImageView.ScaleType.CENTER_CROP);
-                thumbBox.addView(thumb,
-                    new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT));
-                if (!e.getValue().isEmpty()) {
-                    loadThumb(a, e.getValue().get(0).uri, thumb);
+            final List<Map.Entry<String,
+                List<MediaRepository.Row>>> entries =
+                new ArrayList<>(groups.entrySet());
+            ListView list = new ListView(a);
+            list.setDivider(null);
+            list.setDividerHeight(0);
+            list.setSelector(new ColorDrawable(
+                Color.TRANSPARENT));
+            smoothList(list);
+            list.setAdapter(new BaseAdapter() {
+                @Override public int getCount() {
+                    return entries.size();
                 }
-                row.addView(thumbBox);
-                row.addView(Ui.hSpacer(a, 12));
-                LinearLayout texts = Ui.column(a);
-                texts.setLayoutParams(
-                    new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                TextView collName = Ui.text(a, e.getKey(), 15,
-                    a.palette.text, true);
-                collName.setSingleLine(true);
-                collName.setEllipsize(android.text.TextUtils
-                    .TruncateAt.END);
-                texts.addView(collName);
-                texts.addView(Ui.text(a,
-                    e.getValue().size()
+                @Override public Object getItem(int pos) {
+                    return entries.get(pos);
+                }
+                @Override public long getItemId(int pos) {
+                    return pos;
+                }
+                @Override public View getView(int pos,
+                        View convert, ViewGroup parent) {
+                    Map.Entry<String,
+                        List<MediaRepository.Row>> e =
+                        entries.get(pos);
+                    LinearLayout rowView;
+                    CollHolder holder;
+                    if (convert instanceof LinearLayout
+                            && convert.getTag()
+                                instanceof CollHolder) {
+                        rowView = (LinearLayout) convert;
+                        holder = (CollHolder)
+                            convert.getTag();
+                    } else {
+                        rowView = Ui.row(a);
+                        rowView.setMinimumHeight(
+                            Ui.dp(a, 64));
+                        rowView.setGravity(
+                            Gravity.CENTER_VERTICAL);
+                        rowView.setPadding(Ui.dp(a, 6),
+                            Ui.dp(a, 6), Ui.dp(a, 6),
+                            Ui.dp(a, 6));
+                        FrameLayout thumbBox =
+                            new FrameLayout(a);
+                        GradientDrawable bg =
+                            new GradientDrawable();
+                        bg.setColor(a.palette.secondary);
+                        bg.setCornerRadius(Ui.dp(a, 12));
+                        thumbBox.setBackground(bg);
+                        thumbBox.setClipToOutline(true);
+                        thumbBox.setOutlineProvider(
+                            new android.view
+                                .ViewOutlineProvider() {
+                                @Override public void
+                                        getOutline(View view,
+                                        android.graphics
+                                            .Outline outline) {
+                                    outline.setRoundRect(0, 0,
+                                        view.getWidth(),
+                                        view.getHeight(),
+                                        Ui.dp(a, 12));
+                                }
+                            });
+                        thumbBox.setLayoutParams(
+                            new LinearLayout.LayoutParams(
+                                Ui.dp(a, 56), Ui.dp(a, 56)));
+                        holder = new CollHolder();
+                        holder.thumb = new ImageView(a);
+                        holder.thumb.setScaleType(
+                            ImageView.ScaleType.CENTER_CROP);
+                        thumbBox.addView(holder.thumb,
+                            new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams
+                                    .MATCH_PARENT,
+                                ViewGroup.LayoutParams
+                                    .MATCH_PARENT));
+                        rowView.addView(thumbBox);
+                        rowView.addView(Ui.hSpacer(a, 12));
+                        LinearLayout texts = Ui.column(a);
+                        texts.setLayoutParams(
+                            new LinearLayout.LayoutParams(0,
+                                ViewGroup.LayoutParams
+                                    .WRAP_CONTENT, 1f));
+                        holder.name = Ui.text(a, "", 15,
+                            a.palette.text, true);
+                        holder.name.setSingleLine(true);
+                        holder.name.setEllipsize(
+                            android.text.TextUtils
+                                .TruncateAt.END);
+                        texts.addView(holder.name);
+                        holder.count = Ui.text(a, "", 12.5f,
+                            a.palette.muted, false);
+                        texts.addView(holder.count);
+                        rowView.addView(texts);
+                        rowView.setTag(holder);
+                        Ui.pressable(rowView);
+                    }
+                    holder.name.setText(e.getKey());
+                    holder.count.setText(e.getValue().size()
                         + (e.getValue().size() == 1
-                            ? " video" : " videos"),
-                    12.5f, a.palette.muted, false));
-                row.addView(texts);
-                row.setContentDescription(e.getKey() + ", "
-                    + e.getValue().size() + " videos");
-                Ui.pressable(row);
-                row.setOnClickListener(v -> {
-                    a.hapticTick(v);
-                    collectionFilter = e.getKey();
-                    collectionsTab = false;
-                    shown = 45;
-                    rebuild();
-                });
-                body.addView(row);
-            }
+                            ? " video" : " videos"));
+                    holder.thumb.setImageBitmap(null);
+                    if (!e.getValue().isEmpty()) {
+                        loadThumb(a,
+                            e.getValue().get(0).uri,
+                            holder.thumb);
+                    }
+                    rowView.setContentDescription(e.getKey()
+                        + ", " + e.getValue().size()
+                        + " videos");
+                    rowView.setOnClickListener(v -> {
+                        a.hapticTick(v);
+                        collectionFilter = e.getKey();
+                        collectionsTab = false;
+                        rebuild();
+                        scrollListTop();
+                    });
+                    return rowView;
+                }
+            });
+            body.addView(list);
         }
-
         void preview() {
             if (selected == null) return;
             LinearLayout bodyCol = Ui.column(a);
@@ -950,15 +1398,13 @@ final class CompressVideoScreen {
             bodyCol.addView(Ui.spacer(a, 10));
             bodyCol.addView(Ui.text(a, selected.name, 13.5f,
                 a.palette.muted, false));
-            Dialog preview = flattenDialog(Screens.sheetDialog(a, "Preview",
-                bodyCol, "Close", null));
+            Dialog preview = toolPreviewSheet(a, bodyCol, () -> {
+                try {
+                    player.pauseNow();
+                    player.releasePlayer();
+                } catch (Exception ignored) {}
+            });
             if (preview != null) {
-                preview.setOnDismissListener(d -> {
-                    try {
-                        player.pauseNow();
-                        player.releasePlayer();
-                    } catch (Exception ignored) {}
-                });
                 player.post(() -> {
                     try {
                         player.playRange(0,
@@ -1288,7 +1734,7 @@ final class CompressVideoScreen {
                 }));
         }
         refresh[0].run();
-        sheetRef[0] = flattenDialog(Screens.sheetDialogValidated(a,
+        sheetRef[0] = toolSheetValidated(a,
             "Exact target size",
             body, "Use target", () -> {
                 long bytes = Logic.a1ExactTargetBytes(
@@ -1309,10 +1755,14 @@ final class CompressVideoScreen {
                 s.customTargetGb = gb[0];
                 s.targetChip = -1;
                 s.error = null;
-                a.markRefresh();
-                renderSetup(a, s);
+                // Render after the sheet dismisses, never
+                // rebuild under the dim (flash/ghost).
+                body.post(() -> {
+                    a.markRefresh();
+                    renderSetup(a, s);
+                });
                 return true;
-            }));
+            });
         input.post(() -> {
             input.requestFocus();
             android.view.inputmethod.InputMethodManager imm =
@@ -1420,15 +1870,13 @@ final class CompressVideoScreen {
             Ui.PlayerView player = new Ui.PlayerView(a,
                 a.palette, info.uri, 220);
             bodyCol.addView(player);
-            Dialog preview = flattenDialog(Screens.sheetDialog(a, "Preview",
-                bodyCol, "Close", null));
+            Dialog preview = toolPreviewSheet(a, bodyCol, () -> {
+                try {
+                    player.pauseNow();
+                    player.releasePlayer();
+                } catch (Exception ignored) {}
+            });
             if (preview != null) {
-                preview.setOnDismissListener(d -> {
-                    try {
-                        player.pauseNow();
-                        player.releasePlayer();
-                    } catch (Exception ignored) {}
-                });
                 player.post(() -> {
                     try {
                         player.playRange(0,
@@ -2125,10 +2573,10 @@ final class CompressVideoScreen {
                 + plan.smallestMb + " MB. Choose a bigger "
                 + "target, or trim the video first. Nothing "
                 + "over your target is ever saved.";
-            flattenDialog(Screens.sheetDialog(a, plan.impossible
+            toolSheet(a, plan.impossible
                 ? "Target too small" : "Quality will drop",
                 Ui.text(a, body, 13.5f, a.palette.muted, false),
-                "Close", null));
+                "Close", null);
         });
         return card;
     }
@@ -3181,7 +3629,7 @@ final class CompressVideoScreen {
         });
         hapticRow.addView(hapticToggle);
         body.addView(hapticRow);
-        flattenDialog(Screens.sheetDialog(a, "Compress Video settings",
+        toolSheet(a, "Compress Video settings",
             body, "Save", () -> {
                 int[] values = new int[inputs.length];
                 for (int i = 0; i < inputs.length; i++) {
@@ -3202,6 +3650,6 @@ final class CompressVideoScreen {
                     a.markRefresh();
                     renderSetup(a, state);
                 }
-            }));
+            });
     }
 }
