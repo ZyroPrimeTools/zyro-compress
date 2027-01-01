@@ -164,3 +164,6 @@ Views par translate hogi, framework change nahi. Tool 1 dev law:
 9. Har release journey test: select->custom size->start->cancel aur ->complete, dono.
 10. Core quality: Back standard, permission minimum, notification sirf encode par,
     background/theme change par state bache, clipped text zero.
+- 2027-01-02: Tool1 target full-control DONE held local (owner screenshot 20.6MB thumb far-left mismatch; slider now exact target bytes log range min-feasible->original, thumb<->MB inverses, drag live pill+estimate+zone labels, tap MB pill type exact, separate Custom chip removed, presets/chips set slider, exact aim full target never above, cancel/ghost kept, v77 layout unchanged). Backup TOOL01TARGET SHA 45aa3f59 verified 767 entries. Tests 159/159 Tool01A1Test 300, signed held v1.14.83/163 SHA dbf1f1b1, NO release, device NOT TESTED. Audit TOOL01_TARGET_FULLCONTROL.md.
+
+- 2027-01-02: Owner said Release Tool 1 reference slider. v1.14.84/versionCode 164 release prep: backup RELEASE84-v1.14.83-2027-01-02-0231-PKT.tar.gz SHA a6d3bf53 verified 627 entries, version bump gradle/manifest/changelog/tests (feed assertions stay v1.14.83 until asset), RELEASE_NOTES_v1.14.84.md. Push main, CI green, tag, signed workflow, feed after asset. Device NOT TESTED.
