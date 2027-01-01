@@ -10,8 +10,8 @@ android {
         applicationId "com.zyro.compress"
         minSdk 24
         targetSdk 36
-        versionCode 160
-        versionName "1.14.80"
+        versionCode 161
+        versionName "1.14.81"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 

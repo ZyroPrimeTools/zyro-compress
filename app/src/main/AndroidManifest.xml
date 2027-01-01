@@ -2,8 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     package="com.zyro.compress"
-    android:versionCode="160"
-    android:versionName="1.14.80">
+    android:versionCode="161"
+    android:versionName="1.14.81">
     <!-- HeifWriter declares minSdk 28, but AVIF is only
          offered on Android 14+ (SDK 34+) with a real AV1
          encoder (ImageEngine.avifAvailable), so the app
