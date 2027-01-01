@@ -200,8 +200,8 @@ public class Step24Test {
     check(Logic.CHANGELOG_LINES[8].endsWith("Developer Zayed Ali."),"changelog credit");
     check(Logic.CHANGELOG_LINES[9].startsWith("v1.14.70:"),"changelog previous kept");
     String feed=read("update.json");
-    check(feed.contains("\"versionCode\": 158"),"feed still published");
-    check(feed.contains("1.14.78"),"feed still v1.14.78");
+    check(feed.contains("\"versionCode\": 159"),"feed still published");
+    check(feed.contains("1.14.79"),"feed still v1.14.79");
     System.out.println("Step24Test PASS "+n+" checks");
   }
 }

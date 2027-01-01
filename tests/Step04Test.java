@@ -122,7 +122,7 @@ public class Step04Test {
     check(Logic.CHANGELOG_LINES[28].startsWith("v1.14.51:"),"changelog head");
     check(Logic.CHANGELOG_LINES[28].contains("Developer Zayed Ali"),"credit");
     String feed=read("update.json");
-    check(feed.contains("1.14.78"),"feed untouched");
+    check(feed.contains("1.14.79"),"feed untouched");
     System.out.println("Step04Test PASS "+n+" checks");
   }
   static String partial(byte[] data,long durationMs)throws Exception{

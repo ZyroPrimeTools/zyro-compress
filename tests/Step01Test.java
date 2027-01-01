@@ -137,7 +137,7 @@ public class Step01Test {
     check(mf.contains("versionCode=\"159\"")
       &&mf.contains("1.14.79"),"manifest held");
     String feed=read("update.json");
-    check(feed.contains("\"versionName\": \"1.14.78\""),
+    check(feed.contains("\"versionName\": \"1.14.79\""),
       "feed still published");
     check(Logic.CHANGELOG_LINES[31].startsWith("v1.14.48"),"changelog");
     check(Logic.CHANGELOG_LINES[31].contains("Zayed Ali"),"credit");

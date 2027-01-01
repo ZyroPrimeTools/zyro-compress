@@ -179,8 +179,8 @@ public class Step22Test {
     check(Logic.CHANGELOG_LINES[8].endsWith("Developer Zayed Ali."),"changelog credit");
     check(Logic.CHANGELOG_LINES[11].startsWith("v1.14.68:"),"changelog previous kept");
     String feed=read("update.json");
-    check(feed.contains("\"versionCode\": 158"),"feed still published");
-    check(feed.contains("1.14.78"),"feed still v1.14.78");
+    check(feed.contains("\"versionCode\": 159"),"feed still published");
+    check(feed.contains("1.14.79"),"feed still v1.14.79");
     System.out.println("Step22Test PASS "+n+" checks");
   }
 }

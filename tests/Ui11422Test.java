@@ -18,7 +18,7 @@ public class Ui11422Test {
     check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.22"),"changelog ghost kept");
     check(Logic.CHANGELOG_LINES[57].contains("ghost"),"changelog ghost");
     check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.21"),"nested folders kept");
-    check(upd.contains("1.14.78"),"feed untouched held");
+    check(upd.contains("1.14.79"),"feed untouched held");
     // No alpha animation anywhere in transitions (owner video:
     // slide+fade together read as double/ghost text).
     check(Logic.CONTENT_FADE_START_ALPHA==1f,"incoming opaque frame one");

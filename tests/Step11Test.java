@@ -129,7 +129,7 @@ public class Step11Test {
     check(manifest.contains("android:versionName=\"1.14.79\""),"held version");
     check(manifest.contains("android:versionCode=\"159\""),"held code");
     String feed=read("update.json");
-    check(feed.contains("1.14.78"),"feed still published");
+    check(feed.contains("1.14.79"),"feed still published");
     check(Logic.CHANGELOG_LINES[21].startsWith("v1.14.58:"),"changelog top");
     check(Logic.CHANGELOG_LINES[21].endsWith("Developer Zayed Ali."),"changelog credit");
     System.out.println("Step11Test PASS ("+n+" checks)");

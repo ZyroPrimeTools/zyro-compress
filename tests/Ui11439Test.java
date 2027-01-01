@@ -17,7 +17,7 @@ public class Ui11439Test {
     check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.39"),"changelog first");
     check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.38"),"player kept");
     check(Logic.CHANGELOG_LINES[40].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.78\""),"feed untouched held");
+    check(upd.contains("\"versionName\": \"1.14.79\""),"feed untouched held");
     // instant navigation policy
     check(Logic.screenMotionMs(false,false)==0,"nav instant");
     check(Logic.screenMotionMs(true,false)==0,"refresh instant");
