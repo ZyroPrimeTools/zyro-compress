@@ -138,10 +138,10 @@ public class Step07Test {
     check(!screen.contains("Use the arrows to change the order"),"old guide gone");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 162")&&gradle.contains("1.14.82"),"held version");
-    check(mf.contains("versionCode=\"162\"")&&mf.contains("1.14.82"),"manifest held");
-    check(Logic.CHANGELOG_LINES[28].startsWith("v1.14.54:"),"changelog head");
-    check(Logic.CHANGELOG_LINES[28].contains("Developer Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"held version");
+    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest held");
+    check(Logic.CHANGELOG_LINES[29].startsWith("v1.14.54:"),"changelog head");
+    check(Logic.CHANGELOG_LINES[29].contains("Developer Zayed Ali"),"credit");
     check(read("update.json").contains("1.14.82"),"feed v1.14.82");
     System.out.println("Step07Test PASS "+n+" checks");
   }

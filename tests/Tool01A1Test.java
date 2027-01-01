@@ -217,7 +217,15 @@ public class Tool01A1Test {
       "upward correction bounded one");
     check(screen.contains("Improving quality"),"overall retry label");
     check(screen.contains("0xFFD8DCE8"),"disabled grey obvious");
-    check(!screen.contains("thumbBox.setLayoutParams(new LinearLayout.LayoutParams(\n            Ui.dp(a, 72)"),"no heavy thumb card");
+    check(screen.contains("Ui.dp(a, 72), Ui.dp(a, 72)"),"v77 thumb 72 card");
+    check(screen.contains("\u2192")||screen.contains("→"),"v77 original arrow estimated");
+    check(screen.contains("% smaller"),"v77 percent smaller");
+    check(screen.contains("Ui.solid(a,\n                    Ui.SELECTION_BLUE, 999)"),"v77 blue filled tab");
+    check(screen.contains("Ui.solid(a, Ui.ACCENT_DEEP, 22)"),"v77 preset blue filled");
+    check(screen.contains("checkBg.setColor(Color.WHITE)"),"v77 white check circle");
+    check(screen.contains("s.cancelling = true"),"cancel real state");
+    check(screen.contains("a.cancelJob()"),"cancel real job");
+    check(screen.contains("a.hapticTick(v)"),"haptic kept");
     // Owner 2027-01-01: picker handle drag was decorative.
     check(Logic.sheetDragOutcome(120f,0f)==Logic.SHEET_DISMISS,
       "drag past threshold dismisses");
@@ -295,16 +303,16 @@ public class Tool01A1Test {
     check(!screen.contains("setDuration(230)"),
       "no travelling motion ghost");
     check(!screen.contains("OvershootInterpolator"),"no pop ghost");
-    check(screen.contains("tintBorder(a, selFill(a)"),
-      "selected light-blue border");
-    check(screen.contains("optionRow(a,"),"radio option cards");
-    check(screen.contains("radioDot(a, sel)"),"radio dot");
+    check(!screen.contains("tintBorder"),"no tint border ruined design");
+    check(!screen.contains("optionRow"),"no radio option cards");
+    check(!screen.contains("radioDot"),"no radio dot");
+    check(screen.contains("Ui.solid(a, Ui.ACCENT_DEEP, 20)"),"v77 encoding blue filled");
     check(screen.contains("animateHeight(a, controls"),
       "audio collapse expand");
-    check(screen.contains("\"Audio Options\""),
-      "audio options heading");
-    check(screen.contains("origK + \"k\""),
-      "original bitrate value shown");
+    check(screen.contains("\"Remove Audio\""),
+      "remove audio row");
+    check(screen.contains("new String[]{\"Original\", \"160\""),
+      "audio chips v77 labels");
     check(screen.contains("slider.setMax(200)"),
       "slider thumb glides");
     check(screen.contains("Target size not possible, tap for info"),
@@ -315,9 +323,10 @@ public class Tool01A1Test {
       "start gated impossible");
     check(screen.contains("shownBytes[0] +="),
       "live MB counting eases");
-    check(screen.contains("Gravity.BOTTOM | Gravity.START"),
-      "progress MB bottom-left");
-    check(screen.contains("0xFFC62828"),"solid red cancel");
+    check(screen.contains("Ui.dp(a, 64), Ui.dp(a, 64)"),
+      "progress thumb card v77");
+    check(screen.contains("cancelBg.setStroke"),"red outline cancel v77");
+    check(!screen.contains("0xFFC62828"),"no solid red cancel");
     check(screen.contains("closeSheet()"),"picker smooth close");
     check(screen.contains("tapping the chosen video"),
       "tap again direct setup");
@@ -388,26 +397,29 @@ public class Tool01A1Test {
       "filename prefs");
     // Owner 2027-01-01 compact restore: previous proportions,
     // functional fixes kept, no truncation/oversized cards.
-    check(screen.contains("+ \" MB \"\n                    + Logic.A1_TARGET_NAMES[i]"),
-      "target chip full text one line");
+    check(screen.contains("a.prefs.a1TargetMb()[i] + \" MB\""),
+      "target chip two line size");
+    check(screen.contains("Logic.A1_TARGET_NAMES[i], 12"),
+      "target chip two line name");
     check(!screen.contains("chip.setMinimumHeight(Ui.dp(a, 64))"),
       "target chip not tall card");
-    check(screen.contains("0, Ui.dp(a, 56), 1f"),
-      "option chips compact 56");
+    check(screen.contains("chipRow(a,\n            new String[]{\"Original\", \"1080p\""),
+      "resolution blue pill row");
+    check(screen.contains("new String[]{\"Original\", \"60\", \"30\"}"),
+      "framerate 60 30 labels");
     check(!screen.contains("0, Ui.dp(a, 72), 1f"),
       "option cards not oversized");
-    check(screen.contains("segmentTrack(a)"),
-      "segmented grey track visible");
+    check(screen.contains("seg.setBackground(Ui.glass(a, a.palette, 999))"),
+      "v77 glass tab track");
     check(screen.contains("Ui.SELECTION_BLUE, 999)"),
       "picker selected blue visible");
-    check(!screen.contains("String detail = plan.outWidth"),
-      "estimate no duplicate detail line");
+    check(screen.contains("String detail = plan.outWidth"),
+      "v77 estimate detail line");
     check(screen.contains("styleSlimSeekBar(a, volume)"),
       "volume slim slider");
-    check(screen.contains("Ui.dp(a, 4), Ui.dp(a, 4), Gravity.CENTER"),
-      "volume dots fixed round");
-    check(screen.contains("origK > 0"),
-      "audio original no zero label");
+    check(!screen.contains("LinearLayout dots"),
+      "volume no oval dots");
+    check(screen.contains("\"kbps\""),"audio kbps label");
     check(screen.contains("attachSheetDrag"),"drag kept");
     check(screen.contains("enum Phase"),"single state kept");
     // Android 7 API 24 startup guard: java.nio.file.Files is

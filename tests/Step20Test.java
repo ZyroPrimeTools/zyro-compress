@@ -154,15 +154,15 @@ public class Step20Test {
     check(engSpec.contains("s.audioRingtone = audioRingtone"),"spec copy");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 162")
-      &&gradle.contains("1.14.82"),"held version");
+    check(gradle.contains("versionCode 163")
+      &&gradle.contains("1.14.83"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"162\"")
-      &&mf.contains("1.14.82"),"manifest held");
+    check(mf.contains("versionCode=\"163\"")
+      &&mf.contains("1.14.83"),"manifest held");
     check(mf.contains("WRITE_SETTINGS"),"write settings declared");
-    check(Logic.CHANGELOG_LINES[11].startsWith("v1.14.71:"),
+    check(Logic.CHANGELOG_LINES[12].startsWith("v1.14.71:"),
       "changelog top");
-    check(Logic.CHANGELOG_LINES[11]
+    check(Logic.CHANGELOG_LINES[12]
       .endsWith("Developer Zayed Ali."),"changelog credit");
     String feed=read("update.json");
     check(feed.contains("\"versionCode\": 162"),

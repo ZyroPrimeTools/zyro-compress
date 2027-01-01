@@ -18,7 +18,7 @@ public class Ui1122Test {
     check(s.contains("l.setMaxLines(2)"),"single line labels");
     check(s.contains("120, 120"),"files thumb");
     check(s.contains("nm.setSingleLine(true)"),"output name one clean line");
-    check(read("app/build.gradle").contains("versionCode 162"),"vc65");
+    check(read("app/build.gradle").contains("versionCode 163"),"vc65");
     System.out.println("Ui1122Test: "+n+" passed");
   }
 }

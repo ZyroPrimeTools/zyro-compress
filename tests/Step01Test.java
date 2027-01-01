@@ -131,16 +131,16 @@ public class Step01Test {
       &&st.contains("subtitleTracks++"),"probe tracks hdr");
     // Held version, feed stays published, changelog top
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 162")
-      &&gradle.contains("1.14.82"),"held version");
+    check(gradle.contains("versionCode 163")
+      &&gradle.contains("1.14.83"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"162\"")
-      &&mf.contains("1.14.82"),"manifest held");
+    check(mf.contains("versionCode=\"163\"")
+      &&mf.contains("1.14.83"),"manifest held");
     String feed=read("update.json");
     check(feed.contains("\"versionName\": \"1.14.82\""),
       "feed still published");
-    check(Logic.CHANGELOG_LINES[34].startsWith("v1.14.48"),"changelog");
-    check(Logic.CHANGELOG_LINES[34].contains("Zayed Ali"),"credit");
+    check(Logic.CHANGELOG_LINES[35].startsWith("v1.14.48"),"changelog");
+    check(Logic.CHANGELOG_LINES[35].contains("Zayed Ali"),"credit");
     check(!gradle.contains("1.12.0"),"media3 stable not rc");
     System.out.println("Step01Test OK ("+n+" checks)");
   }

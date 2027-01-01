@@ -9,8 +9,8 @@ public final class Ui1101Test {
   check(!s.contains("homeLegacy")&&!s.contains("homeQuickActionsCard")&&!s.contains("homeSocialPlatforms"),"dead legacy home gone");
   check(s.contains("\"Video Converter\"")&&s.contains("\"VIDEO\"")&&s.contains("\"AUDIO\"")&&s.contains("\"MORE\""),"current home inventory");
   check(!s.contains("\"QUICK ACTIONS\"")&&!s.contains("\"SOCIAL PLATFORMS\""),"no legacy duplicate sections");
-  check(read("app/build.gradle").contains("versionCode 162"),"vc66");
-  check(Logic.CHANGELOG_LINES[79].startsWith("v1.14.3"),"changelog");
+  check(read("app/build.gradle").contains("versionCode 163"),"vc66");
+  check(Logic.CHANGELOG_LINES[80].startsWith("v1.14.3"),"changelog");
   System.out.println("Ui1101Test: "+passed+" passed");
  }
 }

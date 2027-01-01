@@ -119,11 +119,11 @@ public class Step13Test {
     check(nt.contains("ENCODING_PCM_24BIT_PACKED"),"24-bit pcm handled");
     // Held version + published feed untouched
     String manifest=read("app/src/main/AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.14.82\""),"held version");
-    check(manifest.contains("android:versionCode=\"162\""),"held code");
+    check(manifest.contains("android:versionName=\"1.14.83\""),"held version");
+    check(manifest.contains("android:versionCode=\"163\""),"held code");
     check(read("update.json").contains("1.14.82"),"feed v1.14.82 published");
-    check(Logic.CHANGELOG_LINES[11].startsWith("v1.14.71:"),"changelog top");
-    check(Logic.CHANGELOG_LINES[11].endsWith("Developer Zayed Ali."),"changelog credit");
+    check(Logic.CHANGELOG_LINES[12].startsWith("v1.14.71:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[12].endsWith("Developer Zayed Ali."),"changelog credit");
     System.out.println("Step13Test PASS ("+n+" checks)");
   }
 }
