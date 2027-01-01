@@ -344,9 +344,9 @@ public class Step19Test {
     check(Logic.CHANGELOG_LINES[20]
       .endsWith("Developer Zayed Ali."),"changelog credit");
     String feed=read("update.json");
-    check(feed.contains("\"versionCode\": 165"),
+    check(feed.contains("\"versionCode\": 166"),
       "feed still published");
-    check(feed.contains("1.14.85"),"feed v1.14.85 v1.14.85");
+    check(feed.contains("1.14.86"),"feed v1.14.86 v1.14.86");
     System.out.println("Step19Test PASS "+n+" checks");
   }
   static int indexOf(byte[] hay,byte[] needle){

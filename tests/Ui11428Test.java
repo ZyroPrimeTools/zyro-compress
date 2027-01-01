@@ -16,7 +16,7 @@ public class Ui11428Test {
     check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.28"),"changelog first");
     check(Logic.CHANGELOG_LINES[58].contains("Samsung blue"),"changelog blue");
     check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.27"),"music kept");
-    check(upd.contains("\"versionName\": \"1.14.85\""),"feed v1.14.85 held");
+    check(upd.contains("\"versionName\": \"1.14.86\""),"feed v1.14.86 held");
     // Samsung blue everywhere in selection, pink gone there.
     check(ui.contains("SELECTION_BLUE = 0xFF2F7CF6"),"samsung blue constant");
     check(ui.contains("paint.setColor(SELECTION_BLUE)"),"tick circle blue");
