@@ -85,6 +85,30 @@ def version_key(v):
         key.append((1, 0, ""))
     return key
 
+# Speed (owner 2027-01-01: fixes/updates jaldi hon): when the
+# pinned deps.sha256 manifest is already fully present in deps/
+# with matching hashes (CI actions/cache restore, or a repeat
+# local run), skip every POM network fetch. The manifest is the
+# pinned truth; any missing/mismatched file falls through to
+# the full resolve below, so quality never drops.
+_manifest = os.path.join(os.path.dirname(__file__), "..",
+                         "deps.sha256")
+if os.path.exists(_manifest):
+    _expected = {}
+    for _line in open(_manifest):
+        _parts = _line.split()
+        if len(_parts) == 2:
+            _expected[_parts[1]] = _parts[0]
+    if _expected and all(
+            os.path.exists(os.path.join(ROOT, _name))
+            and hashlib.sha256(open(os.path.join(ROOT, _name),
+                                    "rb").read()).hexdigest()
+                == _sha
+            for _name, _sha in _expected.items()):
+        print(f"deps cache hit: {len(_expected)} pinned "
+              f"artifacts verified, network skipped")
+        sys.exit(0)
+
 resolved = {}
 queue = list(SEEDS)
 while queue:

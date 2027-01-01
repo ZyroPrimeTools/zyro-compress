@@ -39,7 +39,17 @@ public final class SaveVerify {
             byte[] buf = new byte[64 * 1024];
             long total = 0;
             int n;
-            while ((n = in.read(buf)) > 0) total += n;
+            int zeroReads = 0;
+            while ((n = in.read(buf)) != -1) {
+                if (n == 0) {
+                    // A stream returning 0 forever must
+                    // never hang the Saving phase.
+                    if (++zeroReads > 100) return -1;
+                    continue;
+                }
+                zeroReads = 0;
+                total += n;
+            }
             return total;
         } catch (Exception e) {
             return -1;
@@ -50,7 +60,21 @@ public final class SaveVerify {
                                 File file) {
         if (uri == null) return new Saved(null, 0, false);
         long expected = file == null ? 0 : file.length();
-        long actual = readableBytes(context, uri);
+        // Owner 99% Saving stuck (2027-01-01): verifying by
+        // re-reading the whole file back through MediaStore
+        // can block on Samsung scan/thumbnail work with no
+        // timeout. The copy already counted written bytes;
+        // verify by file-descriptor stat size instead, a
+        // measured size with no full re-read.
+        long actual = -1;
+        try (android.os.ParcelFileDescriptor pfd = context
+                .getContentResolver()
+                .openFileDescriptor(uri, "r")) {
+            if (pfd != null) actual = pfd.getStatSize();
+        } catch (Exception ignored) {}
+        if (actual <= 0 && "file".equals(uri.getScheme())) {
+            actual = new File(uri.getPath()).length();
+        }
         boolean ok = expected > 0 && actual == expected;
         return new Saved(uri, Math.max(0, actual), ok);
     }
@@ -88,7 +112,18 @@ public final class SaveVerify {
             if (in == null) return new Saved(null, 0, false);
             byte[] buf = new byte[64 * 1024];
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            int zeroReads = 0;
+            while ((n = in.read(buf)) != -1) {
+                if (n == 0) {
+                    if (++zeroReads > 100) {
+                        throw new java.io.IOException(
+                            "source stream stalled");
+                    }
+                    continue;
+                }
+                zeroReads = 0;
+                out.write(buf, 0, n);
+            }
         } catch (Exception e) {
             tmp.delete();
             return new Saved(null, 0, false);

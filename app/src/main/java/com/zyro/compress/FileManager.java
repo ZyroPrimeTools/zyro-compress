@@ -3356,8 +3356,10 @@ public final class FileManager {
             dialog.setCanceledOnTouchOutside(true);
             LinearLayout card = Ui.column(a);
             card.setBackground(Ui.sheetSurface(a, p));
-            card.setPadding(Ui.dp(a, 16), Ui.dp(a, 16),
+            card.setPadding(Ui.dp(a, 16), Ui.dp(a, 2),
                 Ui.dp(a, 16), Ui.dp(a, 14));
+            FrameLayout handle = Ui.sheetHandle(a, p);
+            card.addView(handle);
             LinearLayout head = Ui.row(a);
             head.setGravity(Gravity.CENTER_VERTICAL);
             TextView title = Ui.text(a, "Select folder", 18,
@@ -3400,8 +3402,10 @@ public final class FileManager {
             sheetScroll.setVerticalScrollBarEnabled(false);
             sheetScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
             sheetScroll.addView(listColSheet);
-            int sheetH = Math.round(a.getResources()
+            final int sheetH = Math.round(a.getResources()
                 .getDisplayMetrics().heightPixels * 0.46f);
+            final int sheetExpandedH = Math.round(a.getResources()
+                .getDisplayMetrics().heightPixels * 0.75f);
             sheetScroll.setLayoutParams(Ui.lp(
                 ViewGroup.LayoutParams.MATCH_PARENT, sheetH));
             card.addView(sheetScroll);
@@ -3608,6 +3612,8 @@ public final class FileManager {
                 attrs.windowAnimations = 0;
                 window.setAttributes(attrs);
             }
+            Ui.attachSheetDrag(dialog, card, sheetScroll,
+                sheetH, sheetExpandedH, handle, title);
             dialog.show();
             Ui.riseIn(a, card, a.motionEnabled());
         }

@@ -3871,19 +3871,60 @@ public class MainActivity extends Activity {
                 }
                 jobStatus = "Saving";
                 jobProgress = 99;
+                // Live size reads the finished file, not a
+                // deleted retry temp (that showed Estimated).
+                currentJobTempFile = tmp;
                 notifyJobUi();
                 if (autoSave) {
-                    // Step 01: 100% only after the saved file is
-                    // read back and measured (SaveVerify).
-                    SaveVerify.Saved verifiedSave =
-                        SaveVerify.saveMedia(this, tmp, outputName,
-                            prefs.saveFolder(), audio);
-                    savedUri = verifiedSave.verified
-                        ? verifiedSave.uri : null;
-                    if (savedUri == null) {
-                        // v1.11.9: NEVER lose the encoded file or
-                        // re-encode for a save failure. Keep it,
-                        // result screen Save retries saving only.
+                    // Owner 99% Saving stuck (2027-01-01):
+                    // the save ran inline with no timeout and
+                    // Cancel was only checked after it
+                    // returned, so a blocked MediaStore save
+                    // hung at 99% forever. Run it watched:
+                    // Cancel honoured within 250ms, watchdog
+                    // keeps the finished file and lands on
+                    // complete with Save retry, never stuck.
+                    final SaveVerify.Saved[] box =
+                        new SaveVerify.Saved[1];
+                    final boolean[] abandoned = {false};
+                    Thread saver = new Thread(() -> {
+                        SaveVerify.Saved sv =
+                            SaveVerify.saveMedia(this, tmp,
+                                outputName, prefs.saveFolder(),
+                                audio);
+                        if (abandoned[0] && sv.uri != null) {
+                            MediaRepository.tryDelete(this,
+                                sv.uri);
+                            return;
+                        }
+                        box[0] = sv;
+                    }, "zyro-saver");
+                    saver.setDaemon(true);
+                    saver.start();
+                    long deadline = System.currentTimeMillis()
+                        + Logic.savingTimeoutMs(actual);
+                    while (saver.isAlive()
+                            && !cancelRequested
+                            && System.currentTimeMillis()
+                                < deadline) {
+                        saver.join(250);
+                    }
+                    if (saver.isAlive()) {
+                        abandoned[0] = true;
+                        if (!cancelRequested) {
+                            saveFailedKept = true;
+                            fallbackNote += "Saving took too "
+                                + "long, so the finished file "
+                                + "is kept in the app. Tap "
+                                + "Save to retry saving only. ";
+                        }
+                    } else if (box[0] != null) {
+                        savedUri = box[0].verified
+                            ? box[0].uri : null;
+                        if (savedUri == null) {
+                            saveFailedKept = true;
+                        }
+                    } else {
                         saveFailedKept = true;
                     }
                 }

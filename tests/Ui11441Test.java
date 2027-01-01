@@ -13,11 +13,11 @@ public class Ui11441Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 159")&&gradle.contains("1.14.79"),"gradle version");
-    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest version");
-    check(Logic.CHANGELOG_LINES[38].startsWith("v1.14.41"),"changelog first");
-    check(Logic.CHANGELOG_LINES[39].startsWith("v1.14.40"),"previous kept");
-    check(Logic.CHANGELOG_LINES[36].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
+    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
+    check(Logic.CHANGELOG_LINES[39].startsWith("v1.14.41"),"changelog first");
+    check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.40"),"previous kept");
+    check(Logic.CHANGELOG_LINES[37].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.79\""),"feed untouched held");
     // compact size system
     check(Logic.MENU_ROW_DP==48,"row 48dp touch");

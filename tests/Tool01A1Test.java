@@ -218,6 +218,172 @@ public class Tool01A1Test {
     check(screen.contains("Improving quality"),"overall retry label");
     check(screen.contains("0xFFD8DCE8"),"disabled grey obvious");
     check(!screen.contains("thumbBox.setLayoutParams(new LinearLayout.LayoutParams(\n            Ui.dp(a, 72)"),"no heavy thumb card");
+    // Owner 2027-01-01: picker handle drag was decorative.
+    check(Logic.sheetDragOutcome(120f,0f)==Logic.SHEET_DISMISS,
+      "drag past threshold dismisses");
+    check(Logic.sheetDragOutcome(50f,0f)==Logic.SHEET_SETTLE,
+      "short drag settles");
+    check(Logic.sheetDragOutcome(50f,1200f)==Logic.SHEET_DISMISS,
+      "downward fling dismisses");
+    check(Logic.sheetDragOutcome(20f,2000f)==Logic.SHEET_SETTLE,
+      "tiny drag never dismisses");
+    check(Logic.sheetDragOutcome(0f,-2000f)==Logic.SHEET_SETTLE,
+      "upward fling never dismisses");
+    check(Logic.sheetDragHeightDp(400f,-100f,400f,600f)==500f,
+      "drag up expands");
+    check(Logic.sheetDragHeightDp(400f,-999f,400f,600f)==600f,
+      "expand clamped");
+    check(Logic.sheetDragHeightDp(600f,999f,400f,600f)==400f,
+      "shrink clamped at collapsed");
+    check(Logic.sheetDragTranslationDp(600f,100f,400f)==0f,
+      "shrink eats drag first");
+    check(Logic.sheetDragTranslationDp(600f,300f,400f)==100f,
+      "leftover drag moves sheet");
+    check(Logic.sheetDragTranslationDp(400f,80f,400f)==80f,
+      "collapsed drag moves sheet");
+    check(Logic.sheetSnapHeightDp(520f,0f,400f,600f)==600f,
+      "snap expanded past half");
+    check(Logic.sheetSnapHeightDp(450f,0f,400f,600f)==400f,
+      "snap collapsed under half");
+    check(Logic.sheetSnapHeightDp(450f,-1200f,400f,600f)==600f,
+      "fling up expands");
+    check(screen.contains("Ui.sheetHandle(a, a.palette)"),
+      "picker real handle zone");
+    check(screen.contains("Ui.attachSheetDrag(dialog, sheet, scroll"),
+      "picker drag wired expandable");
+    String uiSrc=read("app/src/main/java/com/zyro/compress/Ui.java");
+    check(uiSrc.contains("attachSheetDrag"),"shared sheet drag");
+    check(uiSrc.contains("getScrollY() <= 0"),
+      "grid top pull hands to sheet");
+    check(uiSrc.contains("setCanceledOnTouchOutside(true)"),
+      "outside tap closes sheet");
+    String screensSrc=read(
+      "app/src/main/java/com/zyro/compress/Screens.java");
+    check(screensSrc.contains("Ui.attachSheetDrag(dialog, card, null"),
+      "all sheetDialog sheets drag");
+    String fmSrc=read(
+      "app/src/main/java/com/zyro/compress/FileManager.java");
+    check(fmSrc.contains("Ui.attachSheetDrag(dialog, card, sheetScroll"),
+      "select folder sheet drag");
+    // Owner 99% Saving stuck 2027-01-01.
+    check(Logic.a1SavingSizeLabel(9_500_000L,9_500_000L)
+      .indexOf("Estimated")<0,"saving label real bytes");
+    check(Logic.savingTimeoutMs(9_500_000L)>=25_000L
+      && Logic.savingTimeoutMs(9_500_000L)<=180_000L,
+      "saving watchdog bounded");
+    check(Logic.savingTimeoutMs(10_000_000_000L)==180_000L,
+      "saving watchdog cap");
+    String mainSrc=read(
+      "app/src/main/java/com/zyro/compress/MainActivity.java");
+    check(mainSrc.contains("zyro-saver"),"watched saver thread");
+    check(mainSrc.contains("saver.join(250)"),
+      "cancel polled during saving");
+    check(mainSrc.contains("currentJobTempFile = tmp;"),
+      "live size finished file");
+    String svSrc=read(
+      "app/src/main/java/com/zyro/compress/SaveVerify.java");
+    check(svSrc.contains("getStatSize"),
+      "stat verify no full re-read");
+    check(!svSrc.contains("long actual = readableBytes"),
+      "no blocking re-read verify");
+    check(svSrc.contains("zeroReads"),"zero-read guard");
+    check(screen.contains("setProgressTintList"),
+      "progress bar one blue");
+        // Owner smoothness + frame audit 2027-01-01 23:07.
+    check(screen.contains("softIn(a, tabCol, s.pendingDir)"),
+      "tab content single-layer slide");
+    check(screen.contains("setDuration(230)"),
+      "smooth 230ms motion");
+    check(screen.contains("popIn(check)"),"preset check pop");
+    check(screen.contains("tintBorder(a, selFill(a)"),
+      "selected light-blue border");
+    check(screen.contains("optionRow(a,"),"radio option cards");
+    check(screen.contains("radioDot(a, sel)"),"radio dot");
+    check(screen.contains("animateHeight(a, controls"),
+      "audio collapse expand");
+    check(screen.contains("\"Audio Options\""),
+      "audio options heading");
+    check(screen.contains("origK + \"k\""),
+      "original bitrate value shown");
+    check(screen.contains("slider.setMax(200)"),
+      "slider thumb glides");
+    check(screen.contains("Target size not possible, tap for info"),
+      "warning amber pill exact");
+    check(screen.contains("Smallest sensible about"),
+      "impossible estimate honest");
+    check(screen.contains("\"Target too small\""),
+      "start gated impossible");
+    check(screen.contains("shownBytes[0] +="),
+      "live MB counting eases");
+    check(screen.contains("Gravity.BOTTOM | Gravity.START"),
+      "progress MB bottom-left");
+    check(screen.contains("0xFFC62828"),"solid red cancel");
+    check(screen.contains("closeSheet()"),"picker smooth close");
+    check(screen.contains("tapping the chosen video"),
+      "tap again direct setup");
+    check(screen.toLowerCase().indexOf("coffee")<0,
+      "no coffee donate");
+
+    // Final polish: audit learnings, own implementation.
+    check(impossible.suggestedTargetMb>1,"suggestion impossible");
+    check(stepped.suggestedTargetMb>=15,
+      "suggestion stepped meaningful jump "+stepped.suggestedTargetMb);
+    check(Logic.a1SuggestedTargetMb(med)==0,"no suggestion quality");
+    check(Logic.a1EditableTargetMb("25",10)==25,"editable mb");
+    check(Logic.a1EditableTargetMb("0",10)==10,"editable floor fallback");
+    check(Logic.a1EditableTargetMb("99999",10)==10,"editable ceil fallback");
+    check(Logic.a1EditableTargetMb("abc",20)==20,"editable invalid");
+    check(Logic.a1Filename("{name}_{preset}_{size}",
+      "My Video.mp4","Medium",25_000_000L,1080,"20270101")
+      .equals("My_Video_Medium_25MB.mp4"),"filename tokens");
+    check(Logic.a1Filename("","a/b?.mp4","",0,0,"")
+      .endsWith(".mp4"),"filename safe fallback");
+    check(Logic.a1Filename("{unknown}","clip.mp4","",0,0,"")
+      .equals("clip_compressed.mp4"),"filename unknown dropped");
+    check(Logic.a1FailureReason("cancelled by user")
+      .contains("cancelled"),"failure cancel plain");
+    check(Logic.a1FailureReason("No space left")
+      .contains("free space"),"failure space plain");
+    check(Logic.a1FailureReason("java.lang.Exception: x")
+      .contains("original video is safe"),"failure raw hidden");
+    check(Logic.pressScale(true,false)==0.98f,"press scale soft");
+    check(Logic.pressScale(true,true)==1f,"press reduced motion");
+    check(Logic.pressScale(false,false)==1f,"press rest");
+    check(Logic.PRESS_MOTION_MS>=150&&Logic.PRESS_MOTION_MS<=300,
+      "press motion range");
+    check(Logic.BORDER_MOTION_MS>=150&&Logic.BORDER_MOTION_MS<=300,
+      "border motion range");
+    check(screen.contains("enum Phase"),"single UiState phase");
+    check(screen.contains("static final class UiState"),
+      "single UiState object");
+    check(screen.contains("s.plan = Logic.a1Plan"),
+      "single CompressionPlan cached");
+    check(screen.contains("Use \" + plan.suggestedTargetMb"),
+      "suggestion tap apply");
+    check(screen.contains("s.customTargetMb = plan.suggestedTargetMb"),
+      "suggestion wired");
+    check(screen.contains("Compression Failed"),"failure screen");
+    check(screen.contains("\"Try Again\"")
+      &&screen.contains("\"Change Settings\""),
+      "failure recovery");
+    check(screen.contains("showToolSettings(a)"),"gear tool settings");
+    check(screen.contains("Target size presets (MB)"),
+      "editable presets gear");
+    check(screen.contains("Filename pattern"),"filename gear");
+    check(screen.contains("\"Save folder\""),"save folder gear");
+    check(screen.contains("Haptic feedback"),"haptics gear");
+    check(screen.contains("Ui.pressScaleFeedback"),
+      "press feedback wired");
+    check(screen.contains("Ui.animateBorderIn"),
+      "border animation wired");
+    check(screen.contains("a.hapticError()"),"error haptic");
+    check(uiSrc.contains("pressScaleFeedback"),"ui press helper");
+    check(uiSrc.contains("animateBorderIn"),"ui border helper");
+    String storeSrc=read(
+      "app/src/main/java/com/zyro/compress/Store.java");
+    check(storeSrc.contains("a1TargetMb()"),"editable chips prefs");
+    check(storeSrc.contains("a1FilenamePattern()"),
+      "filename prefs");
     System.out.println("Tool01A1Test PASS "+n);
   }
 }
