@@ -58,8 +58,8 @@ jobs:
           test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
           test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
       - name: Fetch dependencies for full-source compile check
-              run: python3 tools/fetch_deps.py
-              - name: Check build scripts
+        run: python3 tools/fetch_deps.py
+      - name: Check build scripts
         run: |
           bash -n build-apk.sh run-tests.sh
           python3 -m py_compile tools/fetch_deps.py
