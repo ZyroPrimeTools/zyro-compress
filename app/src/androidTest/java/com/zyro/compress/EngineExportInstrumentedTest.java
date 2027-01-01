@@ -49,12 +49,19 @@ public final class EngineExportInstrumentedTest {
         assertTrue("CI sample video missing: " + input, input.isFile());
         assertTrue("CI sample video is empty", input.length() > 0);
 
+        // CI #320 evidence: the emulator H.264 encoder rejects
+        // 160x120 outright (ERROR_CODE_ENCODING_FORMAT_
+        // UNSUPPORTED), below its supported minimum. Probe the
+        // real AVC encoders and transcode to the largest
+        // candidate size they actually support, never a size
+        // guessed in the test.
+        int[] target = supportedTargetSize();
         Engine.JobSpec spec = new Engine.JobSpec();
         spec.input = Uri.fromFile(input);
         spec.sourceWidth = 320;
         spec.sourceHeight = 240;
-        spec.targetWidth = 160;
-        spec.targetHeight = 120;
+        spec.targetWidth = target[0];
+        spec.targetHeight = target[1];
         spec.videoBitrate = 300_000;
         spec.audioBitrate = 96_000;
         spec.h265 = false;
@@ -77,15 +84,60 @@ public final class EngineExportInstrumentedTest {
         MediaMetadataRetriever metadata = new MediaMetadataRetriever();
         try {
             metadata.setDataSource(output.getAbsolutePath());
-            assertEquals("160", metadata.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
-            assertEquals("120", metadata.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            assertEquals(String.valueOf(target[0]),
+                metadata.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            assertEquals(String.valueOf(target[1]),
+                metadata.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            String duration = metadata.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_DURATION);
+            assertTrue("Encoded output has no duration",
+                duration != null && Long.parseLong(duration) > 0);
         } finally {
             metadata.release();
             //noinspection ResultOfMethodCallIgnored
             output.delete();
         }
+    }
+
+    /** Largest candidate the device's AVC encoders support. */
+    private static int[] supportedTargetSize() {
+        int[][] candidates = {
+            {320, 240}, {288, 216}, {256, 192},
+            {240, 176}, {192, 144}, {176, 144}};
+        java.util.List<MediaCodecInfo.VideoCapabilities> caps =
+            new java.util.ArrayList<>();
+        for (MediaCodecInfo info : new android.media.MediaCodecList(
+                android.media.MediaCodecList.REGULAR_CODECS)
+                .getCodecInfos()) {
+            if (!info.isEncoder()) continue;
+            for (String type : info.getSupportedTypes()) {
+                if (MediaFormat.MIMETYPE_VIDEO_AVC.equals(type)) {
+                    MediaCodecInfo.VideoCapabilities vc = info
+                        .getCapabilitiesForType(type)
+                        .getVideoCapabilities();
+                    if (vc != null) caps.add(vc);
+                }
+            }
+        }
+        assertTrue("No AVC encoder on this device", !caps.isEmpty());
+        // Prefer a size every AVC encoder supports, so whichever
+        // encoder Media3 picks can encode it.
+        for (int[] c : candidates) {
+            boolean all = true;
+            for (MediaCodecInfo.VideoCapabilities vc : caps) {
+                if (!vc.isSizeSupported(c[0], c[1])) all = false;
+            }
+            if (all) return c;
+        }
+        for (int[] c : candidates) {
+            for (MediaCodecInfo.VideoCapabilities vc : caps) {
+                if (vc.isSizeSupported(c[0], c[1])) return c;
+            }
+        }
+        throw new AssertionError(
+            "No candidate size supported by any AVC encoder");
     }
 
     /**

@@ -83,8 +83,10 @@ public final class Fix121Test {
         String frame = Logic.exportErrorMessage(
             "ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED",
             "Video frame processing error");
-        check(frame.contains("H.264") && frame.contains("360p"),
-            "frame processing error gives next step");
+        check(frame.contains("H.264")
+                && frame.contains("software decoder")
+                && !frame.contains("360p"),
+            "frame processing error honest, no invented 360p");
         check(!frame.contains("ERROR_CODE"),
             "no raw error code shown");
         check(Logic.exportErrorMessage(

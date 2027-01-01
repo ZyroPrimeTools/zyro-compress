@@ -997,8 +997,23 @@ public final class Logic {
                                            int stepIndex) {
         double[] scale = {1.0, 0.85, 0.70, 0.55, 0.40};
         double f = scale[Math.min(stepIndex, scale.length - 1)];
-        return encoderSafeSize((int) Math.round(targetW * f),
-            (int) Math.round(targetH * f));
+        int w = (int) Math.round(targetW * f);
+        int h = (int) Math.round(targetH * f);
+        // Encoder minimum floor (CI #320 evidence): shrinking a
+        // small target further (160x120 and below) makes the
+        // encoder reject the format outright, so a retry below
+        // a 176px short side is not safer, it is guaranteed to
+        // fail on encoders with that minimum. Never retry below
+        // 176 short side, and never below the chosen target when
+        // the target itself is already smaller than that.
+        int floor = Math.min(176, shortSide(targetW, targetH));
+        int side = shortSide(w, h);
+        if (side > 0 && side < floor) {
+            double up = (double) floor / side;
+            w = (int) Math.round(w * up);
+            h = (int) Math.round(h * up);
+        }
+        return encoderSafeSize(w, h);
     }
     /** Bitrate a fallback attempt should use: never below a
      *  density encoders accept for the size, never absurd. */
@@ -3122,8 +3137,8 @@ public final class Logic {
                     + "after safer retries at lower bitrate with "
                     + "the software decoder."
                 : "This phone codec rejected this video, even "
-                    + "after safer retries down to H.264 360p with "
-                    + "the software decoder and no audio.";
+                    + "after safer H.264 retries with the software "
+                    + "decoder and no audio.";
         }
         if (low.contains("cancel")) return "Cancelled";
         return audio

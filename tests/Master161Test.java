@@ -24,6 +24,19 @@ public final class Master161Test {
             check(s[0] * s[1] < prev, "fallback shrinks " + i);
             prev = s[0] * s[1];
         }
+        // CI #320: fallback never retries below the 176px
+        // encoder-minimum short side, and a target already
+        // below it is never shrunk further.
+        for (int i = 0; i < 5; i++) {
+            int[] s = Logic.fallbackTargetSize(320, 240, i);
+            check(Math.min(s[0], s[1]) >= 176,
+                "fallback floor 176 step " + i + " got "
+                    + s[0] + "x" + s[1]);
+            int[] small = Logic.fallbackTargetSize(160, 120, i);
+            check(small[0] == 160 && small[1] == 112,
+                "small target not shrunk step " + i + " got "
+                    + small[0] + "x" + small[1]);
+        }
         // Fallback bitrate lifts a starved 150k to sane density.
         int fb = Logic.fallbackBitrate(150_000, 400, 720, 25);
         check(fb > 150_000, "fallback bitrate raised " + fb);
