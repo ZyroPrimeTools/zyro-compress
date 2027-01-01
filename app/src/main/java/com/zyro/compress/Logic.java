@@ -6094,7 +6094,14 @@ public final class Logic {
     /** A finished job may only navigate from its own screen. */
     public static boolean callbackMayNavigate(String jobRoute,
             String currentRoute) {
-        return jobRoute != null && jobRoute.equals(currentRoute);
+        if (jobRoute == null || currentRoute == null) return false;
+        if (jobRoute.equals(currentRoute)) return true;
+        // Tool 1 phases are one screen family: setup ->
+        // progress -> complete/failure. Exact-route matching
+        // swallowed Done/failure as a toast and left the
+        // progress screen stuck at 99% Saving / 92%.
+        return jobRoute.startsWith("CompressVideoA1:")
+            && currentRoute.startsWith("CompressVideoA1:");
     }
 
     /** Cancel button label: honest when a queue waits behind. */
@@ -10691,6 +10698,7 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.14.85: Compress Video A-Z fix from your full phone video, Clean, Modern and Beautiful with soft and smoothness. Every tickmark is now a white circle with a blue tick, exactly like your screenshot. Ghost and double text while scrolling, picking, switching tabs, moving the slider and opening settings is gone. The big warning box is removed: a small warning shows only in Video when a target size is not possible, and never in Audio. Saving no longer sticks at 99 percent, the complete screen opens as soon as compression finishes, and a failed size opens a proper failure screen with the reason instead of leaving the progress screen stuck. Cancel stays real and the clean design you liked is unchanged. Developer Zayed Ali.",
         "v1.14.84: Compress Video target slider full control, Clean, Modern and Beautiful with soft and smoothness. The thick target bar with its line handle now moves over the full range for every video size, small to many GB, and the MB value, estimate, saving and resolution update live as you drag. Tap the MB value to type your exact size in MB or GB, presets move the slider to their size, and a target that is not possible shows a warning you can tap for the nearest sensible size. The saved file is never bigger than the target you chose. Cancel really stops compression, ghost and double text stay gone, and the clean design you liked is unchanged. Developer Zayed Ali.",
         "v1.14.83: Compress Video design restored to the clean look you liked, Clean, Modern and Beautiful with soft and smoothness. Thumbnail and filename card, Original to Estimated, blue filled tabs and selected options, clean target chips and big measured MB progress with red Cancel are back exactly as approved. Code fixes stay: Cancel really stops compression and deletes the partial file, custom exact target size in MB or GB never exceeded, ghost and double text gone. Developer Zayed Ali.",
         "v1.14.82: Compress Video ghost, Cancel and custom target size fix from real phone testing, Clean, Modern and Beautiful with soft and smoothness. Ghost and double text while scrolling, switching tabs, moving sliders and watching progress is gone, and the design is back to the clean v1.14.78 proportions. Cancel now really stops compression, deletes the partial file and never leaves work running behind. Target Size lets you type your own exact size in MB or GB with a Custom chip, the estimate updates live, and the saved file is never bigger than the size you typed. Developer Zayed Ali.",
