@@ -412,7 +412,7 @@ public final class Step26Test {
         check(read("app/build.gradle").contains("versionCode 157")
             && read("app/build.gradle").contains("1.14.77"),
             "held version");
-        check(read("update.json").contains("\"versionCode\": 156"),
+        check(read("update.json").contains("\"versionCode\": 157"),
             "feed untouched");
 
         System.out.println("Step26Test PASS " + passed + " checks");

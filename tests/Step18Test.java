@@ -163,8 +163,8 @@ public class Step18Test {
     check(Logic.CHANGELOG_LINES[6].startsWith("v1.14.71:"),"changelog top");
     check(Logic.CHANGELOG_LINES[6].endsWith("Developer Zayed Ali."),"changelog credit");
     String feed=read("update.json");
-    check(feed.contains("\"versionCode\": 156"),"feed still published");
-    check(feed.contains("1.14.76"),"feed still v1.14.76");
+    check(feed.contains("\"versionCode\": 157"),"feed still published");
+    check(feed.contains("1.14.77"),"feed still v1.14.77");
     System.out.println("Step18Test PASS "+n+" checks");
   }
 }

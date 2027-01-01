@@ -18,7 +18,7 @@ public class Ui11435Test {
     check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.35"),"changelog first");
     check(Logic.CHANGELOG_LINES[43].startsWith("v1.14.34"),"strip removal kept");
     check(Logic.CHANGELOG_LINES[42].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.76\""),"feed untouched held");
+    check(upd.contains("\"versionName\": \"1.14.77\""),"feed untouched held");
     // bottom Share/Open/Delete bar gone, video + image viewer
     check(!gv.contains("actionBar"),"viewer action bar gone");
     check(!gv.contains("paintActionBar"),"viewer action painter gone");

@@ -20,7 +20,7 @@ public class Ui11437Test {
     check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.37"),"changelog first");
     check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.36"),"player kept");
     check(Logic.CHANGELOG_LINES[40].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.76\""),"feed untouched held");
+    check(upd.contains("\"versionName\": \"1.14.77\""),"feed untouched held");
     // palette: stable per name, spread across files, safe bounds
     check(Logic.artworkPaletteIndex("Hasrate_Bar_Bar.mp3",12)
         ==Logic.artworkPaletteIndex("Hasrate_Bar_Bar.mp3",12),"same file same colours");

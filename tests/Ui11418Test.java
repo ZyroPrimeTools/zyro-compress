@@ -105,7 +105,7 @@ public class Ui11418Test {
         &&ui.contains("\"folderYellow\"")&&ui.contains("\"phone\""),"new icons");
     check(!fm.contains("String.valueOf(order)"),"no numbered badges");
     // Held: published feed untouched (released v1.14.18)
-    check(upd.contains("\"versionName\": \"1.14.76\""),"update.json released v1.14.76, held untouched");
+    check(upd.contains("\"versionName\": \"1.14.77\""),"update.json released v1.14.77, held untouched");
     System.out.println("Ui11418Test: "+n+" checks passed");
   }
 }

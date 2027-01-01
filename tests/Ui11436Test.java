@@ -17,7 +17,7 @@ public class Ui11436Test {
     check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.36"),"changelog first");
     check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.35"),"duplicate fix kept");
     check(Logic.CHANGELOG_LINES[41].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.76\""),"feed untouched held");
+    check(upd.contains("\"versionName\": \"1.14.77\""),"feed untouched held");
     // blurred cover backdrop, readable both themes
     check(ap.contains("backdropView"),"backdrop view");
     check(ap.contains("Logic.audioBackdropAlpha(p.dark)"),"backdrop alpha by theme");

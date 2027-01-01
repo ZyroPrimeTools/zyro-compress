@@ -29,7 +29,7 @@ public class Ui11416Test {
     check(cr.contains("registerNetworkCallback"),"internet return retry kept");
     check(cr.contains("f.delete()"),"delete only on success kept");
     // Held: published feed untouched
-    check(upd.contains("\"versionName\": \"1.14.76\""),"update.json released v1.14.76, held untouched");
+    check(upd.contains("\"versionName\": \"1.14.77\""),"update.json released v1.14.77, held untouched");
     System.out.println("Ui11416Test: "+n+" checks passed");
   }
 }
