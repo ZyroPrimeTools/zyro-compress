@@ -81,6 +81,9 @@ final class CompressVideoScreen {
         int popPreset = -1;
         int popChip = -1;
         boolean audioJustToggled;
+        TextView liveEstValue;
+        TextView livePctText;
+        TextView liveDetailText;
     }
 
     private static UiState state;
@@ -1038,7 +1041,7 @@ final class CompressVideoScreen {
         s.plan = Logic.a1Plan(info.width, info.height, info.fps,
             info.durationMs, info.sizeBytes, info.bitrate,
             info.audioBitrate, hasAudio, s.preset,
-            target, s.slider,
+            target, target > 0 ? 2 : 1,
             s.h265, s.resolutionChoice, s.fpsChoice,
             s.audioChoice, s.removeAudio);
         return s.plan;
@@ -1061,7 +1064,7 @@ final class CompressVideoScreen {
         return Logic.a1Plan(info.width, info.height, info.fps,
             info.durationMs, info.sizeBytes, info.bitrate,
             info.audioBitrate, hasAudio, s.preset,
-            targetBytes, s.slider,
+            targetBytes, targetBytes > 0 ? 2 : 1,
             s.h265, s.resolutionChoice, s.fpsChoice,
             s.audioChoice, s.removeAudio);
     }
@@ -1449,6 +1452,7 @@ final class CompressVideoScreen {
             ? Logic.formatBytes(plan.estimateBytes) : "—",
             20, Ui.accentText(a.palette), true);
         estValue.setGravity(Gravity.END);
+        s.liveEstValue = estValue;
         estimated.addView(estValue);
         sizes.addView(estimated);
         card.addView(sizes);
@@ -1465,6 +1469,7 @@ final class CompressVideoScreen {
                 : "About the same size", 12.5f,
                 Ui.accentText(a.palette), true);
             pctText.setGravity(Gravity.CENTER);
+            s.livePctText = pctText;
             card.addView(Ui.spacer(a, 6));
             card.addView(pctText);
         }
@@ -1479,6 +1484,7 @@ final class CompressVideoScreen {
         TextView detailText = Ui.text(a, detail, 12.5f,
             a.palette.muted, false);
         detailText.setGravity(Gravity.CENTER);
+        s.liveDetailText = detailText;
         card.addView(detailText);
         if (plan.audioLowered && plan.audioBitrate > 0) {
             card.addView(Ui.spacer(a, 4));
@@ -1533,6 +1539,45 @@ final class CompressVideoScreen {
         bar.setThumb(thumb);
         bar.setPadding(Ui.dp(a, 10), Ui.dp(a, 8),
             Ui.dp(a, 10), Ui.dp(a, 8));
+    }
+
+    /** Reference Compressor target slider: thick rounded
+     *  bar with a vertical line handle extending above and
+     *  below the track. Own drawing, v77 colours. */
+    private static void styleReferenceTargetSeekBar(
+            MainActivity a, SeekBar bar) {
+        int trackH = Ui.dp(a, 16);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(a.palette.dark ? 0xFF343B5E : 0xFFCBD3E6);
+        bg.setCornerRadius(trackH / 2f);
+        bg.setSize(0, trackH);
+        GradientDrawable fill = new GradientDrawable();
+        fill.setColor(a.palette.dark ? 0xFF8FB8FF
+            : Ui.SELECTION_BLUE);
+        fill.setCornerRadius(trackH / 2f);
+        fill.setSize(0, trackH);
+        android.graphics.drawable.ClipDrawable clip =
+            new android.graphics.drawable.ClipDrawable(fill,
+                Gravity.LEFT,
+                android.graphics.drawable.ClipDrawable.HORIZONTAL);
+        android.graphics.drawable.LayerDrawable layers =
+            new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{bg, clip});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        int inset = Ui.dp(a, 16);
+        layers.setLayerInset(0, 0, inset, 0, inset);
+        layers.setLayerInset(1, 0, inset, 0, inset);
+        bar.setProgressDrawable(layers);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setColor(a.palette.dark ? 0xFF8FB8FF
+            : Ui.SELECTION_BLUE);
+        thumb.setCornerRadius(Ui.dp(a, 3));
+        thumb.setSize(Ui.dp(a, 5), Ui.dp(a, 44));
+        bar.setThumb(thumb);
+        bar.setThumbOffset(Ui.dp(a, 2));
+        bar.setPadding(Ui.dp(a, 4), 0, Ui.dp(a, 4), 0);
+        bar.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
     }
 
     private static View segmentedTabs(MainActivity a, UiState s) {
@@ -1699,41 +1744,6 @@ final class CompressVideoScreen {
             if (i > 0) chips.addView(Ui.hSpacer(a, 10));
             chips.addView(chip);
         }
-        // Custom chip: type your own exact size.
-        chips.addView(Ui.hSpacer(a, 10));
-        boolean customSel = s.customTargetBytes > 0;
-        LinearLayout customChip = Ui.column(a);
-        customChip.setGravity(Gravity.CENTER);
-        customChip.setPadding(Ui.dp(a, 16), Ui.dp(a, 10),
-            Ui.dp(a, 16), Ui.dp(a, 10));
-        customChip.setBackground(customSel
-            ? Ui.solid(a, Ui.SELECTION_BLUE, 18)
-            : Ui.glass(a, a.palette, 18));
-        customChip.setMinimumHeight(Ui.dp(a, 56));
-        TextView customLabel = Ui.text(a, customSel
-            ? Logic.a1ExactTargetLabel(s.customTargetBytes,
-                s.customTargetGb)
-            : "Custom", 15,
-            customSel ? Color.WHITE : a.palette.text, true);
-        customLabel.setGravity(Gravity.CENTER);
-        customLabel.setSingleLine(true);
-        customChip.addView(customLabel);
-        TextView customSub = Ui.text(a, "Custom", 12,
-            customSel ? 0xFFDCEBFF : a.palette.muted, false);
-        customSub.setGravity(Gravity.CENTER);
-        customSub.setSingleLine(true);
-        customChip.addView(customSub);
-        customChip.setContentDescription(
-            "Custom exact target size, tap to type MB or GB"
-            + (customSel ? ", selected" : ""));
-        Ui.ripple(customChip, a.palette, 18);
-        Ui.pressable(customChip);
-        customChip.setClickable(true);
-        customChip.setOnClickListener(v -> {
-            a.hapticTick(v);
-            showCustomTargetSheet(a, s);
-        });
-        chips.addView(customChip);
         hscroll.addView(chips);
         col.addView(hscroll);
     }
@@ -1752,27 +1762,30 @@ final class CompressVideoScreen {
         targetHead.addView(targetLabel);
         Logic.A1Plan headPlan = plan(a, s);
         // Tap the MB value to type your own exact size.
+        long srcBytes = s.info == null ? 0 : s.info.sizeBytes;
+        long exactTarget = s.customTargetBytes > 0
+            ? s.customTargetBytes
+            : s.targetChip >= 0
+            ? (long) a.prefs.a1TargetMb()[Math.max(0,
+                    Math.min(Logic.A1_TARGET_MB.length - 1,
+                        s.targetChip))] * Logic.DECIMAL_MB : 0;
+        // Thumb and MB are one value: exact target (capped
+        // at original) or the live estimate. Never mismatch.
+        long displayBytes = exactTarget > 0
+            ? exactTarget : headPlan.estimateBytes;
         TextView targetValue = Ui.text(a,
-            s.customTargetBytes > 0
-                ? Logic.a1ExactTargetLabel(
-                    s.customTargetBytes, s.customTargetGb)
-                : headPlan.impossible
-                ? "Smallest about " + headPlan.smallestMb
-                    + " MB"
-                : headPlan.estimateBytes > 0
-                ? Logic.formatBytes(headPlan.estimateBytes)
+            displayBytes > 0
+                ? Logic.formatBytes(displayBytes)
                 : "Custom", 14,
             Ui.accentText(a.palette), true);
         targetValue.setGravity(Gravity.CENTER);
         targetValue.setSingleLine(true);
         targetValue.setPadding(Ui.dp(a, 14), Ui.dp(a, 8),
-            Ui.dp(a, 14), Ui.dp(a, 8));
+            0, Ui.dp(a, 8));
         targetValue.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
-        targetValue.setBackground(Ui.glass(a, a.palette,
-            999));
         targetValue.setContentDescription(
             "Exact target size, tap to type MB or GB");
-        Ui.ripple(targetValue, a.palette, 999);
+        Ui.ripple(targetValue, a.palette, 12);
         Ui.pressable(targetValue);
         targetValue.setClickable(true);
         targetValue.setOnClickListener(v -> {
@@ -1782,94 +1795,156 @@ final class CompressVideoScreen {
         targetHead.addView(targetValue);
         col.addView(targetHead);
         SeekBar slider = new SeekBar(a);
-        // Fine steps: thumb glides smoothly, snaps to the
-        // three balance stops on release.
-        slider.setMax(200);
-        slider.setProgress(s.slider * 100);
+        // Full control: thumb = exact target bytes, log
+        // range smallest feasible -> original size.
+        final int sliderMax = 10000;
+        final long rangeMin = Logic.a1TargetSliderMinBytes(
+            srcBytes, s.info == null ? 0 : s.info.durationMs);
+        final long rangeMax = Math.max(
+            Math.max(srcBytes, displayBytes), rangeMin);
+        slider.setMax(sliderMax);
+        slider.setProgress(Logic.a1TargetProgressForBytes(
+            displayBytes, sliderMax, rangeMin, rangeMax));
         slider.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
         Ui.styleSeekBar(slider, a.palette);
-        styleSlimSeekBar(a, slider);
-        slider.setContentDescription("Target size balance");
+        styleReferenceTargetSeekBar(a, slider);
+        slider.setContentDescription("Target size");
+        LinearLayout sliderLabels = Ui.row(a);
+        String[] labels = {"Less Space", "Balanced",
+            "Higher Quality"};
+        TextView[] labelViews = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            TextView label = Ui.text(a, labels[i], 12.5f,
+                a.palette.muted, false);
+            label.setSingleLine(true);
+            label.setGravity(i == 0 ? Gravity.START
+                : i == 2 ? Gravity.END : Gravity.CENTER);
+            label.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            labelViews[i] = label;
+            sliderLabels.addView(label);
+        }
+        java.util.function.IntConsumer paintLabels = progress -> {
+            for (TextView labelView : labelViews) {
+                labelView.setTextColor(a.palette.muted);
+            }
+        };
+        paintLabels.accept(slider.getProgress());
+        LinearLayout warningSlot = Ui.column(a);
+        final String[] warningKey = {""};
+        java.util.function.Consumer<Logic.A1Plan> paintWarning =
+            livePlan -> {
+                boolean show = Logic.a1TargetWarning(livePlan,
+                    Logic.a1Fps(s.fpsChoice,
+                        s.info == null ? 0 : s.info.fps));
+                String key = show ? livePlan.impossible + ":"
+                    + livePlan.suggestedTargetMb + ":"
+                    + livePlan.smallestMb : "";
+                if (key.equals(warningKey[0])) return;
+                warningKey[0] = key;
+                warningSlot.removeAllViews();
+                if (show) {
+                    warningSlot.addView(Ui.spacer(a, 14));
+                    warningSlot.addView(
+                        impossibleWarning(a, s, livePlan));
+                }
+            };
+        paintWarning.accept(headPlan);
         slider.setOnSeekBarChangeListener(
             new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(
                         SeekBar bar, int progress,
                         boolean fromUser) {
                     if (!fromUser) return;
-                    int step = Math.max(0, Math.min(2,
-                        Math.round(progress / 100f)));
-                    if (step != s.slider) {
-                        s.slider = step;
-                        Logic.A1Plan live = plan(a, s);
-                        if (s.customTargetBytes > 0) return;
-                        targetValue.setText(live.impossible
-                            ? "Smallest about "
-                                + live.smallestMb + " MB"
+                    long bytes = Logic
+                        .a1TargetBytesForProgress(progress,
+                            sliderMax, rangeMin, rangeMax);
+                    s.customTargetBytes = bytes;
+                    s.customTargetGb = false;
+                    s.targetChip = -1;
+                    paintLabels.accept(progress);
+                    targetValue.setText(
+                        Logic.formatBytes(bytes));
+                    Logic.A1Plan live = plan(a, s);
+                    if (s.liveEstValue != null) {
+                        s.liveEstValue.setText(live.impossible
+                            ? "\u2014"
                             : Logic.formatBytes(
                                 live.estimateBytes));
                     }
+                    if (s.livePctText != null
+                            && srcBytes > 0
+                            && live.estimateBytes > 0) {
+                        int pct = Logic.smallerPercent(
+                            srcBytes, live.estimateBytes);
+                        s.livePctText.setText(live.impossible
+                            ? "Smallest sensible about "
+                                + live.smallestMb + " MB"
+                            : live.alreadySmaller
+                            ? "Already smaller than this target"
+                            : pct > 0 ? pct + "% smaller"
+                            : pct < 0 ? (-pct)
+                                + "% bigger (Higher Quality)"
+                            : "About the same size");
+                    }
+                    if (s.liveDetailText != null) {
+                        s.liveDetailText.setText(live.outWidth
+                            + "x" + live.outHeight + " \u00b7 "
+                            + Logic.formatDuration(
+                                s.info.durationMs)
+                            + " \u00b7 " + live.outFps
+                            + "fps \u00b7 "
+                            + (s.h265 ? "H.265" : "H.264")
+                            + (live.audioBitrate > 0
+                                ? " \u00b7 "
+                                    + (live.audioBitrate / 1000)
+                                    + "k audio"
+                                : " \u00b7 no audio"));
+                    }
+                    paintWarning.accept(live);
                 }
                 @Override public void onStartTrackingTouch(
                         SeekBar bar) {}
                 @Override public void onStopTrackingTouch(
                         SeekBar bar) {
                     bar.animate().cancel();
+                    a.hapticTick(bar);
                     a.markRefresh();
                     renderSetup(a, s);
                 }
             });
         col.addView(slider);
-        LinearLayout sliderLabels = Ui.row(a);
-        String[] labels = {"Less Space", "Balanced",
-            "Higher Quality"};
-        for (int i = 0; i < labels.length; i++) {
-            TextView label = Ui.text(a, labels[i], 12.5f,
-                s.slider == i ? Ui.accentText(a.palette)
-                    : a.palette.muted,
-                s.slider == i);
-            label.setSingleLine(true);
-            label.setGravity(i == 0 ? Gravity.START
-                : i == 2 ? Gravity.END : Gravity.CENTER);
-            label.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            sliderLabels.addView(label);
-        }
         col.addView(sliderLabels);
+        col.addView(warningSlot);
         col.addView(Ui.spacer(a, 16));
 
         col.addView(Ui.text(a, "Encoding", 13.5f,
             a.palette.muted, true));
         col.addView(Ui.spacer(a, 10));
-        LinearLayout encoding = Ui.row(a);
-        encoding.addView(choiceCard(a, "H.264", "Compatibility",
-            !s.h265, () -> {
-                s.h265 = false;
-                a.markRefresh();
-                renderSetup(a, s);
-            }));
-        encoding.addView(Ui.hSpacer(a, 10));
         boolean h265Available =
             CompressVideoEngine.h265Offered();
-        View h265Card = choiceCard(a, "H.265", h265Available
-            ? "Efficient" : "Not on this phone", s.h265, () -> {
-                if (!h265Available) {
+        col.addView(chipRow(a,
+            new String[]{"H.264 (Compat)",
+                h265Available ? "H.265 (Efficient)"
+                    : "H.265 (Not on this phone)"},
+            s.h265 ? 1 : 0, choice -> {
+                if (choice == 1 && !h265Available) {
                     a.toast("This phone has no H.265 encoder.");
                     return;
                 }
-                s.h265 = true;
+                s.h265 = choice == 1;
                 a.markRefresh();
                 renderSetup(a, s);
-            });
-        if (!h265Available) h265Card.setAlpha(0.5f);
-        encoding.addView(h265Card);
-        col.addView(encoding);
+            }));
         col.addView(Ui.spacer(a, 20));
 
         col.addView(Ui.text(a, "Resolution", 13.5f,
             a.palette.muted, true));
         col.addView(Ui.spacer(a, 10));
         col.addView(chipRow(a,
-            new String[]{"Original", "1080p", "3/4", "720p"},
+            new String[]{"Original \u00b7 "
+                + Math.min(s.info.width, s.info.height) + "p", "1080p",
+                "3/4", "720p"},
             s.resolutionChoice, choice -> {
                 s.resolutionChoice = choice;
                 s.preset = Logic.A1_PRESET_CUSTOM;
@@ -1882,19 +1957,15 @@ final class CompressVideoScreen {
             a.palette.muted, true));
         col.addView(Ui.spacer(a, 10));
         col.addView(chipRow(a,
-            new String[]{"Original", "60", "30"},
+            new String[]{"Original \u00b7 "
+                + (s.info.fps > 0 ? s.info.fps : 30),
+                "60fps", "30fps"},
             s.fpsChoice, choice -> {
                 s.fpsChoice = choice;
                 s.preset = Logic.A1_PRESET_CUSTOM;
                 a.markRefresh();
                 renderSetup(a, s);
             }));
-        if (Logic.a1TargetWarning(plan,
-                Logic.a1Fps(s.fpsChoice,
-                    s.info == null ? 0 : s.info.fps))) {
-            col.addView(Ui.spacer(a, 18));
-            col.addView(impossibleWarning(a, s, plan));
-        }
     }
 
     private static View choiceCard(MainActivity a, String title,
