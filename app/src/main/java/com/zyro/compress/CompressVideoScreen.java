@@ -148,6 +148,45 @@ final class CompressVideoScreen {
         }
     }
 
+    /** Ghost root fix (owner 4-min video): elevation shadows
+     *  and ripple expansions paint outside a child's bounds;
+     *  inside a ScrollView those pixels are not invalidated
+     *  with the child, leaving double/ghost trails on scroll,
+     *  drag, tab and slider. Tool 1 is one flat opaque layer:
+     *  zero elevation, clipped padding, no ripple anywhere. */
+    private static void flatten(View v) {
+        if (v == null) return;
+        v.setElevation(0f);
+        v.setTranslationZ(0f);
+        v.animate().cancel();
+        v.setAlpha(1f);
+        v.setScaleX(1f);
+        v.setScaleY(1f);
+        v.setTranslationX(0f);
+        v.setTranslationY(0f);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            g.setClipChildren(true);
+            g.setClipToPadding(true);
+            for (int i = 0; i < g.getChildCount(); i++) {
+                flatten(g.getChildAt(i));
+            }
+        }
+        if (v instanceof ScrollView) {
+            ScrollView sv = (ScrollView) v;
+            sv.setClipToPadding(true);
+            sv.setFadingEdgeLength(0);
+            sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        }
+    }
+
+    private static Dialog flattenDialog(Dialog d) {
+        if (d != null && d.getWindow() != null) {
+            flatten(d.getWindow().getDecorView());
+        }
+        return d;
+    }
+
     // ------------------------------------------------------ empty
 
     static void showEmpty(MainActivity a) {
@@ -181,7 +220,6 @@ final class CompressVideoScreen {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         circle.setContentDescription("Select a video to compress");
-        Ui.ripple(circle, a.palette, 999);
         Ui.pressable(circle);
         circle.setClickable(true);
         circle.setOnClickListener(v -> {
@@ -213,6 +251,7 @@ final class CompressVideoScreen {
         opaque(a, page, col, scroll);
         a.enterSubScreen("CompressVideoA1:empty",
             () -> showEmpty(a));
+        flatten(page);
         a.setScreen(page);
     }
 
@@ -246,7 +285,6 @@ final class CompressVideoScreen {
             ViewGroup.LayoutParams.WRAP_CONTENT));
         if (!empty) {
             Ui.BackButton back = new Ui.BackButton(a, a.palette);
-            Ui.foregroundRipple(back, 999);
             Ui.pressable(back);
             back.setOnClickListener(v -> {
                 a.hapticTick(v);
@@ -300,8 +338,8 @@ final class CompressVideoScreen {
                 "Choose from files", v -> a.pickVideoInfo(
                     info -> show(a, info)));
             body.addView(files);
-            Screens.sheetDialog(a, "Select a video", body,
-                "Close", null);
+            flattenDialog(Screens.sheetDialog(a, "Select a video", body,
+                "Close", null));
             return;
         }
         Picker picker = new Picker(a);
@@ -387,6 +425,7 @@ final class CompressVideoScreen {
                     android.view.WindowManager.LayoutParams
                         .FLAG_DIM_BEHIND);
             }
+            flatten(sheet);
             Ui.attachSheetDrag(dialog, sheet, scroll,
                 collapsedPx, expandedPx, handle);
             dialog.show();
@@ -456,7 +495,6 @@ final class CompressVideoScreen {
             doneBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Ui.dp(a, Ui.TOUCH_MIN)));
-            Ui.ripple(doneBtn, a.palette, 999);
             Ui.pressable(doneBtn);
             doneBtn.setOnClickListener(v -> done());
             bar.addView(doneBtn);
@@ -536,6 +574,9 @@ final class CompressVideoScreen {
                 rebuildGrid();
             }
             updateBottomBar();
+            body.setBackgroundColor(a.palette.dark
+                ? 0xFF1D2240 : Color.WHITE);
+            flatten(body);
             softIn(a, body, collectionsTab ? 1 : -1);
         }
 
@@ -623,10 +664,10 @@ final class CompressVideoScreen {
             check.setTag("a1check");
             GradientDrawable checkBg = new GradientDrawable();
             checkBg.setShape(GradientDrawable.OVAL);
-            checkBg.setColor(Ui.SELECTION_BLUE);
+            checkBg.setColor(Color.WHITE);
             check.setBackground(checkBg);
             Ui.IconView checkIcon = Ui.icon(a, "check", 14,
-                Color.WHITE);
+                Ui.SELECTION_BLUE);
             check.addView(checkIcon, new FrameLayout.LayoutParams(
                 Ui.dp(a, 14), Ui.dp(a, 14), Gravity.CENTER));
             FrameLayout.LayoutParams checkLp =
@@ -773,7 +814,7 @@ final class CompressVideoScreen {
                 checkBg.setColor(Color.WHITE);
                 check.setBackground(checkBg);
                 Ui.IconView checkIcon = Ui.icon(a, "check", 14,
-                    Color.WHITE);
+                    Ui.SELECTION_BLUE);
                 check.addView(checkIcon,
                     new FrameLayout.LayoutParams(
                         Ui.dp(a, 14), Ui.dp(a, 14),
@@ -888,7 +929,6 @@ final class CompressVideoScreen {
                 row.addView(texts);
                 row.setContentDescription(e.getKey() + ", "
                     + e.getValue().size() + " videos");
-                Ui.ripple(row, a.palette, 14);
                 Ui.pressable(row);
                 row.setOnClickListener(v -> {
                     a.hapticTick(v);
@@ -910,8 +950,8 @@ final class CompressVideoScreen {
             bodyCol.addView(Ui.spacer(a, 10));
             bodyCol.addView(Ui.text(a, selected.name, 13.5f,
                 a.palette.muted, false));
-            Dialog preview = Screens.sheetDialog(a, "Preview",
-                bodyCol, "Close", null);
+            Dialog preview = flattenDialog(Screens.sheetDialog(a, "Preview",
+                bodyCol, "Close", null));
             if (preview != null) {
                 preview.setOnDismissListener(d -> {
                     try {
@@ -1190,7 +1230,6 @@ final class CompressVideoScreen {
             b.setLayoutParams(new LinearLayout.LayoutParams(
                 0, Ui.dp(a, Ui.TOUCH_MIN), 1f));
             b.setContentDescription(units[i] + " unit");
-            Ui.ripple(b, a.palette, 999);
             Ui.pressable(b);
             b.setOnClickListener(v -> {
                 a.hapticTick(v);
@@ -1249,7 +1288,7 @@ final class CompressVideoScreen {
                 }));
         }
         refresh[0].run();
-        sheetRef[0] = Screens.sheetDialogValidated(a,
+        sheetRef[0] = flattenDialog(Screens.sheetDialogValidated(a,
             "Exact target size",
             body, "Use target", () -> {
                 long bytes = Logic.a1ExactTargetBytes(
@@ -1273,7 +1312,7 @@ final class CompressVideoScreen {
                 a.markRefresh();
                 renderSetup(a, s);
                 return true;
-            });
+            }));
         input.post(() -> {
             input.requestFocus();
             android.view.inputmethod.InputMethodManager imm =
@@ -1327,12 +1366,6 @@ final class CompressVideoScreen {
             s.animateContent = false;
             softIn(a, tabCol, s.pendingDir);
         }
-        if (Logic.a1TargetWarning(plan,
-                Logic.a1Fps(s.fpsChoice, info.fps))
-                && s.tab != 1) {
-            col.addView(Ui.spacer(a, 16));
-            col.addView(impossibleWarning(a, s, plan));
-        }
 
         ScrollView scroll = a.scroll(col);
         opaque(a, page, col, scroll);
@@ -1340,6 +1373,7 @@ final class CompressVideoScreen {
         page.addView(startBar(a, s, plan));
         a.enterSubScreen("CompressVideoA1:setup:" + info.uri,
             () -> renderSetup(a, s));
+        flatten(page);
         a.setScreen(page);
     }
 
@@ -1386,8 +1420,8 @@ final class CompressVideoScreen {
             Ui.PlayerView player = new Ui.PlayerView(a,
                 a.palette, info.uri, 220);
             bodyCol.addView(player);
-            Dialog preview = Screens.sheetDialog(a, "Preview",
-                bodyCol, "Close", null);
+            Dialog preview = flattenDialog(Screens.sheetDialog(a, "Preview",
+                bodyCol, "Close", null));
             if (preview != null) {
                 preview.setOnDismissListener(d -> {
                     try {
@@ -1649,10 +1683,10 @@ final class CompressVideoScreen {
                 FrameLayout check = new FrameLayout(a);
                 GradientDrawable checkBg = new GradientDrawable();
                 checkBg.setShape(GradientDrawable.OVAL);
-                checkBg.setColor(Ui.SELECTION_BLUE);
+                checkBg.setColor(Color.WHITE);
                 check.setBackground(checkBg);
                 Ui.IconView checkIcon = Ui.icon(a, "check", 16,
-                    Ui.ACCENT_DEEP);
+                    Ui.SELECTION_BLUE);
                 check.addView(checkIcon,
                     new FrameLayout.LayoutParams(
                         Ui.dp(a, 16), Ui.dp(a, 16),
@@ -1669,7 +1703,6 @@ final class CompressVideoScreen {
             card.addView(row);
             card.setContentDescription(presets[i][0]
                 + (sel ? ", selected" : ""));
-            Ui.ripple(card, a.palette, 22);
             card.setOnClickListener(v -> {
                 a.hapticTick(v);
                 s.popPreset = preset;
@@ -1725,7 +1758,6 @@ final class CompressVideoScreen {
                 + a.prefs.a1TargetMb()[i] + " MB for "
                 + Logic.A1_TARGET_NAMES[i]
                 + (sel ? ", selected" : ""));
-            Ui.ripple(chip, a.palette, 18);
             Ui.pressable(chip);
             chip.setClickable(true);
             if (sel && s.popChip == chipIndex) {
@@ -1785,7 +1817,6 @@ final class CompressVideoScreen {
         targetValue.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
         targetValue.setContentDescription(
             "Exact target size, tap to type MB or GB");
-        Ui.ripple(targetValue, a.palette, 12);
         Ui.pressable(targetValue);
         targetValue.setClickable(true);
         targetValue.setOnClickListener(v -> {
@@ -1834,9 +1865,11 @@ final class CompressVideoScreen {
         final String[] warningKey = {""};
         java.util.function.Consumer<Logic.A1Plan> paintWarning =
             livePlan -> {
-                boolean show = Logic.a1TargetWarning(livePlan,
-                    Logic.a1Fps(s.fpsChoice,
-                        s.info == null ? 0 : s.info.fps));
+                // Reference small warning only when the
+                // target is impossible, only in Video tab.
+                // Stepped-down quality is normal compressing,
+                // never a huge warning in Audio/Presets.
+                boolean show = livePlan.impossible;
                 String key = show ? livePlan.impossible + ":"
                     + livePlan.suggestedTargetMb + ":"
                     + livePlan.smallestMb : "";
@@ -1974,8 +2007,8 @@ final class CompressVideoScreen {
         LinearLayout card = Ui.card(a, a.palette);
         card.setLayoutParams(new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.setPadding(Ui.dp(a, 14), Ui.dp(a, 12),
-            Ui.dp(a, 14), Ui.dp(a, 12));
+        card.setPadding(Ui.dp(a, 14), Ui.dp(a, 6),
+            Ui.dp(a, 14), Ui.dp(a, 6));
         card.setMinimumHeight(Ui.dp(a, 64));
         if (sel) {
             Ui.setBackgroundKeepPadding(card,
@@ -1988,7 +2021,6 @@ final class CompressVideoScreen {
             sel ? 0xFFDCEBFF : a.palette.muted, false));
         card.setContentDescription(title + ", " + sub
             + (sel ? ", selected" : ""));
-        Ui.ripple(card, a.palette, 20);
         card.setOnClickListener(v -> {
             a.hapticTick(v);
             onTap.run();
@@ -2034,7 +2066,6 @@ final class CompressVideoScreen {
                 chip.setClickable(false);
                 chip.setFocusable(false);
             } else {
-                Ui.ripple(chip, a.palette, 999);
                 Ui.pressable(chip);
                 chip.setOnClickListener(v -> {
                     a.hapticTick(v);
@@ -2059,58 +2090,25 @@ final class CompressVideoScreen {
             Ui.dp(a, 14), Ui.dp(a, 12));
         card.setMinimumHeight(Ui.dp(a, Ui.TOUCH_MIN));
         LinearLayout row = Ui.row(a);
-        Ui.IconView info = Ui.icon(a, "info", 22, 0xFFB7791F);
+        Ui.IconView info = Ui.icon(a, "info", 18, 0xFFB7791F);
         row.addView(info);
         row.addView(Ui.hSpacer(a, 10));
         TextView text = Ui.text(a, plan.impossible
             ? "Target size not possible, tap for info"
-            : "Quality will drop, tap for info",
+            : "Target size not possible, tap for info",
             13.5f, a.palette.dark ? 0xFFFFE1A8 : 0xFF7A5410,
             true);
         text.setLayoutParams(new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(text);
         card.addView(row);
-        if (plan.suggestedTargetMb > 0) {
-            card.addView(Ui.spacer(a, 10));
-            TextView suggest = Ui.text(a,
-                "Use " + plan.suggestedTargetMb
-                    + " MB instead", 14,
-                Color.WHITE, true);
-            suggest.setGravity(Gravity.CENTER);
-            suggest.setBackground(Ui.solid(a,
-                Ui.SELECTION_BLUE, 999));
-            suggest.setLayoutParams(
-                new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    Ui.dp(a, Ui.TOUCH_MIN)));
-            suggest.setContentDescription("Use "
-                + plan.suggestedTargetMb
-                + " MB target instead");
-            Ui.ripple(suggest, a.palette, 999);
-            Ui.pressable(suggest);
-            suggest.setOnClickListener(v -> {
-                a.haptic(v);
-                s.customTargetBytes = plan.suggestedTargetMb
-                    * Logic.DECIMAL_MB;
-                s.customTargetGb = false;
-                s.targetChip = -1;
-                s.error = null;
-                a.markRefresh();
-                renderSetup(a, s);
-            });
-            card.addView(suggest);
-        }
         card.setContentDescription(plan.impossible
             ? "This target is too small. Tap for details."
             : "Quality will drop to fit. Tap for details.");
-        Ui.ripple(card, a.palette, 18);
         Ui.pressable(card);
         card.setClickable(true);
-        Ui.ripple(card, a.palette, 22);
         Ui.pressable(card);
         card.setOnClickListener(v -> {
-            a.hapticTick(v);
             a.hapticTick(v);
             String body = !plan.impossible
                 ? "To fit under "
@@ -2127,10 +2125,10 @@ final class CompressVideoScreen {
                 + plan.smallestMb + " MB. Choose a bigger "
                 + "target, or trim the video first. Nothing "
                 + "over your target is ever saved.";
-            Screens.sheetDialog(a, plan.impossible
+            flattenDialog(Screens.sheetDialog(a, plan.impossible
                 ? "Target too small" : "Quality will drop",
                 Ui.text(a, body, 13.5f, a.palette.muted, false),
-                "Close", null);
+                "Close", null));
         });
         return card;
     }
@@ -2300,7 +2298,6 @@ final class CompressVideoScreen {
             ? "Target too small. Smallest sensible is "
                 + plan.smallestMb + " MB"
             : "Start Compression");
-        Ui.ripple(start, a.palette, 999);
         Ui.pressable(start);
         start.setOnClickListener(v -> {
             a.haptic(v);
@@ -2607,9 +2604,17 @@ final class CompressVideoScreen {
             ViewGroup.LayoutParams.MATCH_PARENT,
             Ui.dp(a, 52)));
         cancel.setContentDescription("Cancel compression");
-        Ui.ripple(cancel, a.palette, 999);
         Ui.pressable(cancel);
         cancel.setOnClickListener(v -> {
+            // Job already settled (Done toast race): never
+            // cancel a finished job or freeze this screen.
+            if (!s.running || (!a.jobRunning
+                    && a.currentJob == null)) {
+                if (s.result != null) showComplete(a, s);
+                else if (s.error != null) showFailure(a, s);
+                else renderSetup(a, s);
+                return;
+            }
             a.haptic(v);
             s.cancelling = true;
             cancel.setText("Cancelling...");
@@ -2681,7 +2686,12 @@ final class CompressVideoScreen {
         final boolean[] attached = {true};
         Runnable poll = new Runnable() {
             @Override public void run() {
-                if (!attached[0] || !s.running) return;
+                if (!attached[0]) return;
+                if (!s.running) {
+                    if (s.result != null) showComplete(a, s);
+                    else if (s.error != null) showFailure(a, s);
+                    return;
+                }
                 update.run();
                 a.main.postDelayed(this, 300);
             }
@@ -2706,6 +2716,7 @@ final class CompressVideoScreen {
             () -> showProgress(a, s));
         // No markRefresh: phase starts at top, never
         // inherits setup scrollY.
+        flatten(page);
         a.setScreen(page);
     }
 
@@ -2730,7 +2741,7 @@ final class CompressVideoScreen {
         FrameLayout check = new FrameLayout(a);
         GradientDrawable checkBg = new GradientDrawable();
         checkBg.setShape(GradientDrawable.OVAL);
-        checkBg.setColor(Color.TRANSPARENT);
+        checkBg.setColor(Color.WHITE);
         checkBg.setStroke(Ui.dp(a, 4), Ui.SELECTION_BLUE);
         check.setBackground(checkBg);
         check.setLayoutParams(new LinearLayout.LayoutParams(
@@ -2768,7 +2779,6 @@ final class CompressVideoScreen {
         share.setBackground(Ui.solid(a, Ui.SELECTION_BLUE, 999));
         share.setLayoutParams(new LinearLayout.LayoutParams(
             0, Ui.dp(a, 54), 1f));
-        Ui.ripple(share, a.palette, 999);
         Ui.pressable(share);
         share.setOnClickListener(v -> {
             a.haptic(v);
@@ -2785,7 +2795,6 @@ final class CompressVideoScreen {
         saved.setContentDescription(data.saved
             ? "Saved. Tap to open the video."
             : "Save the video");
-        Ui.ripple(saved, a.palette, 999);
         Ui.pressable(saved);
         saved.setOnClickListener(v -> {
             a.haptic(v);
@@ -2829,7 +2838,6 @@ final class CompressVideoScreen {
             ViewGroup.LayoutParams.MATCH_PARENT,
             Ui.dp(a, 52)));
         delete.setEnabled(canDelete && !s.deleteBusy);
-        Ui.ripple(delete, a.palette, 999);
         Ui.pressable(delete);
         delete.setOnClickListener(v -> {
             a.haptic(v);
@@ -2862,6 +2870,7 @@ final class CompressVideoScreen {
             () -> showComplete(a, s));
         // No markRefresh: phase starts at top, never
         // inherits setup scrollY.
+        flatten(page);
         a.setScreen(page);
     }
 
@@ -2993,7 +3002,6 @@ final class CompressVideoScreen {
         retry.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             Ui.dp(a, 54)));
-        Ui.ripple(retry, a.palette, 999);
         Ui.pressable(retry);
         retry.setOnClickListener(v -> {
             a.haptic(v);
@@ -3009,7 +3017,6 @@ final class CompressVideoScreen {
         change.setLayoutParams(new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             Ui.dp(a, 52)));
-        Ui.ripple(change, a.palette, 999);
         Ui.pressable(change);
         change.setOnClickListener(v -> {
             a.hapticTick(v);
@@ -3035,6 +3042,7 @@ final class CompressVideoScreen {
         a.enterSubScreen("CompressVideoA1:failed",
             () -> showFailure(a, s));
         a.markRefresh();
+        flatten(page);
         a.setScreen(page);
     }
 
@@ -3134,7 +3142,6 @@ final class CompressVideoScreen {
             chip.setLayoutParams(lp);
             chip.setContentDescription("Save to " + folder
                 + (sel ? ", selected" : ""));
-            Ui.ripple(chip, a.palette, 999);
             Ui.pressable(chip);
             chip.setOnClickListener(v -> {
                 a.hapticTick(v);
@@ -3174,7 +3181,7 @@ final class CompressVideoScreen {
         });
         hapticRow.addView(hapticToggle);
         body.addView(hapticRow);
-        Screens.sheetDialog(a, "Compress Video settings",
+        flattenDialog(Screens.sheetDialog(a, "Compress Video settings",
             body, "Save", () -> {
                 int[] values = new int[inputs.length];
                 for (int i = 0; i < inputs.length; i++) {
@@ -3195,6 +3202,6 @@ final class CompressVideoScreen {
                     a.markRefresh();
                     renderSetup(a, state);
                 }
-            });
+            }));
     }
 }
