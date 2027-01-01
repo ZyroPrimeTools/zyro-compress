@@ -2311,19 +2311,19 @@ public final class Ui {
                     p.moveTo(9, 20); p.lineTo(4, 20); p.lineTo(4, 15);
                     canvas.drawPath(p, paint); break;
                 case "scan":
-                    fc(canvas,10.5f,10.5f,7f,0xFF2563EB);
+                    fc(canvas,10.5f,10.5f,7f,0xFF2F7CF6);
                     fc(canvas,10.5f,10.5f,4.6f,0xFF93C5FD);
-                    sline(canvas,6.8f,10.5f,14.2f,10.5f,0xFFFFFFFF,2f);
-                    sline(canvas,15.8f,15.8f,20.8f,20.8f,0xFF38BDF8,3.4f);
-                    fpoly(canvas,0xFFFACC15,18.6f,2.8f,19.4f,5.2f,21.8f,6,19.4f,6.8f,18.6f,9.2f,17.8f,6.8f,15.4f,6,17.8f,5.2f); break;
+                    sline(canvas,6.8f,10.5f,14.2f,10.5f,0XFFFFFFFF,2f);
+                    sline(canvas,15.8f,15.8f,20.8f,20.8f,0xFF93C5FD,3.4f);
+                    fpoly(canvas,0xFFDBEAFE,18.6f,2.8f,19.4f,5.2f,21.8f,6,19.4f,6.8f,18.6f,9.2f,17.8f,6.8f,15.4f,6,17.8f,5.2f); break;
                 case "batch":
-                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF6D28D9);
-                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFFA78BFA);
-                    fpoly(canvas,0xFFFFFFFF,7.8f,11.6f,12.4f,14.7f,7.8f,17.8f);
+                    frr(canvas,8.5f,3,21,15.5f,3.6f,0xFF2F7CF6);
+                    frr(canvas,3,8.5f,15.5f,21,3.6f,0xFF93C5FD);
+                    fpoly(canvas,0XFFFFFFFF,7.8f,11.6f,12.4f,14.7f,7.8f,17.8f);
                     plusBadge(canvas,18.8f,18.8f); break;
                 case "custom":
-                    fc(canvas,12,12,8.6f,0xFF4D94FF);
-                    fc(canvas,12,12,5.4f,0xFFFFF7E6);
+                    fc(canvas,12,12,8.6f,0xFF93C5FD);
+                    fc(canvas,12,12,5.4f,0XFFFFF7E6);
                     sline(canvas,12,12,15.8f,8.2f,0xFF2F7CF6,2.2f);
                     fc(canvas,12,12,1.9f,0xFF2F7CF6);
                     sline(canvas,12,1.8f,12,4.2f,0xFF2F7CF6,2.2f);
@@ -2331,12 +2331,12 @@ public final class Ui {
                     sline(canvas,1.8f,12,4.2f,12,0xFF2F7CF6,2.2f);
                     sline(canvas,19.8f,12,22.2f,12,0xFF2F7CF6,2.2f); break;
                 case "resize":
-                    frr(canvas,3.5f,3.5f,15.5f,15.5f,3.4f,0xFF0891B2);
-                    fc(canvas,8,8,2f,0xFFFACC15);
-                    fpoly(canvas,0xFF38BDF8,5,14,9.5f,9.5f,12,12,14,10,14.5f,14.5f,5,14.5f);
-                    sline(canvas,20.5f,20.5f,13.5f,20.5f,0xFF38BDF8,2.3f);
-                    sline(canvas,20.5f,20.5f,20.5f,13.5f,0xFF38BDF8,2.3f);
-                    sline(canvas,20.5f,20.5f,14.8f,14.8f,0xFF38BDF8,2.3f); break;
+                    frr(canvas,3.5f,3.5f,15.5f,15.5f,3.4f,0xFF2F7CF6);
+                    fc(canvas,8,8,2f,0xFFDBEAFE);
+                    fpoly(canvas,0xFF93C5FD,5,14,9.5f,9.5f,12,12,14,10,14.5f,14.5f,5,14.5f);
+                    sline(canvas,20.5f,20.5f,13.5f,20.5f,0xFF93C5FD,2.3f);
+                    sline(canvas,20.5f,20.5f,20.5f,13.5f,0xFF93C5FD,2.3f);
+                    sline(canvas,20.5f,20.5f,14.8f,14.8f,0xFF93C5FD,2.3f); break;
                 case "audio":
                     p.moveTo(4, 10); p.lineTo(8, 10); p.lineTo(14, 5);
                     p.lineTo(14, 19); p.lineTo(8, 14); p.lineTo(4, 14);
@@ -2346,8 +2346,8 @@ public final class Ui {
                     p.moveTo(17, 9); p.quadTo(19.5f, 12, 17, 15);
                     canvas.drawPath(p, paint); break;
                 case "gif": {
-                    frr(canvas,2.8f,5,21.2f,19,4.2f,0xFF7C4DFF);
-                    fill.setStyle(Paint.Style.FILL); fill.setColor(0xFFFFFFFF);
+                    frr(canvas,2.8f,5,21.2f,19,4.2f,0xFF2F7CF6);
+                    fill.setStyle(Paint.Style.FILL); fill.setColor(0XFFFFFFFF);
                     fill.setTextSize(7.2f); fill.setFakeBoldText(true);
                     fill.setTextAlign(Paint.Align.CENTER);
                     canvas.drawText("GIF",12,14.6f,fill);
@@ -2358,11 +2358,11 @@ public final class Ui {
                     line(canvas, 12, 13, 16, 8.5f);
                     circle(canvas, 12, 13, 1.4f); break;
                 case "compare":
-                    frr(canvas,3,4.5f,11.2f,19.5f,2.6f,0xFF4D94FF);
-                    frr(canvas,12.8f,4.5f,21,19.5f,2.6f,0xFF38BDF8);
-                    sline(canvas,12,3.2f,12,20.8f,0xFFFFFFFF,2f);
-                    fpoly(canvas,0xFFFFFFFF,8.6f,10.2f,5.6f,12,8.6f,13.8f);
-                    fpoly(canvas,0xFFFFFFFF,15.4f,10.2f,18.4f,12,15.4f,13.8f); break;
+                    frr(canvas,3,4.5f,11.2f,19.5f,2.6f,0xFF93C5FD);
+                    frr(canvas,12.8f,4.5f,21,19.5f,2.6f,0xFF93C5FD);
+                    sline(canvas,12,3.2f,12,20.8f,0XFFFFFFFF,2f);
+                    fpoly(canvas,0XFFFFFFFF,8.6f,10.2f,5.6f,12,8.6f,13.8f);
+                    fpoly(canvas,0XFFFFFFFF,15.4f,10.2f,18.4f,12,15.4f,13.8f); break;
                 case "search":
                     fillDuoCircle(canvas, 11, 11, 6.5f);
                     circle(canvas, 11, 11, 6.5f);
@@ -2474,9 +2474,9 @@ public final class Ui {
                     circle(canvas, 5.1f, 12, 0.7f);
                     circle(canvas, 5.1f, 18, 0.7f); break;
                 case "image":
-                    frr(canvas,3,4.5f,21,19.5f,4.2f,0xFF0891B2);
-                    fc(canvas,16.8f,9.2f,2.6f,0xFFFACC15);
-                    fpoly(canvas,0xFF38BDF8,4.2f,18.3f,9.8f,11.8f,13.4f,15.2f,15.8f,13,19.8f,18.3f); break;
+                    frr(canvas,3,4.5f,21,19.5f,4.2f,0xFF2F7CF6);
+                    fc(canvas,16.8f,9.2f,2.6f,0xFFDBEAFE);
+                    fpoly(canvas,0xFF93C5FD,4.2f,18.3f,9.8f,11.8f,13.4f,15.2f,15.8f,13,19.8f,18.3f); break;
                 case "open":
                     p.moveTo(10, 5); p.lineTo(5, 5); p.lineTo(5, 19);
                     p.lineTo(19, 19); p.lineTo(19, 14);
