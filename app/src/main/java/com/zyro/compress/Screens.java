@@ -673,10 +673,13 @@ final class Screens {
         LinearLayout card = Ui.card(a, a.palette);
         card.setBackground(Ui.sheetSurface(a, a.palette));
         card.setElevation(Ui.dp(a, 8));
-        card.setPadding(Ui.dp(a, 20), Ui.dp(a, 20),
+        card.setPadding(Ui.dp(a, 20), Ui.dp(a, 4),
             Ui.dp(a, 20), Ui.dp(a, 18));
-        card.addView(Ui.text(a, "Open with Zyro Compress", 17,
-            a.palette.text, true));
+        FrameLayout handle = Ui.sheetHandle(a, a.palette);
+        card.addView(handle);
+        TextView chooserTitle = Ui.text(a,
+            "Open with Zyro Compress", 17, a.palette.text, true);
+        card.addView(chooserTitle);
         card.addView(Ui.spacer(a, 4));
         TextView name = Ui.text(a, subtitle, 12.5f,
             a.palette.muted, false);
@@ -734,6 +737,8 @@ final class Screens {
             dialog.getWindow().addFlags(
                 android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
+        Ui.attachSheetDrag(dialog, card, null, 0, 0,
+            handle, chooserTitle);
         dialog.show();
         softSheetIn(a, card);
     }
@@ -868,9 +873,15 @@ final class Screens {
         // through and fight the text (user screenshot 2026-12-29).
         card.setBackground(Ui.sheetSurface(a, a.palette));
         card.setElevation(Ui.dp(a, 8));
-        card.setPadding(Ui.dp(a, 20), Ui.dp(a, 20),
+        card.setPadding(Ui.dp(a, 20), Ui.dp(a, 4),
             Ui.dp(a, 20), Ui.dp(a, 18));
-        card.addView(Ui.text(a, title, 17, a.palette.text, true));
+        // Same drag class as the picker (owner 2027-01-01):
+        // handle + title drag down dismisses every sheet.
+        FrameLayout handle = Ui.sheetHandle(a, a.palette);
+        card.addView(handle);
+        TextView titleView = Ui.text(a, title, 17,
+            a.palette.text, true);
+        card.addView(titleView);
         card.addView(Ui.spacer(a, 12));
         if (body != null) card.addView(Ui.cappedScroll(a, body, 460));
         card.addView(Ui.spacer(a, 16));
@@ -908,6 +919,8 @@ final class Screens {
             dialog.getWindow().addFlags(
                 android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
+        Ui.attachSheetDrag(dialog, card, null, 0, 0,
+            handle, titleView);
         dialog.show();
         softSheetIn(a, card);
         return dialog;

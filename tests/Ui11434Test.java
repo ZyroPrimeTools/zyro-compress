@@ -10,11 +10,11 @@ public class Ui11434Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 159")&&gradle.contains("1.14.79"),"gradle version");
-    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest version");
-    check(Logic.CHANGELOG_LINES[45].startsWith("v1.14.34"),"changelog first");
-    check(Logic.CHANGELOG_LINES[46].startsWith("v1.14.33"),"scroll fix kept");
-    check(Logic.CHANGELOG_LINES[45].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 160")&&gradle.contains("1.14.80"),"gradle version");
+    check(mf.contains("versionCode=\"160\"")&&mf.contains("1.14.80"),"manifest version");
+    check(Logic.CHANGELOG_LINES[46].startsWith("v1.14.34"),"changelog first");
+    check(Logic.CHANGELOG_LINES[47].startsWith("v1.14.33"),"scroll fix kept");
+    check(Logic.CHANGELOG_LINES[46].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.79\""),"feed untouched held");
     // bottom tool strip gone, video + image viewer
     check(!gv.contains("paintToolStrip"),"viewer strip painter gone");

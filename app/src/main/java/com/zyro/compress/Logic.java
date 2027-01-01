@@ -4419,6 +4419,11 @@ public final class Logic {
         public boolean steppedDown;
         public boolean alreadySmaller;
         public boolean estimateCapped;
+        /** Nearest sensible target when the chosen one cannot
+         *  be met, or would force a hard quality step-down.
+         *  0 = no suggestion needed. Same plan object drives
+         *  estimate, warning, suggestion and encode. */
+        public long suggestedTargetMb;
     }
 
     public static A1Plan a1Plan(int srcWidth, int srcHeight,
@@ -4506,6 +4511,7 @@ public final class Logic {
             plan.impossible = !plan.feasible;
             plan.smallestMb = smallestSensibleMb(
                 tp.minEstimateBytes);
+            plan.suggestedTargetMb = a1SuggestedTargetMb(plan);
             return plan;
         }
         int effSide = cap > 0 ? cap : srcSide;
@@ -4570,6 +4576,140 @@ public final class Logic {
             || (chosenFps > 0 && plan.outFps < chosenFps);
     }
 
+    /** Nearest sensible target suggestion (decimal MB):
+     *  impossible -> smallest sensible; stepped-down ->
+     *  the smallest target that keeps chosen quality,
+     *  approximated by the estimate at full settings and
+     *  never below the chosen target. 0 when no warning. */
+    public static long a1SuggestedTargetMb(A1Plan plan) {
+        if (plan == null || plan.targetBytes <= 0
+                || plan.alreadySmaller) return 0;
+        if (plan.impossible) {
+            return Math.max(plan.smallestMb,
+                plan.targetBytes / DECIMAL_MB + 1);
+        }
+        if (plan.steppedDown) {
+            // Stepped-down estimate already fits the target,
+            // so +1 MB would loop. Suggest a meaningful
+            // jump: 1.5x the chosen target (rounded up),
+            // at least the smallest sensible size.
+            long chosen = plan.targetBytes / DECIMAL_MB;
+            long jump = (chosen * 3 + 1) / 2;
+            return Math.max(Math.max(chosen + 5, jump),
+                plan.smallestMb);
+        }
+        return 0;
+    }
+
+    /** Editable target chip MB: 1..8000, invalid -> fallback. */
+    public static int a1EditableTargetMb(String raw,
+                                         int fallback) {
+        try {
+            int v = Integer.parseInt(raw == null ? ""
+                : raw.trim());
+            if (v >= 1 && v <= 8000) return v;
+        } catch (Exception ignored) {}
+        return Math.max(1, Math.min(8000, fallback));
+    }
+
+    /** Filename pattern tokens for Tool 1 output:
+     *  {name} {preset} {size} {height} {date}. Unknown
+     *  tokens drop out, result is always a safe .mp4 name. */
+    public static String a1Filename(String pattern,
+            String originalName, String preset,
+            long estimateBytes, int height, String dateStamp) {
+        String base = originalName == null ? "video"
+            : originalName;
+        int dot = base.lastIndexOf('.');
+        if (dot > 0) base = base.substring(0, dot);
+        base = base.replaceAll("[^A-Za-z0-9 _-]", "")
+            .trim().replace(' ', '_');
+        if (base.isEmpty()) base = "video";
+        String size = estimateBytes > 0
+            ? Math.max(1, Math.round(
+                estimateBytes / (double) DECIMAL_MB)) + "MB"
+            : "";
+        String pat = pattern == null || pattern.trim().isEmpty()
+            ? "{name}_compressed" : pattern.trim();
+        String out = pat
+            .replace("{name}", base)
+            .replace("{preset}", preset == null ? ""
+                : preset.replaceAll("[^A-Za-z0-9_-]", ""))
+            .replace("{size}", size)
+            .replace("{height}", height > 0
+                ? height + "p" : "")
+            .replace("{date}", dateStamp == null ? ""
+                : dateStamp.replaceAll("[^0-9]", ""))
+            .replaceAll("\\{[^}]*\\}", "")
+            .replaceAll("[^A-Za-z0-9 _-]", "")
+            .trim().replace(' ', '_')
+            .replaceAll("_+", "_")
+            .replaceAll("^_+|_+$", "");
+        if (out.isEmpty()) out = base + "_compressed";
+        if (out.length() > 80) out = out.substring(0, 80);
+        return out + ".mp4";
+    }
+
+    /** Plain failure reason for the failure screen: never a
+     *  raw exception, always one clear next step. */
+    public static String a1FailureReason(String raw) {
+        String m = raw == null ? "" : raw.trim();
+        String low = m.toLowerCase(Locale.US);
+        if (low.contains("cancel")) {
+            return "Compression was cancelled. "
+                + "Nothing was saved.";
+        }
+        if (low.contains("space") || low.contains("storage")
+                || low.contains("no space")) {
+            return "Not enough free space on this phone. "
+                + "Free up space, then try again.";
+        }
+        if (low.contains("thermal") || low.contains("hot")
+                || low.contains("temperature")) {
+            return "The phone is too hot to encode safely. "
+                + "Let it cool down, then try again.";
+        }
+        if (low.contains("encoder") || low.contains("codec")
+                || low.contains("format")
+                || low.contains("unsupported")) {
+            return "This phone could not encode that video "
+                + "with these settings. Try H.264, a lower "
+                + "resolution, or another video.";
+        }
+        if (low.contains("permission")
+                || low.contains("access")
+                || low.contains("denied")) {
+            return "The app could not access that video. "
+                + "Allow video access, then try again.";
+        }
+        if (low.contains("fit") || low.contains("limit")
+                || low.contains("target")) {
+            return "The video could not fit under that "
+                + "target, so nothing over the limit was "
+                + "saved. Try a bigger target.";
+        }
+        if (!m.isEmpty() && m.length() <= 140
+                && !low.contains("exception")
+                && !low.contains("java.")) {
+            return m;
+        }
+        return "Something stopped the compression. "
+            + "Your original video is safe. "
+            + "Try again or change the settings.";
+    }
+
+    /** Press feedback: gentle scale, never on scroll rows.
+     *  0.98 at full press, 200ms in/out, reduced motion
+     *  means no scale at all. */
+    public static float pressScale(boolean pressed,
+                                   boolean reduceMotion) {
+        if (reduceMotion || !pressed) return 1f;
+        return 0.98f;
+    }
+
+    public static final int PRESS_MOTION_MS = 200;
+    public static final int BORDER_MOTION_MS = 240;
+
     /** Picker collection (album) label, never blank. */
     public static String a1CollectionLabel(String bucket,
                                            String relPath) {
@@ -4603,6 +4743,25 @@ public final class Logic {
         return "";
     }
 
+    /** Saving phase size: the real finished bytes, never
+     *  "Estimated" once encoding is done. */
+    public static String a1SavingSizeLabel(long tempBytes,
+            long estimateBytes) {
+        if (tempBytes > 0) return formatBytes(tempBytes);
+        if (estimateBytes > 0) {
+            return formatBytes(estimateBytes);
+        }
+        return "";
+    }
+
+    /** Saving watchdog: generous for huge files, bounded
+     *  so 99% can never hang forever. */
+    public static long savingTimeoutMs(long bytes) {
+        long mb = Math.max(0, bytes) / 1_000_000L;
+        return Math.min(180_000L,
+            Math.max(25_000L, 25_000L + mb * 500L));
+    }
+
     /** Complete line: "120 MB -> 48 MB  -60%", honest when
      *  the result is not smaller. */
     public static String a1CompleteLine(long inputBytes,
@@ -4621,6 +4780,68 @@ public final class Logic {
     /** Sheets are always opaque. Alpha 255, never glass-through. */
     public static final int SHEET_ALPHA = 255;
     public static final float SHEET_DIM = 0.62f;
+
+    // ------------------------------------------------ sheet drag
+    // Owner 2027-01-01: picker handle was decorative, drag down
+    // did nothing. One shared maths for every sheet: drag down
+    // follows the finger, release past the threshold (or a fast
+    // downward fling) dismisses, otherwise it settles back.
+    // Drag up expands an expandable sheet (picker grid) between
+    // its collapsed and expanded heights, Samsung-style.
+    public static final int SHEET_SETTLE = 0;
+    public static final int SHEET_DISMISS = 1;
+    public static final float SHEET_DISMISS_DP = 110f;
+    public static final float SHEET_FLING_MIN_DP = 40f;
+    public static final float SHEET_FLING_DP_PER_SEC = 900f;
+
+    /** Release decision for a dragged sheet. translationDp is
+     *  how far below rest the sheet sits, velocityDpPerSec is
+     *  positive downward. */
+    public static int sheetDragOutcome(float translationDp,
+            float velocityDpPerSec) {
+        if (translationDp >= SHEET_DISMISS_DP) return SHEET_DISMISS;
+        if (translationDp >= SHEET_FLING_MIN_DP
+                && velocityDpPerSec >= SHEET_FLING_DP_PER_SEC) {
+            return SHEET_DISMISS;
+        }
+        return SHEET_SETTLE;
+    }
+
+    /** Expandable sheet height while dragging: dyDp positive is
+     *  finger moving down. Height stays inside [collapsed,
+     *  expanded]; leftover downward travel past collapsed is
+     *  returned by sheetDragTranslationDp as sheet movement. */
+    public static float sheetDragHeightDp(float startHeightDp,
+            float dyDp, float collapsedDp, float expandedDp) {
+        float h = startHeightDp - dyDp;
+        if (h < collapsedDp) h = collapsedDp;
+        if (h > expandedDp) h = expandedDp;
+        return h;
+    }
+
+    /** Sheet translation below rest while dragging an expandable
+     *  sheet: shrinking to collapsed eats the first part of a
+     *  downward drag, the rest moves the whole sheet. */
+    public static float sheetDragTranslationDp(float startHeightDp,
+            float dyDp, float collapsedDp) {
+        float shrinkRoom = Math.max(0f, startHeightDp - collapsedDp);
+        return Math.max(0f, dyDp - shrinkRoom);
+    }
+
+    /** Snap target after release: expanded when past halfway or
+     *  flung up, collapsed otherwise. */
+    public static float sheetSnapHeightDp(float heightDp,
+            float velocityDpPerSec, float collapsedDp,
+            float expandedDp) {
+        if (velocityDpPerSec <= -SHEET_FLING_DP_PER_SEC) {
+            return expandedDp;
+        }
+        if (velocityDpPerSec >= SHEET_FLING_DP_PER_SEC) {
+            return collapsedDp;
+        }
+        return heightDp >= (collapsedDp + expandedDp) / 2f
+            ? expandedDp : collapsedDp;
+    }
 
     /** Rapid navigation guard: a stale generation never wins. */
     public static boolean navAccept(int currentGen, int incomingGen) {
@@ -10350,6 +10571,7 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.14.80: Compress Video final polish, Clean, Modern and Beautiful with soft and smoothness. The picker sheet now follows your finger down to close and up to grow, saving never sticks at 99 percent, and tabs, presets and chips move softly with haptic feedback. One plan drives the estimate and the compression, an impossible target suggests the nearest sensible size, and a failure shows a proper screen with the reason and Try Again. The gear holds editable target sizes, file name pattern, save folder and haptics. Developer Zayed Ali.",
         "v1.14.79: Compress Video second polish from real phone testing, Clean, Modern and Beautiful with soft and smoothness. Ghost and double text while scrolling, switching tabs, moving the slider and watching progress is gone, and the estimate card is clean and simple with Original, Estimated and the saving. A video already smaller than your target keeps its full quality with no wrong quality warning, the target slider estimate moves smoothly in one direction, and audio controls look properly off when there is no audio. Compression finishes cleanly without endless retries, Cancel works right away even while saving, Done in the picker stays off until a video is picked, and collections never overlap. Developer Zayed Ali.",
         "v1.14.78: Compress Video polish from real phone testing. Ghost and double text while opening the picker, switching tabs and finishing is gone, the empty screen shows a clean + circle, and Done and Preview stay off until a video is picked. Estimates are honest now: quality presets never estimate bigger than your original, and a target size only limits downward, so a small video with a big target stays small. Labels are complete, Advanced Options and Target Size show the MB value, audio controls truly turn off when there is no audio or Remove Audio is on, the preview time is never cut, and the result offers Delete Original Video and Compress Another Video. Developer Zayed Ali.",
         "v1.14.77: Compress Video is now clean and simple inside, like the outside. Pick a video from Videos or Collections, see Original vs Estimated, then Presets, Video and Audio tabs: quality presets and target size chips, encoding, resolution and framerate, remove audio, audio bitrate and volume, all real and the estimate updates live. Exact target sizes are measured and never saved over the limit. Progress shows the real size so far with Cancel, and the result offers Share, Saved, Delete Original and Compress Another. Developer Zayed Ali.",

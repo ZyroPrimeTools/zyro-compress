@@ -86,7 +86,7 @@ public final class Ui1110Test {
   check(main.contains("retryAudio > 8_000 ? 8_000"),"retry audio 8k");
   check(main.contains("else if (retryFps > 8) retryFps = 8"),
       "retry fps steps down");
-  check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.3"),"changelog first");
+  check(Logic.CHANGELOG_LINES[77].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui1110Test: "+passed+" passed");
  }
 }

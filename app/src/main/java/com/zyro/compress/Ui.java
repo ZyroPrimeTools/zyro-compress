@@ -311,6 +311,220 @@ public final class Ui {
         return d;
     }
 
+    /** Drag handle pill for sheets, in a full-width 32dp grab
+     *  zone so the finger never has to hit the 4dp pill itself.
+     *  Owner 2027-01-01: the marked picker handle did nothing. */
+    public static FrameLayout sheetHandle(Context c, Palette p) {
+        FrameLayout zone = new FrameLayout(c);
+        zone.setLayoutParams(new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 32)));
+        zone.setContentDescription("Drag down to close");
+        View pill = new View(c);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(p.cardBorder);
+        bg.setCornerRadius(dp(c, 999));
+        pill.setBackground(bg);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            dp(c, 40), dp(c, 4));
+        lp.gravity = Gravity.CENTER;
+        zone.addView(pill, lp);
+        return zone;
+    }
+
+    /**
+     * Real sheet drag for every sheet (owner 2027-01-01):
+     * handle/header drag down follows the finger and dismisses
+     * past Logic's threshold or on a downward fling, otherwise
+     * settles back smooth. When expandScroll is given, drag up
+     * expands its height collapsed->expanded and drag down
+     * shrinks it first, then moves the sheet (Samsung picker
+     * behaviour). The inner scroll keeps its own scrolling: a
+     * downward pull only takes over from the grid when the grid
+     * is already at its top. Outside tap and Back still close
+     * via the dialog itself.
+     */
+    public static void attachSheetDrag(final Dialog dialog,
+            final View sheet, final ScrollView expandScroll,
+            final int collapsedPx, final int expandedPx,
+            View... dragRegions) {
+        if (dialog == null || sheet == null) return;
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        final float density = sheet.getResources()
+            .getDisplayMetrics().density;
+        View.OnTouchListener drag = new View.OnTouchListener() {
+            private float downY;
+            private float lastY;
+            private long lastTime;
+            private float velocityDpPerSec;
+            private float startHeightDp;
+            private boolean active;
+
+            @Override public boolean onTouch(View v,
+                    MotionEvent e) {
+                float y = e.getRawY();
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downY = y;
+                        lastY = y;
+                        lastTime = e.getEventTime();
+                        velocityDpPerSec = 0f;
+                        active = true;
+                        startHeightDp = expandScroll == null ? 0f
+                            : expandScroll.getLayoutParams().height
+                                / density;
+                        if (v.getParent() != null) {
+                            v.getParent()
+                                .requestDisallowInterceptTouchEvent(
+                                    true);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        if (!active) return false;
+                        long now = e.getEventTime();
+                        if (now > lastTime) {
+                            float inst = (y - lastY) / density
+                                * 1000f / (now - lastTime);
+                            velocityDpPerSec =
+                                velocityDpPerSec * 0.6f
+                                    + inst * 0.4f;
+                            lastY = y;
+                            lastTime = now;
+                        }
+                        float dyDp = (y - downY) / density;
+                        if (expandScroll != null) {
+                            float collapsedDp =
+                                collapsedPx / density;
+                            float expandedDp = expandedPx / density;
+                            float h = Logic.sheetDragHeightDp(
+                                startHeightDp, dyDp, collapsedDp,
+                                expandedDp);
+                            ViewGroup.LayoutParams lp =
+                                expandScroll.getLayoutParams();
+                            int newH = Math.round(h * density);
+                            if (lp.height != newH) {
+                                lp.height = newH;
+                                expandScroll.setLayoutParams(lp);
+                            }
+                            sheet.setTranslationY(
+                                Logic.sheetDragTranslationDp(
+                                    startHeightDp, dyDp,
+                                    collapsedDp) * density);
+                        } else {
+                            // Plain sheet: down follows the
+                            // finger, up meets soft resistance.
+                            float t = dyDp >= 0 ? dyDp
+                                : Math.max(-24f, dyDp / 4f);
+                            sheet.setTranslationY(t * density);
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL: {
+                        if (!active) return false;
+                        active = false;
+                        float translationDp =
+                            sheet.getTranslationY() / density;
+                        int outcome = e.getActionMasked()
+                                == MotionEvent.ACTION_CANCEL
+                            ? Logic.SHEET_SETTLE
+                            : Logic.sheetDragOutcome(translationDp,
+                                velocityDpPerSec);
+                        // No travelling animation (owner ghost
+                        // rule): the sheet follows the finger,
+                        // then dismisses or settles at rest
+                        // instantly, never sliding on its own.
+                        if (outcome == Logic.SHEET_DISMISS) {
+                            dialog.dismiss();
+                        } else {
+                            sheet.setTranslationY(0f);
+                            if (expandScroll != null) {
+                                float collapsedDp =
+                                    collapsedPx / density;
+                                float expandedDp =
+                                    expandedPx / density;
+                                float curDp = expandScroll
+                                    .getLayoutParams().height
+                                    / density;
+                                ViewGroup.LayoutParams lp =
+                                    expandScroll.getLayoutParams();
+                                lp.height = Math.round(
+                                    Logic.sheetSnapHeightDp(curDp,
+                                        velocityDpPerSec,
+                                        collapsedDp, expandedDp)
+                                        * density);
+                                expandScroll.setLayoutParams(lp);
+                            }
+                        }
+                        return true;
+                    }
+                    default:
+                        return false;
+                }
+            }
+        };
+        if (dragRegions != null) {
+            for (View region : dragRegions) {
+                if (region != null) {
+                    region.setOnTouchListener(drag);
+                }
+            }
+        }
+        if (expandScroll != null) {
+            // Grid scroll conflict, Samsung-style: the grid
+            // scrolls normally; only a downward pull while the
+            // grid is at its very top hands over to the sheet.
+            expandScroll.setOnTouchListener(
+                new View.OnTouchListener() {
+                    private float downY;
+                    private float downX;
+                    private boolean sheetDrag;
+
+                    @Override public boolean onTouch(View v,
+                            MotionEvent e) {
+                        switch (e.getActionMasked()) {
+                            case MotionEvent.ACTION_DOWN:
+                                downY = e.getRawY();
+                                downX = e.getRawX();
+                                sheetDrag = false;
+                                return false;
+                            case MotionEvent.ACTION_MOVE: {
+                                if (sheetDrag) {
+                                    return drag.onTouch(v, e);
+                                }
+                                float dy = e.getRawY() - downY;
+                                float dx = e.getRawX() - downX;
+                                if (expandScroll.getScrollY() <= 0
+                                        && dy > dp(v.getContext(), 10)
+                                        && dy > Math.abs(dx)) {
+                                    sheetDrag = true;
+                                    // Rebase the drag at the
+                                    // takeover point.
+                                    MotionEvent rebased =
+                                        MotionEvent.obtain(e);
+                                    rebased.setAction(
+                                        MotionEvent.ACTION_DOWN);
+                                    drag.onTouch(v, rebased);
+                                    rebased.recycle();
+                                    return drag.onTouch(v, e);
+                                }
+                                return false;
+                            }
+                            case MotionEvent.ACTION_UP:
+                            case MotionEvent.ACTION_CANCEL:
+                                if (sheetDrag) {
+                                    sheetDrag = false;
+                                    return drag.onTouch(v, e);
+                                }
+                                return false;
+                            default:
+                                return false;
+                        }
+                    }
+                });
+        }
+    }
+
     /** Compact popup-menu surface: same colours as the
      *  sheet, gentler corner for the small card. */
     public static GradientDrawable menuSurface(Context c,
@@ -1618,6 +1832,112 @@ public final class Ui {
             });
     }
 
+
+    /** Soft press feedback for stationary cards/chips only
+     *  (never scroll rows, where scale painted ghost text
+     *  in the owner video). Scale 0.98 while pressed via
+     *  ValueAnimator (no view travel), always resets on
+     *  up/cancel/detach, reduced motion = no scale. Does
+     *  not consume the touch, ripple/click keep working. */
+    public static void pressScaleFeedback(View v) {
+        if (v == null) return;
+        final android.animation.ValueAnimator[] anim =
+            {null};
+        v.setOnTouchListener((view, ev) -> {
+            boolean reduce = view.getContext()
+                instanceof MainActivity
+                && !((MainActivity) view.getContext())
+                    .motionEnabled();
+            float target;
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    target = Logic.pressScale(true, reduce);
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    target = 1f;
+                    break;
+                default:
+                    return false;
+            }
+            if (anim[0] != null) anim[0].cancel();
+            if (reduce) {
+                view.setScaleX(1f);
+                view.setScaleY(1f);
+                return false;
+            }
+            anim[0] = android.animation.ValueAnimator
+                .ofFloat(view.getScaleX(), target);
+            anim[0].setDuration(Logic.PRESS_MOTION_MS);
+            anim[0].setInterpolator(
+                new android.view.animation
+                    .DecelerateInterpolator(1.6f));
+            anim[0].addUpdateListener(an -> {
+                float f = (Float) an.getAnimatedValue();
+                view.setScaleX(f);
+                view.setScaleY(f);
+            });
+            anim[0].start();
+            return false;
+        });
+        v.addOnAttachStateChangeListener(
+            new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(
+                        View view) { resetView(view); }
+                @Override public void onViewDetachedFromWindow(
+                        View view) {
+                    if (anim[0] != null) anim[0].cancel();
+                    resetView(view);
+                }
+            });
+    }
+
+    /** Border stroke animation for a newly selected card:
+     *  stroke colour eases in over 240ms on one drawable.
+     *  RippleDrawable content is preserved, animator is
+     *  cancelled on detach. Caller only invokes on the
+     *  selection-change render, never every repaint. */
+    public static void animateBorderIn(View v, int fill,
+            int stroke, float radiusDp, int strokeDp) {
+        if (v == null) return;
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(dp(v.getContext(), radiusDp));
+        int width = Math.max(1, dp(v.getContext(), strokeDp));
+        boolean reduce = v.getContext()
+            instanceof MainActivity
+            && !((MainActivity) v.getContext()).motionEnabled();
+        // Preserve an existing ripple as foreground layer by
+        // keeping background swap padding-safe; ripple()
+        // wraps background, so re-wrap after setting ours.
+        if (reduce) {
+            d.setStroke(width, stroke);
+            setBackgroundKeepPadding(v, d);
+            return;
+        }
+        int from = Color.argb(0, Color.red(stroke),
+            Color.green(stroke), Color.blue(stroke));
+        d.setStroke(width, from);
+        setBackgroundKeepPadding(v, d);
+        android.animation.ValueAnimator anim =
+            android.animation.ValueAnimator.ofArgb(from, stroke);
+        anim.setDuration(Logic.BORDER_MOTION_MS);
+        anim.setInterpolator(new android.view.animation
+            .DecelerateInterpolator(1.6f));
+        anim.addUpdateListener(an -> {
+            d.setStroke(width,
+                (Integer) an.getAnimatedValue());
+            v.invalidate();
+        });
+        v.addOnAttachStateChangeListener(
+            new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(
+                        View view) {}
+                @Override public void onViewDetachedFromWindow(
+                        View view) { anim.cancel(); }
+            });
+        anim.start();
+    }
 
     /** One blue accent family for every tool/action icon
      *  (Step 28): shades of the Samsung blue only, so Home,
