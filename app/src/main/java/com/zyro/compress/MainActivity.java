@@ -226,10 +226,6 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
-    private void previewBack(android.window.BackEvent event) {
-        resetBackPreview();
-    }
-
     private void resetBackPreview() {
         if (currentContent != null) Ui.resetView(currentContent);
     }

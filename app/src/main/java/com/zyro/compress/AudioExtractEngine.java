@@ -1441,8 +1441,7 @@ public final class AudioExtractEngine
             return;
         }
         try {
-            byte[] all = java.nio.file.Files.readAllBytes(
-                file.toPath());
+            byte[] all = Logic.readFileBytes(file);
             // Find top-level moov and mdat.
             int moovAt = -1, moovSize = 0, mdatAt = -1;
             int pos = 0;
@@ -1483,8 +1482,7 @@ public final class AudioExtractEngine
             out.write(newMoov);
             out.write(all, moovAt + moovSize,
                 all.length - moovAt - moovSize);
-            java.nio.file.Files.write(file.toPath(),
-                out.toByteArray());
+            Logic.writeFileBytes(file, out.toByteArray());
         } catch (Exception ignored) {
             // Audio stays valid even if tags cannot be added.
         }

@@ -408,6 +408,28 @@ public class Tool01A1Test {
       "audio original no zero label");
     check(screen.contains("attachSheetDrag"),"drag kept");
     check(screen.contains("enum Phase"),"single state kept");
+    // Android 7 API 24 startup guard: java.nio.file.Files is
+    // API 26 and CrashReporter runs in onCreate, so no main
+    // source may reference it; BackEvent (API 33) must not sit
+    // in a MainActivity method signature either.
+    String crashSrc=read(
+      "app/src/main/java/com/zyro/compress/CrashReporter.java");
+    check(!crashSrc.contains("java.nio.file"),
+      "crash reporter API24 safe");
+    check(crashSrc.contains("Logic.readFileBytes"),
+      "crash reporter stream read");
+    String mainActSrc=read(
+      "app/src/main/java/com/zyro/compress/MainActivity.java");
+    check(!mainActSrc.contains("BackEvent"),
+      "no BackEvent signature API24");
+    check(mainActSrc.contains("SDK_INT >= 30")
+      &&mainActSrc.contains("HapticFeedbackConstants.CONFIRM"),
+      "haptic confirm guarded");
+    java.io.File tmpF=java.io.File.createTempFile("zyro","bin");
+    Logic.writeFileBytes(tmpF,new byte[]{1,2,3});
+    check(Logic.readFileBytes(tmpF).length==3,
+      "API24 file bytes roundtrip");
+    tmpF.delete();
     System.out.println("Tool01A1Test PASS "+n);
   }
 }

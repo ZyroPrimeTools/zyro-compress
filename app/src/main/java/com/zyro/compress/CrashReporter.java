@@ -16,7 +16,6 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
@@ -306,7 +305,7 @@ public final class CrashReporter {
                     (a, b) -> Long.compare(a.lastModified(),
                         b.lastModified()));
                 for (File f : files) {
-                    byte[] body = Files.readAllBytes(f.toPath());
+                    byte[] body = Logic.readFileBytes(f);
                     if (post(body)) {
                         f.delete();
                     } else {

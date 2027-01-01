@@ -81,8 +81,9 @@ public final class Ui {
         // inherit the same behaviour through claim/pauseAll.
         private static Context appContext;
         private static android.media.AudioManager audioManager;
-        private static android.media.AudioFocusRequest
-            focusRequest;
+        // Object, not AudioFocusRequest: that class is API 26
+        // and PlaybackGuard.init runs at startup on API 24.
+        private static Object focusRequest;
         private static boolean noisyRegistered;
         private static final android.media.AudioManager
             .OnAudioFocusChangeListener FOCUS_LISTENER =
@@ -146,7 +147,9 @@ public final class Ui {
                                     FOCUS_LISTENER)
                                 .build();
                     }
-                    audioManager.requestAudioFocus(focusRequest);
+                    audioManager.requestAudioFocus(
+                        (android.media.AudioFocusRequest)
+                            focusRequest);
                 } else {
                     // Android 7/7.1 legacy form (minSdk 24).
                     audioManager.requestAudioFocus(
@@ -173,7 +176,8 @@ public final class Ui {
                     if (android.os.Build.VERSION.SDK_INT >= 26
                             && focusRequest != null) {
                         audioManager.abandonAudioFocusRequest(
-                            focusRequest);
+                            (android.media.AudioFocusRequest)
+                                focusRequest);
                     } else if (android.os.Build.VERSION
                             .SDK_INT < 26) {
                         audioManager.abandonAudioFocus(

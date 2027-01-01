@@ -268,6 +268,31 @@ public final class Logic {
         return lastMs <= 0 || nowMs - lastMs >= HAPTIC_DEDUPE_MS;
     }
 
+    /** API 24-safe file read (java.nio.file.Files is API 26). */
+    public static byte[] readFileBytes(java.io.File file)
+            throws java.io.IOException {
+        try (java.io.FileInputStream in =
+                new java.io.FileInputStream(file);
+             java.io.ByteArrayOutputStream out =
+                new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                if (n > 0) out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        }
+    }
+
+    /** API 24-safe file write (java.nio.file.Files is API 26). */
+    public static void writeFileBytes(java.io.File file,
+            byte[] bytes) throws java.io.IOException {
+        try (java.io.FileOutputStream out =
+                new java.io.FileOutputStream(file)) {
+            out.write(bytes);
+        }
+    }
+
     /** Premium motion stays short. Reduced motion means no travel. */
     public static int motionDurationMs(boolean reduceMotion, int normalMs) {
         if (reduceMotion) return 0;

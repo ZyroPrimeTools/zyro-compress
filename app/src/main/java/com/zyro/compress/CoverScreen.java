@@ -1298,9 +1298,8 @@ final class CoverScreen {
             + state.convertFormat;
         if (coverPath != null) {
             try {
-                byte[] staged = java.nio.file.Files
-                    .readAllBytes(new File(coverPath)
-                        .toPath());
+                byte[] staged = Logic.readFileBytes(
+                    new File(coverPath));
                 editKey += "|" + staged.length + "|"
                     + java.util.Arrays.hashCode(staged);
             } catch (Exception ignored) {

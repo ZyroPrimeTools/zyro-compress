@@ -4442,8 +4442,14 @@ final class Screens {
         nameView.setSingleLine(true);
         // Full name always (WhatsApp Doc was WhatsAp...): shrink
         // the text to fit the tile instead of ellipsizing it.
-        nameView.setAutoSizeTextTypeUniformWithConfiguration(
-            9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            nameView.setAutoSizeTextTypeUniformWithConfiguration(
+                9, 13, 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
+        } else {
+            nameView.setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+        }
         top.addView(nameView);
         chip.addView(top);
         chip.addView(Ui.spacer(a, 2));

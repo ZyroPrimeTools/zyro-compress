@@ -312,8 +312,8 @@ public final class CoverTagEngine
         try {
             byte[] newCover = null;
             if (req.coverPath != null) {
-                newCover = java.nio.file.Files.readAllBytes(
-                    new File(req.coverPath).toPath());
+                newCover = Logic.readFileBytes(
+                    new File(req.coverPath));
                 if (!"image/jpeg".equals(
                         Logic.coverMime(newCover))) {
                     throw new Exception(
