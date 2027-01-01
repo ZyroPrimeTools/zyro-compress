@@ -18,7 +18,7 @@ public class Ui11427Test {
     check(Logic.CHANGELOG_LINES[56].startsWith("v1.14.27"),"changelog first");
     check(Logic.CHANGELOG_LINES[56].contains("Music never starts by itself"),"changelog music");
     check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.26"),"reopen kept");
-    check(upd.contains("\"versionName\": \"1.14.82\""),"feed v1.14.82 held");
+    check(upd.contains("\"versionName\": \"1.14.83\""),"feed v1.14.83 held");
     // One registry for every sound source.
     check(ui.contains("public static final class PlaybackGuard"),"guard exists");
     check(ui.contains("public static void pauseAll()"),"pause all");

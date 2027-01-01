@@ -25,7 +25,7 @@ public class Ui11432Test {
     check(Logic.CHANGELOG_LINES[51].startsWith("v1.14.32"),"changelog first");
     check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.31"),"audit kept");
     check(Logic.CHANGELOG_LINES[51].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.82\""),"feed v1.14.82 held");
+    check(upd.contains("\"versionName\": \"1.14.83\""),"feed v1.14.83 held");
     // tool sets per type, no wrong tools
     String v=labels("video"), au=labels("audio"), im=labels("image");
     check(v.equals("Compress Video|Platform|Custom|Batch|Video Cutter|Video Merger|Video Speed|Video Codec|Resize|Video Converter|Batch Audio|GIF|Compare|"),"video tools step28 "+v);
