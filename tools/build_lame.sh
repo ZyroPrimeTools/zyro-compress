@@ -6,6 +6,11 @@
 # SHA-256 ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
 # Usage: NDK=/path/to/android-ndk-r28c LAME_SRC=/path/to/lame-3.100 \
 #          tools/build_lame.sh
+# Optional LAME_ABIS (space-separated) overrides the ABI list, e.g.
+# CI debug builds add x86_64 so the debug APK installs on x86_64
+# emulators (Android 7.0 min-SDK smoke). Release builds keep the
+# default arm64-v8a + armeabi-v7a only.
+#   LAME_ABIS="arm64-v8a armeabi-v7a x86_64" tools/build_lame.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NDK="${NDK:?set NDK to the Android NDK r28+ directory}"
@@ -79,6 +84,13 @@ typedef double ieee754_float64_t;
 EOF
 fi
 
-build_abi arm64-v8a aarch64-linux-android24
-build_abi armeabi-v7a armv7a-linux-androideabi24
+for abi in ${LAME_ABIS:-arm64-v8a armeabi-v7a}; do
+  case "$abi" in
+    arm64-v8a)   build_abi arm64-v8a aarch64-linux-android24 ;;
+    armeabi-v7a) build_abi armeabi-v7a armv7a-linux-androideabi24 ;;
+    x86_64)      build_abi x86_64 x86_64-linux-android24 ;;
+    x86)         build_abi x86 i686-linux-android24 ;;
+    *) echo "unknown LAME_ABIS entry: $abi" >&2; exit 1 ;;
+  esac
+done
 echo "LAME build done"
