@@ -10,11 +10,11 @@ public class Ui11420Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
-    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
-    check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.20"),"changelog first");
-    check(Logic.CHANGELOG_LINES[57].contains("only left and right"),"changelog chip strip");
-    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.19"),"clean files kept");
+    check(gradle.contains("versionCode 158")&&gradle.contains("1.14.78"),"gradle version");
+    check(mf.contains("versionCode=\"158\"")&&mf.contains("1.14.78"),"manifest version");
+    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.20"),"changelog first");
+    check(Logic.CHANGELOG_LINES[58].contains("only left and right"),"changelog chip strip");
+    check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.19"),"clean files kept");
     // Axis lock maths: undecided under slop, sideways wins, vertical wins
     check(Logic.chipDragAxis(3,2,10)==0,"axis undecided");
     check(Logic.chipDragAxis(40,5,10)==1,"axis horizontal");

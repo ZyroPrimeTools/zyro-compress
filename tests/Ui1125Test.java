@@ -21,8 +21,8 @@ public class Ui1125Test {
     check(s.contains("FileManager.createBrowse(a, y ->"),"browse embed");
     check(fm.contains("createBrowse")&&fm.contains("shareSelected")&&fm.contains("openSelected")&&fm.contains("deleteSelected"),"browse actions");
     check(fm.contains("\"Recent\", \"Videos\", \"Audio\", \"Images\", \"Folders\""),"manager tabs");
-    check(read("app/build.gradle").contains("versionCode 157"),"vc65");
-    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 158"),"vc65");
+    check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1125Test: "+n+" passed");
   }
 }

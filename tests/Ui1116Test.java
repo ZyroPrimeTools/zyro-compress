@@ -49,8 +49,8 @@ public final class Ui1116Test {
   check(sc.contains("sampleSpec.cropScale")&&sc.contains("spec.cropScale"),"sample+encode scale");
   check(en.contains("spec.cropScale"),"engine crop rect scale");
   check(ma.contains("s_cropScale"),"queue persists scale");
-  check(read("app/build.gradle").contains("versionCode 157"),"gradle vc65");
-  check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),"changelog first");
+  check(read("app/build.gradle").contains("versionCode 158"),"gradle vc65");
+  check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui1116Test: "+passed+" passed");
  }
 }
