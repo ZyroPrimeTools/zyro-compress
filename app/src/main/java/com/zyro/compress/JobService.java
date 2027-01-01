@@ -26,13 +26,20 @@ public final class JobService extends Service {
         "com.zyro.compress.CANCEL_CURRENT_JOB";
     static final String ACTION_CANCEL_ALL =
         "com.zyro.compress.CANCEL_ALL_JOBS";
+    static final String ACTION_PAUSE_RESUME =
+        "com.zyro.compress.PAUSE_RESUME_QUEUE";
     static final int NOTIFICATION_ID = 7701;
     static final int DONE_NOTIFICATION_ID = 7702;
     private static final String CHANNEL = "compression";
+    /** Step 27: notification tap opens Activity. */
+    static final String EXTRA_OPEN_ACTIVITY =
+        "zyro_open_activity";
 
     /** Set by MainActivity while its queue owns the jobs. */
     static volatile Runnable cancelCurrentHandler;
     static volatile Runnable cancelAllHandler;
+    static volatile Runnable pauseResumeHandler;
+    static volatile boolean queuePaused;
     static volatile Runnable timeoutHandler;
 
     @Override
@@ -56,6 +63,7 @@ public final class JobService extends Service {
             }
         } catch (Exception ignored) {
         } finally {
+            foregroundActive = false;
             try {
                 stopForeground(STOP_FOREGROUND_REMOVE);
             } catch (Exception ignored) {}
@@ -65,6 +73,7 @@ public final class JobService extends Service {
 
     @Override
     public void onDestroy() {
+        foregroundActive = false;
         // Never leave a stale ongoing notification behind when
         // Android stops the service (timeout, task removal).
         try {
@@ -90,7 +99,7 @@ public final class JobService extends Service {
         Notification notification = buildNotification(this,
             title != null ? title : "Zyro Compress working",
             body != null ? body : "Compressing",
-            progress, queued);
+            progress, queued, queuePaused);
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 int type = Build.VERSION.SDK_INT >= 35
@@ -100,10 +109,13 @@ public final class JobService extends Service {
             } else {
                 startForeground(NOTIFICATION_ID, notification);
             }
+            foregroundActive = true;
         } catch (Exception ignored) {
-            // If the system refuses foreground here, the job still
-            // runs and the plain notification still shows.
+            // Foreground refused: plain notification shows, and
+            // this service stops instead of lingering (D-29).
+            foregroundActive = false;
             notifyPlain(this, notification);
+            stopSelf();
         }
         return START_NOT_STICKY;
     }
@@ -121,9 +133,17 @@ public final class JobService extends Service {
     static Notification buildNotification(Context context, String title,
                                           String body, int progress,
                                           int queued) {
+        return buildNotification(context, title, body, progress,
+            queued, queuePaused);
+    }
+
+    static Notification buildNotification(Context context, String title,
+                                          String body, int progress,
+                                          int queued, boolean paused) {
         ensureChannel(context);
         Intent open = new Intent(context, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra(EXTRA_OPEN_ACTIVITY, true);
         PendingIntent openPi = PendingIntent.getActivity(context, 77,
             open, PendingIntent.FLAG_UPDATE_CURRENT
                 | PendingIntent.FLAG_IMMUTABLE);
@@ -135,9 +155,26 @@ public final class JobService extends Service {
             .setContentText(body)
             .setContentIntent(openPi)
             .setOngoing(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(new Notification.Builder(context)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle("Zyro Compress working")
+                .build())
             .setOnlyAlertOnce(true)
             .setProgress(100, Math.max(0, Math.min(100, progress)),
                 progress <= 0);
+        // Step 05: real Pause/Resume. Pause stops the next item
+        // starting (a hardware encode cannot pause mid-file);
+        // the notification says so through its body text.
+        Intent pause = new Intent(context, JobActionReceiver.class);
+        pause.setAction(ACTION_PAUSE_RESUME);
+        PendingIntent pausePi = PendingIntent.getBroadcast(context,
+            7705, pause, PendingIntent.FLAG_UPDATE_CURRENT
+                | PendingIntent.FLAG_IMMUTABLE);
+        b.addAction(paused
+                ? android.R.drawable.ic_media_play
+                : android.R.drawable.ic_media_pause,
+            paused ? "Resume" : "Pause", pausePi);
         Intent cancel = new Intent(context, JobActionReceiver.class);
         cancel.setAction(ACTION_CANCEL_CURRENT);
         PendingIntent cancelPi = PendingIntent.getBroadcast(context,
@@ -190,13 +227,20 @@ public final class JobService extends Service {
     }
 
     /** Update the running notification in place, no service restart. */
+    static volatile boolean foregroundActive = false;
+
     static void update(Context context, String title, String body,
                        int progress, int queued) {
+        if (!foregroundActive) {
+            start(context, title, body, progress, queued);
+            return;
+        }
         notifyPlain(context, buildNotification(context, title, body,
             progress, queued));
     }
 
     static void stop(Context context) {
+        foregroundActive = false;
         try {
             context.stopService(new Intent(context, JobService.class));
         } catch (Exception ignored) {}
@@ -207,12 +251,54 @@ public final class JobService extends Service {
         } catch (Exception ignored) {}
     }
 
+    /** Paused queue note with real Resume + Cancel all. */
+    static void notifyPaused(Context context, String body) {
+        try {
+            ensureChannel(context);
+            Intent open = new Intent(context, MainActivity.class);
+            open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra(EXTRA_OPEN_ACTIVITY, true);
+            PendingIntent pi = PendingIntent.getActivity(context, 79,
+                open, PendingIntent.FLAG_UPDATE_CURRENT
+                    | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(context, CHANNEL)
+                : new Notification.Builder(context);
+            b.setSmallIcon(android.R.drawable.ic_media_pause)
+                .setContentTitle("Batch paused")
+                .setContentText(body)
+                .setContentIntent(pi)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true);
+            Intent resume = new Intent(context,
+                JobActionReceiver.class);
+            resume.setAction(ACTION_PAUSE_RESUME);
+            b.addAction(android.R.drawable.ic_media_play, "Resume",
+                PendingIntent.getBroadcast(context, 7705, resume,
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE));
+            Intent cancelAll = new Intent(context,
+                JobActionReceiver.class);
+            cancelAll.setAction(ACTION_CANCEL_ALL);
+            b.addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Cancel all",
+                PendingIntent.getBroadcast(context, 7704, cancelAll,
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE));
+            NotificationManager nm = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(NOTIFICATION_ID, b.build());
+        } catch (Exception ignored) {}
+    }
+
     /** Finished or failed note after the queue drains. */
     static void notifyDone(Context context, String title, String body) {
         try {
             ensureChannel(context);
             Intent open = new Intent(context, MainActivity.class);
             open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra(EXTRA_OPEN_ACTIVITY, true);
             PendingIntent pi = PendingIntent.getActivity(context, 78,
                 open, PendingIntent.FLAG_UPDATE_CURRENT
                     | PendingIntent.FLAG_IMMUTABLE);

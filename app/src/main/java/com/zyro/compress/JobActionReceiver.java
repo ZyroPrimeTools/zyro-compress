@@ -16,6 +16,20 @@ public final class JobActionReceiver extends BroadcastReceiver {
         if (JobService.ACTION_CANCEL_CURRENT.equals(action)) {
             Runnable handler = JobService.cancelCurrentHandler;
             if (handler != null) handler.run();
+        } else if (JobService.ACTION_PAUSE_RESUME.equals(action)) {
+            Runnable handler = JobService.pauseResumeHandler;
+            if (handler != null) handler.run();
+            else {
+                // Process was restarted: open the app, the
+                // persisted Batch screen offers Resume there.
+                Intent open = new Intent(context, MainActivity.class);
+                open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                open.putExtra(JobService.EXTRA_OPEN_ACTIVITY,
+                    true);
+                try { context.startActivity(open); }
+                catch (Exception ignored) {}
+            }
         } else if (JobService.ACTION_CANCEL_ALL.equals(action)) {
             Runnable handler = JobService.cancelAllHandler;
             if (handler != null) handler.run();
