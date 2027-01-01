@@ -1354,10 +1354,10 @@ public final class FileManager {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(Ui.dp(a, 8), Ui.dp(a, 8),
                 Ui.dp(a, 8), Ui.dp(a, 2));
-            // v1.14.29 Samsung floating header: a round back
-            // circle appears at the left once the list is
-            // scrolled; at the top it is gone and the
-            // breadcrumb pill takes the full width.
+            // Owner 2027-01-01: round back circle always
+            // visible left of breadcrumb in browse lists,
+            // at top and scrolled (was scroll-only, read
+            // as missing with empty reserved space).
             FrameLayout backBtn = new FrameLayout(a);
             crumbBackBtn = backBtn;
             backBtn.setTag("floatingBack");
@@ -1379,11 +1379,9 @@ public final class FileManager {
                 a.hapticTick(v);
                 handleBack();
             });
-            // v1.14.42: space always reserved (INVISIBLE,
-            // never GONE) so the breadcrumb pill never
-            // shifts/resizes when the back circle appears
-            // on scroll: shifting text read as double.
-            backBtn.setVisibility(View.INVISIBLE);
+            // Always visible: handleBack steps folder up,
+            // then Files home. 48dp touch target.
+            backBtn.setVisibility(View.VISIBLE);
             row.addView(backBtn);
             LinearLayout pill = Ui.row(a);
             pill.setTag("breadcrumbPill");
@@ -1463,8 +1461,9 @@ public final class FileManager {
             if (floating == floatingChrome) return;
             floatingChrome = floating;
             if (crumbBackBtn != null) {
-                crumbBackBtn.setVisibility(floating
-                    ? View.VISIBLE : View.INVISIBLE);
+                // Back never hides on scroll state; owner
+                // expects it left of breadcrumb always.
+                crumbBackBtn.setVisibility(View.VISIBLE);
             }
             if (crumbActions != null) {
                 crumbActions.setBackground(floating

@@ -10,7 +10,7 @@ public final class DialogFixTest {
   check(!s.contains("\"Changelog\""),"changelog history removed");
   check(s.contains("\"Close\", null)"),"licenses info sheet");
   // Changelog current: newest version first.
-  check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),"changelog current first");
+  check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),"changelog current first");
   check(!s.contains("boolean latest = i == 0"),"changelog history gone");
   System.out.println("DialogFixTest: "+passed+" passed");
  }

@@ -29,13 +29,13 @@ public final class FinalAuditTest {
         String readme = read("README.md");
 
         // held version + feed still published
-        check(gradle.contains("versionCode 155")
-            && gradle.contains("1.14.75"), "held version");
-        check(manifest.contains("versionCode=\"155\"")
-            && manifest.contains("1.14.75"), "manifest held");
-        check(feed.contains("1.14.43") && feed.contains("123"),
+        check(gradle.contains("versionCode 156")
+            && gradle.contains("1.14.76"), "held version");
+        check(manifest.contains("versionCode=\"156\"")
+            && manifest.contains("1.14.76"), "manifest held");
+        check(feed.contains("1.14.75") && feed.contains("155"),
             "feed still published");
-        check(Logic.CHANGELOG_LINES[0].startsWith("v1.14.75:"),
+        check(Logic.CHANGELOG_LINES[0].startsWith("v1.14.76:"),
             "changelog top");
         check(manifest.contains("usesCleartextTraffic=\"false\""),
             "cleartext pinned off");

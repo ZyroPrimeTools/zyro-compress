@@ -110,11 +110,11 @@ public class Step08Test {
     check(main.contains("spec.speedSegments == null"),"no audio passthrough on speed");
     // Held version, feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"held version");
+    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"155\"")&&mf.contains("1.14.75"),"manifest held");
-    check(read("update.json").contains("\"versionName\": \"1.14.43\""),"feed v1.14.43");
-    check(Logic.CHANGELOG_LINES[20].startsWith("v1.14.55:"),"changelog top");
+    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest held");
+    check(read("update.json").contains("\"versionName\": \"1.14.75\""),"feed v1.14.75");
+    check(Logic.CHANGELOG_LINES[21].startsWith("v1.14.55:"),"changelog top");
     System.out.println("Step08Test: "+n+" passed");
   }
 }
