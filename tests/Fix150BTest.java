@@ -20,9 +20,9 @@ public final class Fix150BTest {
             "waiting jobs keep order");
         check(Logic.queueDecision(true, Logic.MAX_QUEUED_JOBS)
             == Logic.QUEUE_FULL, "full queue refuses with reason");
-        check(Logic.queuePositionLabel(0).contains("position 1"),
+        check(Logic.queuePositionLabel(0).equals("Waiting 1"),
             "position label 1-based");
-        check(Logic.queuePositionLabel(2).contains("position 3"),
+        check(Logic.queuePositionLabel(2).equals("Waiting 3"),
             "position label third");
 
         // ETA from real progress speed, estimating before enough data.

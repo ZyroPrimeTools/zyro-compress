@@ -24,9 +24,9 @@ public final class Polish136Test {
         // Toggle: position and colour agree.
         check(Logic.toggleKnobFraction(true) == 1f, "on knob right");
         check(Logic.toggleKnobFraction(false) == 0f, "off knob left");
-        check(Logic.toggleTrackColor(true, true) == 0xFF7C5CFF, "on accent");
-        check(Logic.toggleTrackColor(false, true) == 0xFF33334D, "off muted dark");
-        check(Logic.toggleTrackColor(false, false) == 0xFFC9C9DE, "off muted light");
+        check(Logic.toggleTrackColor(true, true) == 0xFF6C5CE7, "on accent");
+        check(Logic.toggleTrackColor(false, true) == 0xFF343A5E, "off muted dark");
+        check(Logic.toggleTrackColor(false, false) == 0xFFD9DCE8, "off muted light");
         check(Logic.toggleTrackColor(true, true)
             != Logic.toggleTrackColor(false, true), "on off colours differ");
         check(Logic.TOGGLE_WIDTH_DP == 52 && Logic.TOGGLE_HEIGHT_DP == 32,

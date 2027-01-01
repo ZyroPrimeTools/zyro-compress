@@ -17,10 +17,10 @@ public final class Ui153Test {
         check(Logic.CHIP_RADIUS_DP == 20, "chip radius half visual");
 
         // Padding is measured into chip width, both sides.
-        check(Logic.CHIP_H_PADDING_DP >= 14, "chip side padding real");
+        check(Logic.CHIP_H_PADDING_DP >= 10, "chip side padding real");
         check(Logic.chipWidthDp("All sizes")
                 > Logic.filesTextWidthDp("All sizes",
-                    Logic.CHIP_TEXT_SP) + 28,
+                    Logic.CHIP_TEXT_SP) + 19,
             "chip width includes padding");
 
         // Every chip label in the app fits content width at

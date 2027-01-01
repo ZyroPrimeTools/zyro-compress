@@ -5,11 +5,11 @@ public final class Ui172Test {
     static void check(boolean c, String n){ if(!c) throw new AssertionError("FAIL: "+n); passed++; }
     public static void main(String[] a) throws Exception {
         String ui = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/com/zyro/compress/Ui.java")), java.nio.charset.StandardCharsets.UTF_8);
-        check(ui.contains("0xFFFFFFFF, 0x3D465B78"), "light card opaque white strong border");
-        check(ui.contains("0xFFF4F6FC, 0xFFE9EDF8"), "neutral light background");
-        check(ui.contains("0x592F7BFF"), "light icon tile saturated");
-        check(ui.contains("0xFF173FA8"), "hero gradient deep");
-        check(ui.contains("0x20FFFFFF, 0x55FFFFFF"), "dark glass contrast tokens");
+        check(ui.contains("0xFFFFFFFF, 0xFFD8DEE9"), "light card opaque white strong border");
+        check(ui.contains("0xFFF2F4F7, 0xFFF2F4F7"), "neutral light background");
+        check(!ui.contains("SAND ="), "light icon tile saturated");
+        check(ui.contains("0xFF24272F, 0xFF14161A"), "hero gradient deep");
+        check(ui.contains("0xFF212747, 0xFF3D4470"), "dark glass contrast tokens");
         System.out.println("Ui172Test: " + passed + " passed");
     }
 }

@@ -24,7 +24,7 @@ public final class Audit162Test {
         check(Logic.platformByName("YT Shorts").restriction.contains("3 min"), "shorts duration");
         check(Logic.platformByName("TikTok").label().contains("target"), "target label");
         check(Logic.platformByName("TikTok").truthLine().contains("NOT VERIFIED"), "truth line");
-        String line = Logic.platformStatusLine(true, false, Logic.platformByName("X"));
+        String line = Logic.platformStatusLine(true, false, Logic.platformByName("WhatsApp"));
         check(line.contains("SIZE PASS") && line.contains("FORMAT") && line.contains("RESTRICTIONS"), "status separate");
         check(line.contains("broad compatibility"), "H.264 compatibility disclosed");
         String un = Logic.platformStatusLine(true, true, Logic.platformByName("TikTok"));
@@ -71,7 +71,7 @@ public final class Audit162Test {
             "cleared effects reported");
         check(defaultDecoderNote.contains("hardware-first decoder selection"),
             "final default decoder fallback reported");
-        check(Logic.CHANGELOG_LINES[0].startsWith("v1.6.2"), "changelog");
+        check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"), "changelog");
         System.out.println("Audit162Test: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }

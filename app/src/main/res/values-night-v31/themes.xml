@@ -1,12 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Single branded system splash: Logo A icon on the theme
+    <!-- Single branded system splash: White/dark type logo icon on the theme
          background, then Home immediately. No custom splash. -->
     <style name="Theme.ZyroCompress" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B0B22</item>
-        <item name="android:statusBarColor">#0B0B22</item>
-        <item name="android:navigationBarColor">#070714</item>
-        <item name="android:windowSplashScreenBackground">#0B0B22</item>
+        <!-- v1.14.26: no task-snapshot preview window. On reopen the
+         system snapshot of the last screen (Compress) was drawn
+         over the live screen (Home): double title/tools/dock.
+         The opaque brand background shows until frame one. -->
+        <item name="android:windowDisablePreview">true</item>
+        <!-- v1.14.42: no window enter/exit animation anywhere;
+             a fading/scaling window paints the previous screen
+             through the new one (double/ghost). -->
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowBackground">#0B0E20</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">#0B0E20</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="android:windowSplashScreenAnimationDuration">200</item>
     </style>

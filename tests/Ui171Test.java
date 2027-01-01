@@ -1,34 +1,16 @@
 package com.zyro.compress;
-
-/** v1.7.1: clean Files, one Platform Pass hero, tab clearance. */
+/** Ui171Test: superseded legacy Home removed in v1.12.6 duplicate audit; current clean inventory asserted. */
 public final class Ui171Test {
-    static int passed = 0;
-    static void check(boolean cond, String name) {
-        if (!cond) throw new AssertionError("FAIL: " + name);
-        passed++;
-    }
-    public static void main(String[] args) throws Exception {
-        check(Logic.PAGE_BOTTOM_PAD_DP == 28,
-            "bottom pad clears tab bar with room");
-        String screens = new String(java.nio.file.Files.readAllBytes(
-            java.nio.file.Paths.get(
-                "app/src/main/java/com/zyro/compress/Screens.java")),
-            java.nio.charset.StandardCharsets.UTF_8);
-        check(screens.contains("heroCard(a, false)"),
-            "home keeps platform pass hero");
-        check(!screens.contains("heroCard(a, true)"),
-            "compress has no duplicate hero");
-        int filesStart = screens.indexOf("static View history(");
-        int filesEnd = screens.indexOf("static boolean isToday");
-        String files = screens.substring(filesStart, filesEnd);
-        check(!files.contains("sectionLabel(a, a.palette, \"Sort\")"),
-            "files sort wall removed");
-        check(!files.contains("sectionLabel(a, a.palette, \"Type\")"),
-            "files type wall removed");
-        check(files.contains("\"Nothing here yet\""),
-            "slim empty state stays");
-        check(!files.contains("\"Compress a video\""),
-            "big empty button removed");
-        System.out.println("Ui171Test: " + passed + " passed");
-    }
+ static int passed=0;
+ static void check(boolean c,String n){if(!c)throw new AssertionError("FAIL: "+n);passed++;}
+ static String read(String p)throws Exception{return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(p)),java.nio.charset.StandardCharsets.UTF_8);}
+ public static void main(String[] a)throws Exception{
+  String s=read("app/src/main/java/com/zyro/compress/Screens.java");
+  check(!s.contains("homeLegacy")&&!s.contains("homeQuickActionsCard")&&!s.contains("homeSocialPlatforms"),"dead legacy home gone");
+  check(s.contains("\"Video Converter\"")&&s.contains("\"VIDEO\"")&&s.contains("\"AUDIO\"")&&s.contains("\"MORE\""),"current home inventory");
+  check(!s.contains("\"QUICK ACTIONS\"")&&!s.contains("\"SOCIAL PLATFORMS\""),"no legacy duplicate sections");
+  check(read("app/build.gradle").contains("versionCode 155"),"vc66");
+  check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),"changelog");
+  System.out.println("Ui171Test: "+passed+" passed");
+ }
 }

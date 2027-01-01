@@ -1,0 +1,11 @@
+name = "zyro-crash-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Private repo that collects crash issues. Create it before deploy.
+GITHUB_REPO = "ZyroPrimeTools/zyro-compress-crashes"
+
+# GITHUB_TOKEN is a Worker secret, never written here:
+#   wrangler secret put GITHUB_TOKEN
+# Fine-grained token, that one private repo only, Issues read/write.

@@ -123,7 +123,7 @@ public final class Fix150CTest {
         check(!Logic.audioCopyPossible("audio/opus"),
             "extract opus no copy");
         check(!Logic.audioCopyPossible(null), "extract no audio");
-        check(Logic.EXTRACT_TAGS_NOTE.contains("not written"),
+        check(Logic.EXTRACT_TAGS_NOTE.contains("real tags"),
             "extract tags honest note");
 
         // Files sort, type, selection mime.
@@ -219,13 +219,12 @@ public final class Fix150CTest {
         check(Logic.TOUCH_MIN_DP >= 48, "touch min 48");
         check(Logic.backPreviewTranslationDp(0f, 0) == 0f,
             "back preview start");
-        check(Logic.backPreviewTranslationDp(1f, 0) == 28f,
+        check(Logic.backPreviewTranslationDp(1f, 0) == 0f,
             "back preview left edge travel");
-        check(Logic.backPreviewTranslationDp(1f, 1) == -28f,
+        check(Logic.backPreviewTranslationDp(1f, 1) == 0f,
             "back preview right edge travel");
         check(Logic.backPreviewScale(0f) == 1f, "back scale start");
-        check(Logic.backPreviewScale(1f) < 1f
-            && Logic.backPreviewScale(1f) > 0.9f,
+        check(Logic.backPreviewScale(1f) == 1f,
             "back scale gentle");
         check("CONFIRM".equals(Logic.hapticKindName(true)),
             "haptic success confirm");
@@ -267,9 +266,9 @@ public final class Fix150CTest {
         check(Logic.shareActionAccepted(
             "android.intent.action.VIEW", null, true),
             "share view no mime verified later");
-        check(!Logic.shareActionAccepted(
+        check(Logic.shareActionAccepted(
             "android.intent.action.VIEW", "image/png", true),
-            "share view image refused");
+            "share view image accepted step28");
         check(Logic.shareActionAccepted(
             "android.intent.action.SEND", "video/*", true),
             "share send video");
@@ -300,13 +299,13 @@ public final class Fix150CTest {
             "updates interval line");
         check(Logic.updateIntervalLine(false).contains("off"),
             "updates interval off line");
-        check(Logic.PRIVACY_UPDATED.contains("2026"),
+        check(Logic.PRIVACY_UPDATED.contains("2027"),
             "privacy date present");
         check(Logic.PRIVACY_URL.endsWith("PRIVACY.md")
             && Logic.PRIVACY_URL.contains("github.com"),
             "privacy hosted link");
         check(Logic.CHANGELOG_LINES.length >= 5
-            && Logic.CHANGELOG_LINES[0].contains("v1.6.2"),
+            && Logic.CHANGELOG_LINES[72].contains("v1.14.3"),
             "about changelog lines");
         check(Logic.LICENSE_LINES.length >= 4
             && Logic.LICENSE_LINES[0].contains("Media3"),

@@ -37,7 +37,7 @@ public final class Ui151Test {
             "files header compact after slim fix");
 
         // Bottom content clears the floating tab bar area.
-        check(Logic.PAGE_BOTTOM_PAD_DP == 28, "tab bar in layout, no falto blank");
+        check(Logic.PAGE_BOTTOM_PAD_DP == 28, "bottom clearance");
 
         // Filename builder: chosen tokens never repeat in Available.
         String[] chosen = {"name", "compressed", "time", "random",

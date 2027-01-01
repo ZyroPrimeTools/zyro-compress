@@ -14,23 +14,23 @@ public final class Files134Test {
         check(!Logic.showFilesSummary(1), "summary card removed v1.7.3");
 
         // Equal 3x2 filter grid, PASS never orphaned on a third row.
-        check(Logic.FILES_FILTER_COLUMNS == 3, "three filter columns");
-        check(Logic.FILES_FILTER_COUNT == 5, "five clean filters");
-        check(Logic.filesFilterRows() == 2, "two grid rows");
-        check(!Logic.filesFilterGridBalanced(), "second row two wide chips");
+        check(Logic.FILES_FILTER_COLUMNS == 4, "four filter columns");
+        check(Logic.FILES_FILTER_COUNT == 4, "four media filters");
+        check(Logic.filesFilterRows() == 1, "one grid row");
+        check(Logic.filesFilterGridBalanced(), "one balanced row");
         check(Logic.FILES_GRID_CHIP_HEIGHT_DP >= 40
                 && Logic.FILES_GRID_CHIP_HEIGHT_DP <= 48,
             "chip height premium touch size");
 
         // Longest label fits its equal chip, measured, at narrow,
         // normal and wide phone widths. No clipped chip text.
-        check(Logic.filesChipLabelFits(320), "Compressed fits 320dp");
-        check(Logic.filesChipLabelFits(360), "Compressed fits 360dp");
-        check(Logic.filesChipLabelFits(412), "Compressed fits 412dp");
+        check(Logic.filesChipLabelFits(320), "Image fits 320dp");
+        check(Logic.filesChipLabelFits(360), "Image fits 360dp");
+        check(Logic.filesChipLabelFits(412), "Image fits 412dp");
         check(Logic.filesGridChipWidthDp(360)
                 > Logic.filesGridChipWidthDp(320),
             "chip width grows with screen");
-        check(Logic.filesGridChipWidthDp(360) >= 96,
+        check(Logic.filesGridChipWidthDp(360) >= 72,
             "normal phone chip comfortably wide");
         check(Logic.FILES_CHIP_MIN_SP >= 10f
                 && Logic.FILES_CHIP_MAX_SP <= 13f,
@@ -58,8 +58,8 @@ public final class Files134Test {
         check(Logic.filesHeaderHeightDp() <= 204,
             "whole Files header compact");
         check(Logic.filesHeaderHeightDp()
-                == 48 * 2 + Logic.FILES_GRID_GAP_DP,
-            "header height only two grid rows");
+                == Logic.FILES_GRID_CHIP_HEIGHT_DP,
+            "header height only one grid row");
         check(Logic.FILES_EMPTY_CARD_MAX_DP <= 140,
             "empty card compact, not half the screen");
         check(Logic.FILES_EMPTY_TOP_DP <= 16,

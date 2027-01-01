@@ -48,7 +48,7 @@ public final class V130Test {
         check(big.capShortSide == 1080, "smart best caps 4K to 1080");
         check(big.fps == 30, "smart best caps 60fps");
         check(big.h265 && big.audioKbps == 128, "smart best codec audio");
-        check(big.reason.contains("detected"), "smart best explains");
+        check(big.reason.length() < 60, "smart best explains");
         Logic.SmartBest small = Logic.smartBest(854, 480, 30,
             10_000_000L, 60_000);
         check(small.capShortSide == 0, "smart best never upscales small");

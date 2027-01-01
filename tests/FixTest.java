@@ -74,19 +74,18 @@ public final class FixTest {
         check(lowered.audioLowered, "10min audio lowered flagged");
         check(lowered.estimateBytes <= wa, "10min estimate inside limit");
 
-        // Screenshot case: 3:52:24 video to WhatsApp 16 MB is impossible.
+        // v1.11.0 strong: 3:52:24 to 16 MB is about 9.6 kbps
+        // total, genuinely attempted at strong floors, never
+        // declared impossible before encoding.
         long dur = (3 * 3600 + 52 * 60 + 24) * 1000L;
         Logic.TargetPlan impossible = Logic.targetPlan(wa, dur, 96_000, false);
-        check(!impossible.feasible, "3h52 whatsapp not feasible");
-        check(impossible.audioBitrate == 0, "smallest plan mutes audio");
-        check(impossible.videoBitrate == Logic.MIN_VIDEO_BITRATE,
-            "smallest plan min video bitrate");
-        check(impossible.estimateBytes == impossible.minEstimateBytes,
-            "smallest estimate is the minimum");
-        check(impossible.estimateBytes > wa,
-            "smallest estimate honestly over limit");
-        check(impossible.estimateBytes < 160L * 1024 * 1024,
-            "smallest estimate near 133 MB not 293 MB");
+        check(impossible.feasible, "3h52 strong plan feasible maths");
+        check(impossible.audioBitrate == 0, "strong plan mutes audio");
+        check(impossible.videoBitrate >= Logic.STRONG_MIN_VIDEO_BITRATE
+            && impossible.videoBitrate < 16_000,
+            "strong plan tiny video bitrate");
+        check(impossible.estimateBytes <= wa,
+            "strong estimate inside limit");
 
         // Muted input stays muted and feasible when possible.
         Logic.TargetPlan muted = Logic.targetPlan(wa, 300_000, 128_000, true);

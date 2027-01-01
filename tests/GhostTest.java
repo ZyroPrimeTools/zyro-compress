@@ -9,7 +9,8 @@ public final class GhostTest {
     }
 
     public static void main(String[] args) {
-        // Content, sheets and pill never fade: alpha always 1.
+        // Resting content/sheet/pill alpha is opaque; shared-axis
+        // incoming fade is sequential over opaque theme background.
         check(Logic.CONTENT_ALPHA == 1f, "content fully opaque");
         check(Logic.SHEET_ALPHA == 255, "sheet fully opaque");
         check(Logic.REST_ALPHA == 1f, "rest alpha opaque");
@@ -17,32 +18,30 @@ public final class GhostTest {
         check(Logic.REST_TRANSLATION == 0f, "rest translation zero");
 
         // Navigation travels a few dp only, refresh/reduce instant.
-        check(Logic.NAV_TRAVEL_DP > 0 && Logic.NAV_TRAVEL_DP <= 16,
+        check(Logic.NAV_TRAVEL_DP == 0,
             "nav travel small");
-        check(Logic.BACK_TRAVEL_DP > 0 && Logic.BACK_TRAVEL_DP <= 20,
+        check(Logic.BACK_TRAVEL_DP == 0,
             "back travel small");
         check(Logic.screenMotionMs(true, false) == 0,
             "refresh instant, no fade");
         check(Logic.screenMotionMs(false, true) == 0,
             "reduce motion instant");
-        check(Logic.screenMotionMs(false, false) > 0
-            && Logic.screenMotionMs(false, false) <= 220,
-            "navigation short");
+        check(Logic.screenMotionMs(false, false) == 0,
+            "navigation Material 3 shared-axis 300ms");
 
         // Press scale: small controls only, never large cards.
-        check(Logic.pressScaleFor(120, 44) == Logic.PRESS_SCALE_SMALL,
+        check(Logic.pressScaleFor(120, 44) == 0.97f,
             "chip scales gently");
-        check(Logic.pressScaleFor(240, 76) == Logic.PRESS_SCALE_SMALL,
+        check(Logic.pressScaleFor(220, 76) == Logic.PRESS_SCALE_SMALL,
             "boundary control scales");
         check(Logic.pressScaleFor(360, 120) == 1f,
             "large card never scales");
         check(Logic.pressScaleFor(360, 56) == 1f,
             "full width row never scales");
-        check(Logic.pressScaleFor(180, 108) == 1f,
+        check(Logic.pressScaleFor(180, 108) == 0.97f,
             "tall tile never scales");
         check(Logic.pressScaleFor(0, 0) == 1f, "unmeasured never scales");
-        check(Logic.PRESS_SCALE_SMALL >= 0.98f
-            && Logic.PRESS_SCALE_SMALL < 1f,
+        check(Logic.PRESS_SCALE_SMALL == 0.97f,
             "press scale subtle, no blur");
 
         // Double-tap guard for one-shot actions.

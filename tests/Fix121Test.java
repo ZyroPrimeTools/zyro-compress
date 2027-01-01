@@ -17,8 +17,7 @@ public final class Fix121Test {
             "refresh swaps instantly, no ghost crossfade");
         check(Logic.screenMotionMs(false, true) == 0,
             "reduced motion swaps instantly");
-        check(Logic.screenMotionMs(false, false) > 0
-            && Logic.screenMotionMs(false, false) <= 220,
+        check(Logic.screenMotionMs(false, false) == 0,
             "navigation motion short and premium");
 
         // Portrait screen recording from the user's video:
@@ -44,9 +43,8 @@ public final class Fix121Test {
         int[] noUp = Logic.encodeSize(640, 360, 1080);
         check(noUp[0] == 640 && noUp[1] == 360, "never upscales");
         int[] unknown = Logic.encodeSize(0, 0, 720);
-        check(unknown[0] > 0 && unknown[1] > 0
-            && unknown[0] % 2 == 0 && unknown[1] % 2 == 0,
-            "unknown size gets safe even fallback");
+        check(unknown[0] == 0 && unknown[1] == 0,
+            "unknown size gets no invented plan");
 
         // Fallback chain: chosen first, then safer, never a repeat.
         List<Logic.FallbackStep> steps = Logic.fallbackSteps(

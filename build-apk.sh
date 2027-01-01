@@ -35,11 +35,23 @@ echo "build-tools: $BT  platform: $ANDROID_JAR"
 SRC=app/src/main
 OUT=build
 VERSION="$(grep -o 'android:versionName="[^"]*"' "$SRC/AndroidManifest.xml" | head -1 | cut -d'"' -f2)"
+VERSION_CODE="$(grep -o 'android:versionCode="[^"]*"' "$SRC/AndroidManifest.xml" | head -1 | cut -d'"' -f2)"
 APK="dist/Zyro-Compress-v${VERSION}.apk"
+GRADLE_VERSION="$(grep -o 'versionName "[^"]*"' app/build.gradle | head -1 | cut -d'"' -f2)"
+GRADLE_CODE="$(grep -o 'versionCode [0-9]*' app/build.gradle | head -1 | cut -d' ' -f2)"
+[ "$GRADLE_VERSION" = "$VERSION" ] && [ "$GRADLE_CODE" = "$VERSION_CODE" ] || {
+  echo "Manifest/Gradle version split: manifest $VERSION/$VERSION_CODE, gradle $GRADLE_VERSION/$GRADLE_CODE" >&2
+  exit 1
+}
 echo "version: $VERSION -> $APK"
 rm -rf "$OUT/apk" && mkdir -p "$OUT/apk/gen" "$OUT/apk/classes" \
   "$OUT/apk/dex" "$OUT/apk/deps" dist
 
+echo "== verify dependency checksums =="
+if [ -f deps.sha256 ]; then
+  (cd deps && sha256sum -c ../deps.sha256 > /dev/null) || {
+    echo "Dependency checksum mismatch" >&2; exit 1; }
+fi
 echo "== extract AARs =="
 EXTRA_PACKAGES=""
 RES_ZIPS=""
@@ -106,7 +118,14 @@ ls "$OUT/apk/dex"
 echo "== package =="
 cp "$OUT/apk/unsigned.apk" "$OUT/apk/with-dex.apk"
 (cd "$OUT/apk/dex" && zip -q ../with-dex.apk classes*.dex)
-"$BT/zipalign" -f 4 "$OUT/apk/with-dex.apk" "$OUT/apk/aligned.apk"
+# Step 11: native MP3 encoder (LAME) stored uncompressed so
+# zipalign can 16 KB page-align it for 16 KB page devices.
+if [ -d "$SRC/jniLibs" ]; then
+  mkdir -p "$OUT/apk/nativelibs/lib"
+  cp -r "$SRC/jniLibs/." "$OUT/apk/nativelibs/lib/"
+  (cd "$OUT/apk/nativelibs" && zip -q -0 -r ../with-dex.apk lib)
+fi
+"$BT/zipalign" -f -P 16 4 "$OUT/apk/with-dex.apk" "$OUT/apk/aligned.apk"
 
 echo "== sign =="
 # Release key lives OUTSIDE the project so it can never be committed:
@@ -157,12 +176,13 @@ ACTUAL_CERT="$(sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' \
 EXPECTED_CERT="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
 [ -n "$ACTUAL_CERT" ] && [ "$ACTUAL_CERT" = "$EXPECTED_CERT" ] || {
   echo "Signing certificate does not match the original app certificate." >&2
+  rm -f "$APK"
   exit 1
 }
-"$BT/zipalign" -c 4 "$APK" && echo "zipalign OK"
+"$BT/zipalign" -c -P 16 4 "$APK" && echo "zipalign OK (16 KB pages)"
 BADGING="$("$BT/aapt2" dump badging "$APK")"
 echo "$BADGING" | head -8
-echo "$BADGING" | grep -q "package: name='com.zyro.compress' versionCode='26' versionName='1.7.4'"
+echo "$BADGING" | grep -q "package: name='com.zyro.compress' versionCode='$VERSION_CODE' versionName='$VERSION'"
 echo "$BADGING" | grep -q "targetSdkVersion:'36'"
 echo "-- permissions --"
 "$BT/aapt2" dump permissions "$APK" || true

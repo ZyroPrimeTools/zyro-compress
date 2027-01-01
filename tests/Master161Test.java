@@ -37,8 +37,14 @@ public final class Master161Test {
             && sug[1].estimatedBytes > sug[2].estimatedBytes,
             "suggestions distinct " + sug[0].estimatedBytes + "/"
             + sug[1].estimatedBytes + "/" + sug[2].estimatedBytes);
-        check(sug[0].estimatedBytes < 5_400_000,
-            "keep under source");
+        // v1.9.5 truth fix: the estimate is the clamped encode
+        // plan. At 1080x1080 the encoder floor alone exceeds this
+        // efficient source, so the honest estimate is above it;
+        // the old fraction cap invented a smaller number.
+        check(sug[0].estimatedBytes == Logic.estimateBytes(
+            Logic.clampVideoBitrate(175_300, 1080, 1080, 25),
+            128_000, 128_000),
+            "keep estimate equals clamped plan");
         // Quick bitrate under source total.
         int q = Logic.quickVideoBitrate(5_400_000, 128_000,
             337_000, 128_000, 70, 3_500_000);
@@ -51,7 +57,7 @@ public final class Master161Test {
         String st = Logic.platformStatusLine(true, false);
         check(st.contains("SIZE PASS")
             && st.contains("not guaranteed"), "honest status");
-        check(Logic.CHANGELOG_LINES[0].startsWith("v1.6.2"),
+        check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),
             "changelog v1.6.2");
         System.out.println("Master161Test: " + passed + " passed");
     }
