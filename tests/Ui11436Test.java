@@ -12,11 +12,11 @@ public class Ui11436Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
-    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
-    check(Logic.CHANGELOG_LINES[48].startsWith("v1.14.36"),"changelog first");
-    check(Logic.CHANGELOG_LINES[49].startsWith("v1.14.35"),"duplicate fix kept");
-    check(Logic.CHANGELOG_LINES[48].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
+    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest version");
+    check(Logic.CHANGELOG_LINES[49].startsWith("v1.14.36"),"changelog first");
+    check(Logic.CHANGELOG_LINES[50].startsWith("v1.14.35"),"duplicate fix kept");
+    check(Logic.CHANGELOG_LINES[49].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.84\""),"feed v1.14.84 held");
     // blurred cover backdrop, readable both themes
     check(ap.contains("backdropView"),"backdrop view");

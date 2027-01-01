@@ -62,7 +62,7 @@ public final class Ultimate160Test {
             "interrupted error honest");
 
         // Changelog leads with v1.6.0.
-        check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),
+        check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"),
             "changelog v1.9.0 first");
 
         System.out.println("Ultimate160Test: " + passed + " passed");

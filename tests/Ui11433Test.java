@@ -11,11 +11,11 @@ public class Ui11433Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
-    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
-    check(Logic.CHANGELOG_LINES[51].startsWith("v1.14.33"),"changelog first");
-    check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.32"),"players kept");
-    check(Logic.CHANGELOG_LINES[51].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
+    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest version");
+    check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.33"),"changelog first");
+    check(Logic.CHANGELOG_LINES[53].startsWith("v1.14.32"),"players kept");
+    check(Logic.CHANGELOG_LINES[52].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.84\""),"feed v1.14.84 held");
     // clearance inside content, not ScrollView padding
     check(ma.contains("child.setPadding(child.getPaddingLeft()"),"clearance inside child");

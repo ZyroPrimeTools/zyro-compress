@@ -11,12 +11,12 @@ public class Ui11411Test {
     String fm=read("app/src/main/java/com/zyro/compress/FileManager.java");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
-    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
-    check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.12"),"changelog first");
-    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.11"),"graphite entry kept in history");
-    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.10"),"held 1.14.10 kept");
-    check(Logic.CHANGELOG_LINES[72].contains("Previous colours are back"),"changelog revert");
+    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
+    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest version");
+    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.12"),"changelog first");
+    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.11"),"graphite entry kept in history");
+    check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.10"),"held 1.14.10 kept");
+    check(Logic.CHANGELOG_LINES[73].contains("Previous colours are back"),"changelog revert");
     check(ui.contains("0xFF0F1329, 0xFF090C1A, 0xFFF4F5FA, 0xFFBFC5DC"),"dark bg text muted");
     check(ui.contains("0xFF212747, 0xFF3D4470, 0xFF2E3558"),"dark card border chip");
     check(ui.contains("0xFFF2F4F7, 0xFFF2F4F7, 0xFF14161D, 0xFF4E5566"),"light bg text muted");

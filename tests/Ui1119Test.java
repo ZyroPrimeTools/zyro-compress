@@ -37,8 +37,8 @@ public final class Ui1119Test {
   check(main.contains("failedJobs.removeIf"),"dedupe settle");
   check(main.contains("jobProgress = 99"),"99 saving");
   String gradle=read("app/build.gradle");
-  check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
-  check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
+  check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui1119Test PASS "+passed);
  }
 }

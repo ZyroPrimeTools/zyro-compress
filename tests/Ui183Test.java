@@ -52,9 +52,9 @@ public final class Ui183Test {
   check(main.contains("imageCompressAcceptable")||read("app/src/main/java/com/zyro/compress/ImageEngine.java").contains("imageCompressAcceptable"),"image never bigger save");
   check(main.contains("entry.tool = q.toolLabel")&&read("app/src/main/java/com/zyro/compress/Logic.java").contains("\"Compress Image\""),"image history");
   check(store.contains("saveImageToGallery"),"image gallery save");
-  check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
-  check(manifest.contains("versionCode=\"164\"")&&manifest.contains("1.14.84"),"manifest version");
-  check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),"changelog first");
+  check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
+  check(manifest.contains("versionCode=\"165\"")&&manifest.contains("1.14.85"),"manifest version");
+  check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui183Test: "+passed+" passed");
  }
 }

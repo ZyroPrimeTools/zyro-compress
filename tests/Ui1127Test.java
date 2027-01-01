@@ -28,8 +28,8 @@ public class Ui1127Test {
     check(Logic.screenMotionMs(false,false)==0&&Logic.screenMotionMs(true,false)==0&&Logic.screenMotionMs(false,true)==0,"smooth transition policy");
     check(Logic.pressScaleFor(72,104)==0.97f&&Logic.pressScaleFor(360,180)==1f,"tile press scale");
     check(s.contains("Ui.pressable(t)"),"tile press feedback");
-    check(read("app/build.gradle").contains("versionCode 164"),"vc67");
-    check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 165"),"vc67");
+    check(Logic.CHANGELOG_LINES[82].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1127Test: "+n+" passed");
   }
 }

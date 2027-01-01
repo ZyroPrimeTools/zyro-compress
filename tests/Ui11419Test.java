@@ -10,11 +10,11 @@ public class Ui11419Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
-    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
-    check(Logic.CHANGELOG_LINES[65].startsWith("v1.14.19"),"changelog first");
-    check(Logic.CHANGELOG_LINES[65].contains("no old and new mix"),"changelog clean files");
-    check(Logic.CHANGELOG_LINES[66].startsWith("v1.14.18"),"files home kept");
+    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
+    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest version");
+    check(Logic.CHANGELOG_LINES[66].startsWith("v1.14.19"),"changelog first");
+    check(Logic.CHANGELOG_LINES[66].contains("no old and new mix"),"changelog clean files");
+    check(Logic.CHANGELOG_LINES[67].startsWith("v1.14.18"),"files home kept");
     // Old chip patti and its code fully gone
     check(!fm.contains("managerChipScroll"),"no manager chip scroll view");
     check(!fm.contains("browseChipScrollX"),"no chip position slot");

@@ -334,14 +334,14 @@ public class Step19Test {
     check(eng.contains("coverTag"),"spec field");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 164")
-      &&gradle.contains("1.14.84"),"held version");
+    check(gradle.contains("versionCode 165")
+      &&gradle.contains("1.14.85"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"164\"")
-      &&mf.contains("1.14.84"),"manifest held");
-    check(Logic.CHANGELOG_LINES[18].startsWith("v1.14.66:"),
+    check(mf.contains("versionCode=\"165\"")
+      &&mf.contains("1.14.85"),"manifest held");
+    check(Logic.CHANGELOG_LINES[19].startsWith("v1.14.66:"),
       "changelog top");
-    check(Logic.CHANGELOG_LINES[18]
+    check(Logic.CHANGELOG_LINES[19]
       .endsWith("Developer Zayed Ali."),"changelog credit");
     String feed=read("update.json");
     check(feed.contains("\"versionCode\": 164"),

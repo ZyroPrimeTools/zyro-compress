@@ -14,11 +14,11 @@ public class Ui11442Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
-    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
-    check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.42"),"changelog first");
-    check(Logic.CHANGELOG_LINES[43].startsWith("v1.14.41"),"previous kept");
-    check(Logic.CHANGELOG_LINES[41].contains("Zayed Ali"),"credit");
+    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
+    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest version");
+    check(Logic.CHANGELOG_LINES[43].startsWith("v1.14.42"),"changelog first");
+    check(Logic.CHANGELOG_LINES[44].startsWith("v1.14.41"),"previous kept");
+    check(Logic.CHANGELOG_LINES[42].contains("Zayed Ali"),"credit");
     check(upd.contains("\"versionName\": \"1.14.84\""),"feed v1.14.84 held");
     // no travelling view animation anywhere in the app
     String[] all={ui,ma,fm,sc,ap,gv};

@@ -11,11 +11,11 @@ public class Ui11428Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"gradle version");
-    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest version");
-    check(Logic.CHANGELOG_LINES[56].startsWith("v1.14.28"),"changelog first");
-    check(Logic.CHANGELOG_LINES[56].contains("Samsung blue"),"changelog blue");
-    check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.27"),"music kept");
+    check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"gradle version");
+    check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest version");
+    check(Logic.CHANGELOG_LINES[57].startsWith("v1.14.28"),"changelog first");
+    check(Logic.CHANGELOG_LINES[57].contains("Samsung blue"),"changelog blue");
+    check(Logic.CHANGELOG_LINES[58].startsWith("v1.14.27"),"music kept");
     check(upd.contains("\"versionName\": \"1.14.84\""),"feed v1.14.84 held");
     // Samsung blue everywhere in selection, pink gone there.
     check(ui.contains("SELECTION_BLUE = 0xFF2F7CF6"),"samsung blue constant");

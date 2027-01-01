@@ -405,10 +405,10 @@ public class Tool01A1Test {
       "single UiState object");
     check(screen.contains("s.plan = Logic.a1Plan"),
       "single CompressionPlan cached");
-    check(screen.contains("Use \" + plan.suggestedTargetMb"),
-      "suggestion tap apply");
-    check(screen.contains("s.customTargetBytes = plan.suggestedTargetMb"),
-      "suggestion wired");
+    check(screen.contains("cand.suggestedTargetMb"),
+      "suggestion in custom sheet only");
+    check(!screen.contains("Use \" + plan.suggestedTargetMb"),
+      "no huge Use MB warning button");
     check(screen.contains("Compression Failed"),"failure screen");
     check(screen.contains("\"Try Again\"")
       &&screen.contains("\"Change Settings\""),
@@ -521,6 +521,15 @@ public class Tool01A1Test {
     String engineSrc=read("app/src/main/java/com/zyro/compress/Engine.java");
     check(engineSrc.contains("postDelayed(again[0], 400)"),"cancel repeated real stop");
     check(mainActSrc.contains("Partial file must not survive"),"cancel partial delete");
+    // Owner A-Z video v84: tick, ghost, warning, stuck screens.
+    check(Logic.callbackMayNavigate("CompressVideoA1:setup:u","CompressVideoA1:progress"),"callback setup to progress");
+    check(Logic.callbackMayNavigate("CompressVideoA1:setup:u","CompressVideoA1:complete"),"callback done complete");
+    check(!Logic.callbackMayNavigate("CompressVideoA1:setup:u","Home"),"callback elsewhere toast");
+    check(screen.contains("flatten(page)"),"flat opaque Tool1 layer");
+    check(!screen.contains("Ui.ripple("),"no ripple ghost Tool1");
+    check(screen.contains("boolean show = livePlan.impossible"),"warning impossible only");
+    check(!screen.contains("s.tab != 1"),"no warning audio presets");
+    check(screen.contains("Job already settled"),"cancel after done guard");
     System.out.println("Tool01A1Test PASS "+n);
   }
 }

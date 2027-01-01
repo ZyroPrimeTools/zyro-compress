@@ -153,10 +153,10 @@ public class Step03Test {
     check(store.contains("deleting every preset stays deleted"),
       "preset delete-all fix");
     // Held version + changelog + feed untouched
-    check(Logic.CHANGELOG_LINES[34].startsWith("v1.14.50"),"changelog");
-    check(Logic.CHANGELOG_LINES[34].contains("Zayed Ali"),"credit");
-    check(read("app/build.gradle").contains("versionCode 164"),"vc130");
-    check(read("app/build.gradle").contains("1.14.84"),"version name");
+    check(Logic.CHANGELOG_LINES[35].startsWith("v1.14.50"),"changelog");
+    check(Logic.CHANGELOG_LINES[35].contains("Zayed Ali"),"credit");
+    check(read("app/build.gradle").contains("versionCode 165"),"vc130");
+    check(read("app/build.gradle").contains("1.14.85"),"version name");
     check(read("update.json").contains("\"versionName\": \"1.14.84\""),
       "feed held");
     System.out.println("Step03Test PASS "+n+" checks");
