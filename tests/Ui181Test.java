@@ -30,11 +30,14 @@ public final class Ui181Test {
   check(gradle.contains("versionCode 155")&&gradle.contains("1.14.75"),"gradle version");
   check(manifest.contains("versionCode=\"155\"")&&manifest.contains("1.14.75"),"manifest version");
   check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.3"),"changelog first");
-  for(String d:new String[]{"mdpi","hdpi","xhdpi","xxhdpi","xxxhdpi"}){
-   check(java.nio.file.Files.size(java.nio.file.Paths.get("app/src/main/res/mipmap-"+d+"/ic_launcher.png"))>0,"white icon "+d);
-   check(java.nio.file.Files.size(java.nio.file.Paths.get("app/src/main/res/mipmap-night-"+d+"/ic_launcher.png"))>0,"dark icon "+d);
-   check(java.nio.file.Files.size(java.nio.file.Paths.get("app/src/main/res/mipmap-night-"+d+"/ic_launcher_round.png"))>0,"dark round "+d);
-  }
+  // Vector-only launcher icon: adaptive v26 + legacy layer-list
+  // alias for older Android, no binary PNGs in the repo.
+  String legacy=read("app/src/main/res/drawable/ic_launcher_legacy.xml");
+  String alias=read("app/src/main/res/values/ic_launcher_alias.xml");
+  check(legacy.contains("@drawable/ic_launcher_background")
+   &&legacy.contains("@drawable/ic_launcher_foreground"),"legacy icon layers");
+  check(alias.contains("name=\"ic_launcher\" type=\"mipmap\"")
+   &&alias.contains("name=\"ic_launcher_round\" type=\"mipmap\""),"legacy icon alias");
   System.out.println("Ui181Test: "+passed+" passed");
  }
 }

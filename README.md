@@ -4,62 +4,69 @@
 
 ## ⬇️ Download
 
-### [📥 Download Zyro Compress v1.14.7 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.14.7/Zyro-Compress-v1.14.7.apk)
+### [📥 Download Zyro Compress v1.14.43 APK](https://github.com/ZyroPrimeTools/zyro-compress/releases/download/v1.14.43/Zyro-Compress-v1.14.43.apk)
 
 Direct APK, no zip. Android 7.0 or newer. After installing, future
-updates arrive inside the app direct from GitHub.
+updates arrive inside the app direct from GitHub. A much bigger
+update with every tool rebuilt on its own engine is in final
+testing and will replace this download when it is released.
 
 ## ✨ Platform Pass: the headline
 
 **Other apps shrink videos. Zyro makes them sendable, and checks.**
 
-Pick a video, pick where it has to go: WhatsApp 64 MB media or 2 GB Document, Discord
-20 MB, X, Telegram, LinkedIn, or a practical target for TikTok,
-Instagram and Shorts where no official size is published, or an exact MB
-target of your own. Zyro Compress estimates the result before it
-starts, compresses on the phone hardware encoder, then **measures
-the real output file** and reports **PASS** or **OVER LIMIT**. If the
-first attempt lands over the limit, it retries once automatically at
-a corrected bitrate. No guessing, no "probably fits".
+Pick a video, pick where it has to go: WhatsApp 64 MB media or 2 GB
+Document, Discord, Telegram, LinkedIn, Gmail, or a practical target
+for TikTok, Instagram and Shorts where no official size is
+published, or an exact MB target of your own. Zyro estimates the
+result before it starts, compresses on the phone hardware encoder,
+then **measures the real output file** and reports **PASS** or
+**OVER LIMIT**. No guessing, no "probably fits".
 
-## 🎬 Everything inside
+## 🎬 27 tools, each with its own engine
 
-- ✅ **Platform Pass**: platform limits and exact MB targets with a
-  measured PASS check and automatic retry
-- ⚡ **Quick Compress**: High, Balanced and Smallest quality presets
-  with a live size estimate
-- 🎯 **Custom Size**: type the exact MB you need
-- 🔍 **Smart Scan**: finds the large videos eating your storage
-- 📦 **Batch**: many videos, one setting, sequential queue with
-  per-video progress and cancel
-- ✂️ **Trim**: cut the exact part you want to keep
-- 📐 **Resize**: 2160p down to 480p, never upscales
-- 🐢 **Speed**: slow motion and fast forward
-- 🎵 **Extract Audio**: pull the audio track out as M4A
-- 🔄 **Convert**: H.265 Efficient or H.264 Compatible MP4
-- 👀 **Compare**: original and compressed side by side, in sync, with swap
-- 🎞️ **To GIF**: real animated GIF from your video frames, duration, fps and width options
-- 📊 **Real stats**: space saved, videos compressed, average saved,
-  counted from your actual history
-- 🕘 **History**: before and after sizes, PASS badges, share, open,
-  delete, filters
-- ⚙️ **Deep Settings**: search, auto-save, save location, filename
-  builder with live preview, editable quality and target size presets,
-  codec, resolution, framerate, target ratio, audio bitrate, mute,
-  volume, display options, theme Auto/Light/Dark, haptics
+- 🎬 **Video**: Compress Video (Quality / Exact size / For app),
+  Platform, Custom exact size, Smart Scan with real duplicate
+  detection, Batch queue that survives app restart, Video Cutter
+  (Fast copy shows the real keyframe start, Exact cut), Video
+  Merger, Video Speed with selected-part ramp, Video Codec
+  (H.264 / H.265 / AV1 where the phone can), Resize with exact
+  pixels and Fit / Crop / Pad preview
+- 🎵 **Audio**: Video Converter to M4A / MP3 / WAV / Opus, Audio
+  Cutter with zoomable waveform, Audio Merger with crossfade and
+  loudness match, To M4A batch convert, Audio Speed with voice
+  pitch, Compress Audio with exact target, Volume with real
+  loudness measurement and limiter, Fade curves, Cover and tags,
+  Ringtone / Notification / Alarm with restore history
+- 🧰 **More**: Batch Audio, GIF with live animated preview and
+  exact target size, Image Compress / Resize / Convert / Compare
+  with location-removal choice, Compare two videos in sync,
+  Presets for every tool with export and import, Activity with
+  running, waiting, failed and done jobs
+- ▶️ **Players and Files**: full video and audio players, a
+  gallery-grade Files manager with Output Folder, every tool
+  connected to the manager, players, save path and Output Folder
 - 🔔 **In-app updates**: checks GitHub in the background, asks
-  before downloading, downloads once with a progress notification,
-  verifies package, version and signing before install
-- 🌙 **Liquid Glass design**: deep navy, blue, violet and pink,
-  frosted glass cards, dark and light themes, splash animation
+  before downloading, verifies package, size, hash and signing
+  before install
+- 🎨 **Clean premium design**: one blue accent, white and dark
+  themes, English UI, no fake buttons, no fake results
+
+Every job is complete only after the saved file is read back and
+measured. Originals are never overwritten.
 
 ## 🔒 Privacy
 
-- Videos are processed **on your phone only**. Nothing is uploaded.
+- Videos, audio and photos are processed **on your phone only**.
+  Nothing about them is uploaded.
 - No account, no login, no analytics, no tracking, no watermark.
-- Internet is used **only** to check and download app updates from
-  this GitHub repo. Every tool works fully offline.
-- Your original video file is never changed.
+- Internet is used to check and download app updates from this
+  GitHub repo, and to send automatic crash reports through a
+  Cloudflare relay to a private developer page on GitHub. A crash
+  report contains only the tool, screen, error, app version, phone
+  model and time, never your files or file names, and it can be
+  turned off in Settings, Privacy Policy. Every tool works fully
+  offline. See [PRIVACY.md](PRIVACY.md).
 
 ## 📲 Install
 
@@ -69,30 +76,34 @@ a corrected bitrate. No guessing, no "probably fits".
 3. If Play Protect shows a warning for this sideloaded build, tap
    **More details**, then **Install anyway**. This is normal for
    apps installed outside the Play Store.
-4. Open Zyro Compress, pick a big video, choose WhatsApp 64 MB in
-   Platform Pass, and watch it pass.
+4. Open Zyro Compress, pick a big video, choose WhatsApp in
+   Platform, and watch it pass.
 
-Updating from an older version: install v1.14.7 over it, or accept the in-app update prompt. Same signing key, your
-settings and history stay.
+Updating from an older version: install the new APK over it, or
+accept the in-app update prompt. Same signing key, your settings
+and history stay.
 
 ## 🛠️ Technical
 
-- Package `com.zyro.compress` · Version 1.14.7 (versionCode 87)
+- Package `com.zyro.compress` · Latest release v1.14.43
+  (versionCode 123)
 - Min Android 7.0 (API 24) · Target Android 16 (API 36)
-- Engine: Jetpack Media3 Transformer 1.11.2 with CodecDB Lite chipset recommendations, hardware-first video encoder and software-decoder fallback
-- APK size: about 3.0 MB
-- Build: `gradle :app:assembleDebug` · Tests: `./run-tests.sh` (pure-Java regression suite)
+- Engine: Jetpack Media3 1.11.2 Transformer and ExoPlayer,
+  hardware-first video encoder with software-decoder fallback,
+  LAME MP3 encoder (LGPL, source in `native/`)
+- Build: `./build-apk.sh` (signed release, original key only,
+  fail-closed) · Tests: `./run-tests.sh`
 
-The standalone `build-apk.sh` path is pinned to Android API 36 / Build Tools 36.0.0 and refuses to sign unless the original certificate SHA-256 is supplied. See [RELEASE_SIGNING.md](RELEASE_SIGNING.md).
+See [RELEASE_SIGNING.md](RELEASE_SIGNING.md) for signing.
 
 ## 🔎 Search keywords
 
 video compressor, compress video, reduce video size, shrink video,
-WhatsApp 64 MB video, Discord 20 MB video, email video size,
-platform pass, exact MB video, batch video compressor, trim video,
-resize video, extract audio, video converter, offline video tools, video to gif,
-no watermark, Android video compressor
+WhatsApp 64 MB video, exact MB video, batch video compressor,
+video cutter, video merger, audio cutter, audio merger, ringtone
+maker, video to mp3, video to gif, image compressor, offline
+media tools, no watermark, Android video compressor
 
 ---
 
-Made with care by **Developer: Z.A.K.** · Zyro Prime Tools
+Made with care by **Developer: Zayed Ali** · Zyro Prime Tools
