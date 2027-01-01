@@ -19,7 +19,7 @@ public class Ui11440Test {
     check(Logic.CHANGELOG_LINES[44].startsWith("v1.14.40"),"changelog first");
     check(Logic.CHANGELOG_LINES[45].startsWith("v1.14.39"),"previous kept");
     check(Logic.CHANGELOG_LINES[41].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.83\""),"feed v1.14.83 held");
+    check(upd.contains("\"versionName\": \"1.14.84\""),"feed v1.14.84 held");
     // bottom black strip root fix
     check(ui.contains("FLAG_LAYOUT_NO_LIMITS"),"dialog no limits");
     check(ui.contains("window.setNavigationBarColor(bgColor)"),"dialog nav bg colour");

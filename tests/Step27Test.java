@@ -291,8 +291,8 @@ public final class Step27Test {
         check(Logic.CHANGELOG_LINES[11]
             .startsWith("v1.14.73"), "previous kept");
         String feed = read("update.json");
-        check(feed.contains("1.14.83")
-            && feed.contains("163"), "feed v1.14.83 published");
+        check(feed.contains("1.14.84")
+            && feed.contains("164"), "feed v1.14.84 published");
 
         System.out.println("Step27Test: " + passed
             + " passed");
