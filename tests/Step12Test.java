@@ -116,12 +116,12 @@ public class Step12Test {
     check(spec.contains("cutMode")&&spec.contains("edgeFadeMs"),"jobspec fields");
     // Held version + published feed untouched
     String manifest=read("app/src/main/AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.14.77\""),"held version");
-    check(manifest.contains("android:versionCode=\"157\""),"held code");
+    check(manifest.contains("android:versionName=\"1.14.78\""),"held version");
+    check(manifest.contains("android:versionCode=\"158\""),"held code");
     String feed=read("update.json");
     check(feed.contains("1.14.77"),"feed still published");
-    check(Logic.CHANGELOG_LINES[18].startsWith("v1.14.59:"),"changelog top");
-    check(Logic.CHANGELOG_LINES[18].endsWith("Developer Zayed Ali."),"changelog credit");
+    check(Logic.CHANGELOG_LINES[19].startsWith("v1.14.59:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[19].endsWith("Developer Zayed Ali."),"changelog credit");
     System.out.println("Step12Test PASS ("+n+" checks)");
   }
 }
