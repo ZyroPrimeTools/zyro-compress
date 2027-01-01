@@ -1,20 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     package="com.zyro.compress"
-    android:versionCode="26"
-    android:versionName="1.7.4">
+    android:versionCode="155"
+    android:versionName="1.14.75">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <!-- Android 7-9 legacy save to public Movies/DCIM/Download. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Tools work fully offline on the phone. INTERNET is used ONLY to
          check and download app updates from GitHub
-         (ZyroPrimeTools/zyro-compress). No account, no analytics,
+         (ZyroPrimeTools/zyro-compress) and to send anonymous crash
+         reports via the developer relay. No account, no analytics,
          no tracking, videos are never uploaded. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Install a downloaded update APK (user confirms in the installer). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Update progress and ready notifications. -->
@@ -34,6 +38,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.ZyroCompress"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true">
         <activity
@@ -45,32 +51,45 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Share a video into Zyro from gallery or other apps. -->
+            <!-- Share a video, audio file or image into Zyro
+                 from gallery or other apps (Step 28). Only
+                 the matching tools are shown. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
             </intent-filter>
-            <!-- Open a video with Zyro Compress from gallery or
-                 files. A tool chooser opens, nothing runs alone. -->
+            <!-- Open a video, audio file or image with Zyro
+                 Compress from gallery or files. A tool
+                 chooser opens, nothing runs alone. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
                 <data android:mimeType="video/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="file" />
-                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <!-- Update notification taps land here first. Not
+             exported, so only our own notifications can reach it;
+             it forwards to MainActivity with a one-time token. -->
+        <activity
+            android:name=".UpdateTrampolineActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Serves the downloaded update APK to the system installer. -->
         <provider
