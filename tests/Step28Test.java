@@ -111,9 +111,9 @@ public class Step28Test {
     check(mf.contains("android:mimeType=\"audio/*\"")
       &&mf.contains("android:mimeType=\"image/*\"")
       &&mf.contains("android:mimeType=\"video/*\""),"manifest mime trio");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"held version");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"held version");
     String upd=read("update.json");
-    check(upd.contains("\"versionName\": \"1.14.75\""),"feed stays published");
+    check(upd.contains("\"versionName\": \"1.14.76\""),"feed stays published");
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
     check(ui.contains("ACCENT = SELECTION_BLUE"),"accent blue");
     check(ui.contains("ACCENT_DEEP = 0xFF1A63D9"),"deep blue small text");
@@ -139,8 +139,8 @@ public class Step28Test {
     check(ma.contains("JobQueue<QueuedJob>"),"one job queue");
     check(ma.contains("HistoryStore.add(this"),"one history store");
     check(ma.contains("SaveVerify.saveImage"),"save verify image");
-    check(Logic.CHANGELOG_LINES[32].startsWith("v1.14.44"),"changelog held");
-    check(Logic.CHANGELOG_LINES[32].contains("Zayed Ali"),"credit");
+    check(Logic.CHANGELOG_LINES[33].startsWith("v1.14.44"),"changelog held");
+    check(Logic.CHANGELOG_LINES[33].contains("Zayed Ali"),"credit");
     System.out.println("Step28Test: "+n+" checks passed");
   }
 }

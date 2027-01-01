@@ -141,7 +141,7 @@ public final class P1Fix194Test {
         check(engine.contains("orphanActive")
             && engine.contains("forceStop(done)"),
             "D04 engine quarantine wired");
-        check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),
+        check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),
             "changelog current first");
 
         System.out.println("P1Fix194Test: " + passed + " passed");

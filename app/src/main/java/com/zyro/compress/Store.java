@@ -47,6 +47,8 @@ public final class Store {
         public final boolean hdr;
         public final int audioTracks;
         public final int subtitleTracks;
+        // Tool 01 A1: probed first audio track bitrate, 0 unknown.
+        public final int audioBitrate;
 
         public VideoInfo(Uri uri, String name, long sizeBytes, long durationMs,
                          int width, int height, int bitrate) {
@@ -86,6 +88,27 @@ public final class Store {
             this.hdr = hdr;
             this.audioTracks = Math.max(0, audioTracks);
             this.subtitleTracks = Math.max(0, subtitleTracks);
+            this.audioBitrate = 0;
+        }
+
+        public VideoInfo(Uri uri, String name, long sizeBytes,
+                         long durationMs, int width, int height,
+                         int bitrate, int fps, String codec,
+                         String audioCodec, long dateModifiedMs,
+                         int rotation, boolean hdr,
+                         int audioTracks, int subtitleTracks,
+                         int audioBitrate) {
+            this.uri = uri; this.name = name; this.sizeBytes = sizeBytes;
+            this.durationMs = durationMs; this.width = width;
+            this.height = height; this.bitrate = bitrate;
+            this.fps = fps; this.codec = codec;
+            this.audioCodec = audioCodec;
+            this.dateModifiedMs = dateModifiedMs;
+            this.rotation = rotation;
+            this.hdr = hdr;
+            this.audioTracks = Math.max(0, audioTracks);
+            this.subtitleTracks = Math.max(0, subtitleTracks);
+            this.audioBitrate = Math.max(0, audioBitrate);
         }
 
         public String resolutionLabel() {
@@ -338,6 +361,7 @@ public final class Store {
             boolean hdr = false;
             int audioTracks = 0;
             int subtitleTracks = 0;
+            int audioBitrate = 0;
             android.media.MediaExtractor extractor =
                 new android.media.MediaExtractor();
             try {
@@ -364,7 +388,15 @@ public final class Store {
                     } else if (mime != null
                             && mime.startsWith("audio/")) {
                         audioTracks++;
-                        if (audioCodec == null) audioCodec = mime;
+                        if (audioCodec == null) {
+                            audioCodec = mime;
+                            if (format.containsKey(android.media
+                                    .MediaFormat.KEY_BIT_RATE)) {
+                                audioBitrate = format.getInteger(
+                                    android.media.MediaFormat
+                                        .KEY_BIT_RATE);
+                            }
+                        }
                     } else if (mime != null
                             && (mime.startsWith("text/")
                                 || mime.contains("subtitle")
@@ -378,7 +410,8 @@ public final class Store {
             }
             return new VideoInfo(uri, name, size, duration, w, h,
                 (int) bitrate, fps, codec, audioCodec, 0,
-                rot, hdr, audioTracks, subtitleTracks);
+                rot, hdr, audioTracks, subtitleTracks,
+                audioBitrate);
         } catch (Exception e) {
             return null;
         } finally {

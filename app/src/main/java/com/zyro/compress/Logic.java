@@ -4290,6 +4290,259 @@ public final class Logic {
         return !hasTargetLimit;
     }
 
+    // -------------------------------------------------- Tool 01 A1
+    // Compress Video A1 (owner video frames): Presets | Video |
+    // Audio. Pure mapping + plan so tests pin every control to a
+    // real encode value; the screen only renders this truth.
+
+    public static final int A1_PRESET_HIGH = 0;
+    public static final int A1_PRESET_MEDIUM = 1;
+    public static final int A1_PRESET_LOW = 2;
+    public static final int A1_PRESET_CUSTOM = -1;
+
+    /** Target chips from the owner frames, decimal MB. */
+    public static final String[] A1_TARGET_NAMES = {
+        "GitHub", "Discord", "Email", "Stories",
+        "Nitro Basic", "Messenger", "BlueSky"};
+    public static final int[] A1_TARGET_MB = {
+        10, 20, 25, 50, 50, 100, 100};
+
+    public static long a1TargetBytes(int chipIndex) {
+        if (chipIndex < 0 || chipIndex >= A1_TARGET_MB.length) {
+            return 0;
+        }
+        return A1_TARGET_MB[chipIndex] * DECIMAL_MB;
+    }
+
+    /** Preset -> resolution choice: 0 Original, 1 1080p,
+     *  2 three-quarter, 3 720p. High is bitrate-only. */
+    public static int a1PresetResolutionChoice(int preset) {
+        if (preset == A1_PRESET_MEDIUM) return 1;
+        if (preset == A1_PRESET_LOW) return 3;
+        return 0;
+    }
+
+    /** Preset -> framerate choice: 0 Original, 1 60, 2 30. */
+    public static int a1PresetFpsChoice(int preset) {
+        return preset == A1_PRESET_HIGH ? 0 : 2;
+    }
+
+    public static String a1PresetQualityName(int preset) {
+        if (preset == A1_PRESET_HIGH) return "High";
+        if (preset == A1_PRESET_LOW) return "Smallest";
+        return "Balanced";
+    }
+
+    /** Resolution choice -> short-side cap, 0 = original.
+     *  Never upscales: a cap at/above the source is original. */
+    public static int a1ResolutionCap(int choice, int srcShortSide) {
+        if (srcShortSide <= 0) return 0;
+        int cap;
+        switch (choice) {
+            case 1: cap = 1080; break;
+            case 2: cap = Math.max(144,
+                (srcShortSide * 3 / 4) & ~1); break;
+            case 3: cap = 720; break;
+            default: return 0;
+        }
+        return cap >= srcShortSide ? 0 : cap;
+    }
+
+    /** Framerate choice -> real fps, capped at the source:
+     *  asking 60 from a 30fps video never invents frames. */
+    public static int a1Fps(int choice, int srcFps) {
+        int src = srcFps > 0 ? srcFps : 30;
+        if (choice == 1) return Math.min(60, src);
+        if (choice == 2) return Math.min(30, src);
+        return src;
+    }
+
+    /** Audio choice: 0 Original, 1..4 = 160/128/96/64 kbps.
+     *  Original uses the probed source audio bitrate, clamped
+     *  to a sane AAC range; unknown falls back to 192 kbps and
+     *  the estimate says so through the same number. */
+    public static int a1AudioBitrate(int choice, int srcAudioBps,
+                                     boolean hasAudio,
+                                     boolean removed) {
+        if (!hasAudio || removed) return 0;
+        switch (choice) {
+            case 1: return 160_000;
+            case 2: return 128_000;
+            case 3: return 96_000;
+            case 4: return 64_000;
+            default:
+                if (srcAudioBps > 0) {
+                    return Math.max(32_000,
+                        Math.min(320_000, srcAudioBps));
+                }
+                return 192_000;
+        }
+    }
+
+    /** Volume slider percent, 0..200, default 100. Gain is
+     *  percent/100 through Engine.VolumeProcessor (clamped
+     *  samples, never wraps). */
+    public static int a1VolumePercent(int percent) {
+        return Math.max(0, Math.min(200, percent));
+    }
+
+    public static float a1VolumeGain(int percent) {
+        return a1VolumePercent(percent) / 100f;
+    }
+
+    /** Advanced target slider: 0 Less, 1 Balanced, 2 Higher.
+     *  Quality mode scales video bitrate; target mode scales
+     *  the planned size inside the exact limit. */
+    public static double a1SliderFactor(int slider,
+                                        boolean targetMode) {
+        if (targetMode) {
+            return slider == 0 ? 0.75 : slider == 2 ? 1.0 : 0.98;
+        }
+        return slider == 0 ? 0.7 : slider == 2 ? 1.3 : 1.0;
+    }
+
+    /** One A1 plan: every number the estimate card and the
+     *  encode spec share, so they can never disagree. */
+    public static final class A1Plan {
+        public int videoBitrate;
+        public int audioBitrate;
+        public int capShortSide;
+        public int outWidth;
+        public int outHeight;
+        public int outFps;
+        public long estimateBytes;
+        public long targetBytes;
+        public boolean feasible = true;
+        public boolean impossible;
+        public long smallestMb;
+        public boolean audioLowered;
+        public boolean steppedDown;
+    }
+
+    public static A1Plan a1Plan(int srcWidth, int srcHeight,
+            int srcFps, long durationMs, long srcBytes,
+            int srcBitrate, int srcAudioBps, boolean hasAudio,
+            int preset, long targetBytes, int slider,
+            boolean h265, int resolutionChoice, int fpsChoice,
+            int audioChoice, boolean removeAudio) {
+        A1Plan plan = new A1Plan();
+        plan.targetBytes = Math.max(0, targetBytes);
+        int srcSide = shortSide(srcWidth, srcHeight);
+        int cap = a1ResolutionCap(resolutionChoice, srcSide);
+        int fps = a1Fps(fpsChoice, srcFps);
+        int audioBps = a1AudioBitrate(audioChoice, srcAudioBps,
+            hasAudio, removeAudio);
+        plan.outFps = fps;
+        if (srcWidth <= 0 || srcHeight <= 0 || durationMs <= 0) {
+            // Corrupt / unreadable probe: no invented plan.
+            plan.feasible = false;
+            plan.impossible = true;
+            plan.estimateBytes = 0;
+            return plan;
+        }
+        if (plan.targetBytes > 0) {
+            long aim = Math.round(plan.targetBytes
+                * a1SliderFactor(slider, true));
+            TargetPlan tp = planEncode(aim, durationMs, audioBps,
+                removeAudio || !hasAudio, srcWidth, srcHeight,
+                cap, fps, h265);
+            plan.videoBitrate = tp.videoBitrate;
+            plan.audioBitrate = tp.audioBitrate;
+            plan.capShortSide = tp.capShortSide;
+            plan.outWidth = tp.outWidth;
+            plan.outHeight = tp.outHeight;
+            plan.outFps = tp.outFps > 0 ? tp.outFps : fps;
+            plan.estimateBytes = tp.estimateBytes;
+            plan.audioLowered = tp.audioLowered;
+            plan.steppedDown = tp.steppedDown;
+            plan.feasible = tp.feasible
+                && plan.estimateBytes > 0
+                && plan.estimateBytes <= plan.targetBytes;
+            plan.impossible = !plan.feasible;
+            plan.smallestMb = smallestSensibleMb(
+                tp.minEstimateBytes);
+            return plan;
+        }
+        int effSide = cap > 0 ? cap : srcSide;
+        int[] size = aspectSize(srcWidth, srcHeight, cap, 0);
+        plan.outWidth = size[0];
+        plan.outHeight = size[1];
+        plan.capShortSide = cap;
+        int base = suggestedBitrate(effSide, fps, h265,
+            a1PresetQualityName(preset));
+        int ratio = preset == A1_PRESET_LOW ? 45 : 70;
+        int video = quickVideoBitrate(srcBytes, durationMs,
+            srcBitrate, audioBps, ratio, base);
+        video = (int) Math.round(video
+            * a1SliderFactor(slider, false));
+        video = clampVideoBitrate(video, size[0], size[1], fps);
+        long[] capped = neverBiggerPlan(srcBytes, durationMs,
+            video, audioBps, size[0], size[1], fps);
+        plan.videoBitrate = (int) capped[0];
+        plan.audioBitrate = (int) capped[1];
+        plan.estimateBytes = capped[2];
+        plan.feasible = plan.estimateBytes > 0;
+        plan.impossible = !plan.feasible;
+        return plan;
+    }
+
+    /** Amber warning truth: target cannot be met at all, or
+     *  only by stepping resolution/fps below the chosen
+     *  settings. The estimate card always shows the real
+     *  output size, so the step-down is never silent. */
+    public static boolean a1TargetWarning(A1Plan plan,
+                                          int chosenFps) {
+        if (plan == null || plan.targetBytes <= 0) return false;
+        return plan.impossible || plan.steppedDown
+            || (chosenFps > 0 && plan.outFps < chosenFps);
+    }
+
+    /** Picker collection (album) label, never blank. */
+    public static String a1CollectionLabel(String bucket,
+                                           String relPath) {
+        if (bucket != null && !bucket.trim().isEmpty()) {
+            return bucket.trim();
+        }
+        if (relPath != null && !relPath.trim().isEmpty()) {
+            String path = relPath.trim();
+            while (path.endsWith("/")) {
+                path = path.substring(0, path.length() - 1);
+            }
+            int slash = path.lastIndexOf('/');
+            String last = slash >= 0
+                ? path.substring(slash + 1) : path;
+            if (!last.isEmpty()) return last;
+        }
+        return "Videos";
+    }
+
+    /** Progress size words: measured temp bytes when the
+     *  encode file is readable, otherwise the labelled
+     *  estimate. Never a fake live size. */
+    public static String a1ProgressSizeLabel(long tempBytes,
+            long estimateBytes) {
+        if (tempBytes > 0) {
+            return formatBytes(tempBytes) + " so far";
+        }
+        if (estimateBytes > 0) {
+            return "Estimated " + formatBytes(estimateBytes);
+        }
+        return "";
+    }
+
+    /** Complete line: "120 MB -> 48 MB  -60%", honest when
+     *  the result is not smaller. */
+    public static String a1CompleteLine(long inputBytes,
+                                        long outputBytes) {
+        String base = formatBytes(inputBytes) + " \u2192 "
+            + formatBytes(outputBytes);
+        if (inputBytes <= 0 || outputBytes <= 0) return base;
+        int pct = savedPercent(inputBytes, outputBytes);
+        if (pct > 0) return base + "  -" + pct + "%";
+        if (pct < 0) return base + "  +" + (-pct) + "%";
+        return base + "  same size";
+    }
+
     // -------------------------------------------------- v1.3 foundation
 
     /** Sheets are always opaque. Alpha 255, never glass-through. */
@@ -10024,6 +10277,7 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.14.77: Compress Video is now clean and simple inside, like the outside. Pick a video from Videos or Collections, see Original vs Estimated, then Presets, Video and Audio tabs: quality presets and target size chips, encoding, resolution and framerate, remove audio, audio bitrate and volume, all real and the estimate updates live. Exact target sizes are measured and never saved over the limit. Progress shows the real size so far with Cancel, and the result offers Share, Saved, Delete Original and Compress Another. Developer Zayed Ali.",
         "v1.14.76: File Manager back button is always visible beside the folder path. Developer Zayed Ali.",
         "v1.14.75: Final audit polish. Every Pro row on the Pro screen now really opens its tool with its real name, tool icons are one blue family with no orange, pink or green, menu rows and Pro pills have full 48dp touch targets, the logo is back in exactly one place in the Home header, and white text on blue buttons meets contrast. Privacy text now names the crash-report relay and every permission honestly. Developer Zayed Ali.",
         "v1.14.74: Activity next level. Activity now has its own ActivityRepository, one source of truth for running, waiting, failed and finished jobs from every tool, in Running, Waiting, Failed and Done sections with a filter by tool. Live progress and time left (estimate) stay, waiting jobs can be cancelled one by one or all together, the queue can pause after the current job and resume, and failed jobs retry with their exact settings or dismiss. Done shows the real signed saved-space total from measured history, bigger outputs counted honestly and unknown sizes excluded, with Open in the right player, Share, and Clear history that clears records here and in Output Folder while your files stay exactly where they are. A finished file that was deleted or moved is named plainly with Remove from history instead of a blank player. The bell and job notifications open Activity, app-update notices show there too, and waiting jobs restored after a restart stay waiting and paused for your Resume instead of being dumped into Failed or dropped. Hundreds of entries page in with Show more, and filter, paging and scroll stay where you left them. Developer Zayed Ali.",

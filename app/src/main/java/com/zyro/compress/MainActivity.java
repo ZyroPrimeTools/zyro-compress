@@ -510,6 +510,10 @@ public class MainActivity extends Activity {
     volatile String jobStatus = "";
     volatile int smallerRetriesUsed = 0;
     volatile int jobProgress = 0;
+    // Tool 01 A1 progress: the real encode temp file, so the
+    // progress card can show measured MB so far, never a guess.
+    // Set for the main encode and each correction retry.
+    volatile java.io.File currentJobTempFile = null;
     volatile String jobError = null;
     volatile boolean cancelRequested = false;
     volatile boolean serviceTimedOut = false;
@@ -2761,6 +2765,7 @@ public class MainActivity extends Activity {
                 : audio ? "m4a" : "mp4";
             File tmp = new File(getCacheDir(),
                 "job_" + System.currentTimeMillis() + "." + ext);
+            currentJobTempFile = tmp;
             spec.sourceFps = info.fps;
             // Audio copy fast path: AAC source, no audio edit,
             // and no tight limit forcing audio squeeze.
@@ -3632,6 +3637,7 @@ public class MainActivity extends Activity {
                     File retryTmp = new File(getCacheDir(),
                         "job_retry_" + System.currentTimeMillis()
                             + "_" + corrections + "." + ext);
+                    currentJobTempFile = retryTmp;
                     try {
                         engine.run(retry, retryTmp, pct -> {
                             updateJobProgress(pct);
@@ -3732,6 +3738,7 @@ public class MainActivity extends Activity {
                     File retryTmp = new File(getCacheDir(),
                         "job_smaller_" + System.currentTimeMillis()
                             + "." + ext);
+                    currentJobTempFile = retryTmp;
                     try {
                         engine.run(retry, retryTmp,
                             pct -> updateJobProgress(pct));

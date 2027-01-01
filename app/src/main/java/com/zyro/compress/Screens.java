@@ -454,7 +454,7 @@ final class Screens {
         Uri uri = info.uri;
         switch (id) {
                 case "compressVideo":
-                    setup(a, info, "Quick"); break;
+                    CompressVideoScreen.show(a, info); break;
                 case "platform":
                     setup(a, info, "Platform"); break;
                 case "custom":
@@ -4711,19 +4711,10 @@ final class Screens {
         setupPlatform(a, info, Logic.PLATFORMS[0], mode);
     }
 
-    /** Quick tile: one tap straight into the job when opted in. */
+    /** Tool 01 A1: Compress Video opens its own empty
+     *  screen; the picker bottom sheet lives inside it. */
     static void quickPick(MainActivity a) {
-        a.pickVideoInfo(info -> {
-            SetupState state = new SetupState();
-            state.platform = Logic.PLATFORMS[0];
-            state.exactMb = "10";
-            state.quality = "Balanced";
-            state.opts = new EncodeOptions(a);
-            state.autoStart = a.prefs.quickAutoStart();
-            PresetsScreen.applyDefault(a, "compressVideo",
-                p -> applySetupPreset(a, "Quick", state, p));
-            renderSetup(a, info, "Quick", state);
-        });
+        CompressVideoScreen.showEmpty(a);
     }
 
     /** Hero icon tap: that exact platform preselected in setup. */

@@ -82,3 +82,16 @@ Rules check: quality, design, no-break, testing
 ## Owner note-and-wait mode (2027-01-01 19:39 PKT)
 Owner ek ek karke issues de raha hai; note karte raho, fix tabhi karna jab wo final fix karne ko bole. Back button fix is se pehle held local ho chuka hai.
 - 2027-01-01: v1.14.76/versionCode 156 RELEASED Latest (owner said Release; Files Manager back button always visible). Release APK 4,943,599 bytes SHA-256 0731b11b2e793465909bc1463ff5df8bf587c41efcd7f36d9e2d1d6779a1a60d, original cert 3a78375c v2+v3, zipalign 16KB, libzyrolame arm64+arm32, update.json feed v1.14.76. Device NOT TESTED, logo pick pending.
+
+## Owner inside-tools note (2027-01-01 20:06 PKT, note-and-wait)
+Bahar (Home/Compress) clean, soft, beautiful, easy to understand hai — ye standard hai. Tools ke andar jaane ke baad bohat si faltu lines, bhaari buttons hain, aur kuch tools video/audio par crash ho rahe hain. Owner ek ek tool karke batayega andar kaisa clean hona chahiye; crash fix bhi saath hoga. Final bolne par hi fix karna hai.
+
+## Owner per-tool video method (2027-01-01 20:12 PKT)
+Owner har tool ke liye apni video bana kar dega; video mein jo exact clean style/layout/flow dikhe, focus se dekh kar waisa hi andar banana hai (apni branding/colours ke saath). Ek tool mukammal A1, phir dusra, phir teesra.
+
+## Tool 01 A1 (2027-01-01, held local)
+- Compress Video A1 redesign DONE held local (owner video frames, own Zyro blue/dark+white, NO release/push/APK send, version stays v1.14.76/156): empty centre-title+gear+soft circle+saved line, picker bottom sheet Videos|Collections (MediaRepository, Preview plays, Done single honest count, X clears), setup Original vs Estimated + Presets|Video|Audio (High bitrate-only/Medium 1080p30/Low 720p30, target chips 10 GitHub/20 Discord/25 Email/50 Stories/50 Nitro Basic/100 Messenger/100 BlueSky exact never-above, Advanced slider Less/Balanced/Higher, H.264/H.265 gated, Resolution Original/1080p/3/4/720p, Framerate Original/60/30 source-capped, amber impossible/step-down warning tap info, Remove audio dims bitrate+volume, bitrate Original probed/160/128/96/64, Volume 0-200% real VolumeProcessor gain), Start Compression pill always, progress measured temp MB so far + red Cancel, complete Share/Saved/Delete Original consent/Compress Another, no donate. One Logic.A1Plan feeds estimate+spec. Backup TOOL01A1-v1.14.76-2027-01-01-2018-PKT.tar.gz SHA d42b9964 verified. Tests 159/159 (Tool01A1Test 116; stale feed assertions updated to released 76/156), signed original cert 3a78375c, zipalign 16KB, libzyrolame arm64+arm32, held APK SHA 9f67fa73. Detail: TOOL01_A1.md. Device NOT TESTED, owner verdict + Release word pending.
+
+## Owner one-tool-100% rule (2027-01-01 20:32 PKT)
+Jis tool par kaam start hai usi ko 100% theek karna hai: fully check, fix, design/UI sab OK. Dusre tool par shift tabhi hona hai jab owner khud bole. Tool 1 Compress Video current hai.
+- 2027-01-01: Owner said Release Tool 1 Compress Video A1. v1.14.77/versionCode 157 release prep: backup RELEASE77-v1.14.76-2027-01-01-2030-PKT.tar.gz SHA e690acdf verified 746 entries, version bump gradle/manifest/changelog/tests (feed assertions stay v1.14.76 until asset), RELEASE_NOTES_v1.14.77.md, tests 159/159, signed local APK SHA bde357d2. Push main, CI green, tag, signed workflow, feed after asset. Device NOT TESTED.

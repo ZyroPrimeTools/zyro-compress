@@ -180,13 +180,13 @@ public class Step05Test {
     check(job.contains("onTimeout"),"fgs timeout preserved");
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"held version");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest held");
+    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"held version");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest held");
     check(mf.contains("dataSync|mediaProcessing"),"fgs types manifest");
-    check(Logic.CHANGELOG_LINES[24].startsWith("v1.14.52:"),"changelog head");
-    check(Logic.CHANGELOG_LINES[24].contains("Developer Zayed Ali"),"credit");
+    check(Logic.CHANGELOG_LINES[25].startsWith("v1.14.52:"),"changelog head");
+    check(Logic.CHANGELOG_LINES[25].contains("Developer Zayed Ali"),"credit");
     String feed=read("update.json");
-    check(feed.contains("1.14.75"),"feed untouched");
+    check(feed.contains("1.14.76"),"feed untouched");
     System.out.println("Step05Test PASS "+n+" checks");
   }
 }
