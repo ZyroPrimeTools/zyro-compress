@@ -12,12 +12,12 @@ public class Ui11439Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
-    check(Logic.CHANGELOG_LINES[37].startsWith("v1.14.39"),"changelog first");
-    check(Logic.CHANGELOG_LINES[38].startsWith("v1.14.38"),"player kept");
-    check(Logic.CHANGELOG_LINES[37].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
+    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
+    check(Logic.CHANGELOG_LINES[38].startsWith("v1.14.39"),"changelog first");
+    check(Logic.CHANGELOG_LINES[39].startsWith("v1.14.38"),"player kept");
+    check(Logic.CHANGELOG_LINES[38].contains("Zayed Ali"),"credit");
+    check(upd.contains("\"versionName\": \"1.14.76\""),"feed untouched held");
     // instant navigation policy
     check(Logic.screenMotionMs(false,false)==0,"nav instant");
     check(Logic.screenMotionMs(true,false)==0,"refresh instant");

@@ -12,12 +12,12 @@ public class Ui11436Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
-    check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.36"),"changelog first");
-    check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.35"),"duplicate fix kept");
-    check(Logic.CHANGELOG_LINES[40].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
+    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
+    check(Logic.CHANGELOG_LINES[41].startsWith("v1.14.36"),"changelog first");
+    check(Logic.CHANGELOG_LINES[42].startsWith("v1.14.35"),"duplicate fix kept");
+    check(Logic.CHANGELOG_LINES[41].contains("Zayed Ali"),"credit");
+    check(upd.contains("\"versionName\": \"1.14.76\""),"feed untouched held");
     // blurred cover backdrop, readable both themes
     check(ap.contains("backdropView"),"backdrop view");
     check(ap.contains("Logic.audioBackdropAlpha(p.dark)"),"backdrop alpha by theme");

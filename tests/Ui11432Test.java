@@ -20,12 +20,12 @@ public class Ui11432Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 156")&&gradle.contains("1.14.76"),"gradle version");
-    check(mf.contains("versionCode=\"156\"")&&mf.contains("1.14.76"),"manifest version");
-    check(Logic.CHANGELOG_LINES[44].startsWith("v1.14.32"),"changelog first");
-    check(Logic.CHANGELOG_LINES[45].startsWith("v1.14.31"),"audit kept");
-    check(Logic.CHANGELOG_LINES[44].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.75\""),"feed untouched held");
+    check(gradle.contains("versionCode 157")&&gradle.contains("1.14.77"),"gradle version");
+    check(mf.contains("versionCode=\"157\"")&&mf.contains("1.14.77"),"manifest version");
+    check(Logic.CHANGELOG_LINES[45].startsWith("v1.14.32"),"changelog first");
+    check(Logic.CHANGELOG_LINES[46].startsWith("v1.14.31"),"audit kept");
+    check(Logic.CHANGELOG_LINES[45].contains("Zayed Ali"),"credit");
+    check(upd.contains("\"versionName\": \"1.14.76\""),"feed untouched held");
     // tool sets per type, no wrong tools
     String v=labels("video"), au=labels("audio"), im=labels("image");
     check(v.equals("Compress Video|Platform|Custom|Batch|Video Cutter|Video Merger|Video Speed|Video Codec|Resize|Video Converter|Batch Audio|GIF|Compare|"),"video tools step28 "+v);

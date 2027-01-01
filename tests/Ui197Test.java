@@ -18,7 +18,7 @@ public final class Ui197Test {
     "step04 summary replaces compact head");
   check(s.contains("chipGrid(a, filterRow, 3)"),
     "step04 filter chips compact grid");
-  check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.3"),
+  check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.3"),
     "changelog current first");
   System.out.println("Ui197Test: "+passed+" passed");
  }
