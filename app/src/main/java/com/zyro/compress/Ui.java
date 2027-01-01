@@ -1959,9 +1959,10 @@ public final class Ui {
             case "volume": case "ringtone": case "presets":
             case "audioSpeed": case "videoSpeed":
                 return 0xFF93C5FD;
-            case "image": case "resize": case "history":
-            case "clock": case "activity":
+            case "image": case "resize": case "activity":
                 return 0xFF2F7CF6;
+            case "history": case "clock":
+                return 0xFF1B7FD4;
             default: return SELECTION_BLUE;
         }
     }
