@@ -13,12 +13,12 @@ public class Ui11418Test {
     String gradle=read("app/build.gradle");
     String mf=read("app/src/main/AndroidManifest.xml");
     String upd=read("update.json");
-    check(gradle.contains("versionCode 158")&&gradle.contains("1.14.78"),"gradle version");
-    check(mf.contains("versionCode=\"158\"")&&mf.contains("1.14.78"),"manifest version");
-    check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.18"),"changelog first");
-    check(Logic.CHANGELOG_LINES[60].contains("Files has a new clean home"),"changelog files home");
-    check(Logic.CHANGELOG_LINES[61].startsWith("v1.14.17"),"chip fix kept");
-    check(Logic.CHANGELOG_LINES[62].startsWith("v1.14.16"),"crash relay kept");
+    check(gradle.contains("versionCode 159")&&gradle.contains("1.14.79"),"gradle version");
+    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest version");
+    check(Logic.CHANGELOG_LINES[61].startsWith("v1.14.18"),"changelog first");
+    check(Logic.CHANGELOG_LINES[61].contains("Files has a new clean home"),"changelog files home");
+    check(Logic.CHANGELOG_LINES[62].startsWith("v1.14.17"),"chip fix kept");
+    check(Logic.CHANGELOG_LINES[63].startsWith("v1.14.16"),"crash relay kept");
     // Pure helpers: storage, downloads, favourites, route, sort
     check(Logic.storageUsedPercent(136900000000L,256000000000L)==53,"storage 53 percent");
     check(Logic.storageUsedPercent(0,256)==0,"storage zero");

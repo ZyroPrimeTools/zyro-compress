@@ -278,17 +278,17 @@ public final class Step27Test {
         String gradle = read("app/build.gradle");
         String manifest = read(
             "app/src/main/AndroidManifest.xml");
-        check(gradle.contains("versionCode 158")
-            && gradle.contains("1.14.78"), "held version");
-        check(manifest.contains("versionCode=\"158\"")
-            && manifest.contains("1.14.78"),
+        check(gradle.contains("versionCode 159")
+            && gradle.contains("1.14.79"), "held version");
+        check(manifest.contains("versionCode=\"159\"")
+            && manifest.contains("1.14.79"),
             "manifest held");
-        check(Logic.CHANGELOG_LINES[4]
+        check(Logic.CHANGELOG_LINES[5]
             .startsWith("v1.14.74:"), "changelog top");
-        check(Logic.CHANGELOG_LINES[4]
+        check(Logic.CHANGELOG_LINES[5]
             .endsWith("Developer Zayed Ali."),
             "changelog credit");
-        check(Logic.CHANGELOG_LINES[5]
+        check(Logic.CHANGELOG_LINES[6]
             .startsWith("v1.14.73"), "previous kept");
         String feed = read("update.json");
         check(feed.contains("1.14.78")

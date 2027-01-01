@@ -4459,6 +4459,32 @@ public final class Logic {
             }
             plan.alreadySmaller = srcBytes > 0
                 && srcBytes <= plan.targetBytes;
+            if (plan.alreadySmaller) {
+                // Owner round2: already under target must keep
+                // best chosen quality. planEncode density rules
+                // dropped 1080p to 426x240 + false warning for
+                // a 21.7MB/9:11 source under 25/50/100MB.
+                if (quality.estimateBytes > srcBytes
+                        && quality.estimateBytes > 0) {
+                    // Higher Quality slider inside a bigger
+                    // target: cap at source size, never the
+                    // 27.6MB jump / false impossible.
+                    double scale = (double) srcBytes
+                        / quality.estimateBytes;
+                    quality.videoBitrate = Math.max(16_000,
+                        (int) Math.round(
+                            quality.videoBitrate * scale));
+                    quality.estimateBytes = srcBytes;
+                    quality.estimateCapped = true;
+                }
+                quality.targetBytes = plan.targetBytes;
+                quality.alreadySmaller = true;
+                quality.steppedDown = false;
+                quality.feasible = quality.estimateBytes > 0
+                    && quality.estimateBytes <= plan.targetBytes;
+                quality.impossible = !quality.feasible;
+                return quality;
+            }
             long aim = Math.min(Math.round(plan.targetBytes
                 * a1SliderFactor(slider, true)), qualityAim);
             aim = Math.max(1, aim);
@@ -4538,7 +4564,8 @@ public final class Logic {
      *  output size, so the step-down is never silent. */
     public static boolean a1TargetWarning(A1Plan plan,
                                           int chosenFps) {
-        if (plan == null || plan.targetBytes <= 0) return false;
+        if (plan == null || plan.targetBytes <= 0
+                || plan.alreadySmaller) return false;
         return plan.impossible || plan.steppedDown
             || (chosenFps > 0 && plan.outFps < chosenFps);
     }
@@ -5384,7 +5411,7 @@ public final class Logic {
         }
         if (actualBytes > targetBytes) return -1;
         if (actualBytes < targetBytes * 85L / 100L
-                && upwardDone < 2) return 1;
+                && upwardDone < 1) return 1;
         return 0;
     }
 
@@ -10323,6 +10350,7 @@ public final class Logic {
         + "/blob/main/PRIVACY.md";
 
     public static final String[] CHANGELOG_LINES = {
+        "v1.14.79: Compress Video second polish from real phone testing, Clean, Modern and Beautiful with soft and smoothness. Ghost and double text while scrolling, switching tabs, moving the slider and watching progress is gone, and the estimate card is clean and simple with Original, Estimated and the saving. A video already smaller than your target keeps its full quality with no wrong quality warning, the target slider estimate moves smoothly in one direction, and audio controls look properly off when there is no audio. Compression finishes cleanly without endless retries, Cancel works right away even while saving, Done in the picker stays off until a video is picked, and collections never overlap. Developer Zayed Ali.",
         "v1.14.78: Compress Video polish from real phone testing. Ghost and double text while opening the picker, switching tabs and finishing is gone, the empty screen shows a clean + circle, and Done and Preview stay off until a video is picked. Estimates are honest now: quality presets never estimate bigger than your original, and a target size only limits downward, so a small video with a big target stays small. Labels are complete, Advanced Options and Target Size show the MB value, audio controls truly turn off when there is no audio or Remove Audio is on, the preview time is never cut, and the result offers Delete Original Video and Compress Another Video. Developer Zayed Ali.",
         "v1.14.77: Compress Video is now clean and simple inside, like the outside. Pick a video from Videos or Collections, see Original vs Estimated, then Presets, Video and Audio tabs: quality presets and target size chips, encoding, resolution and framerate, remove audio, audio bitrate and volume, all real and the estimate updates live. Exact target sizes are measured and never saved over the limit. Progress shows the real size so far with Cancel, and the result offers Share, Saved, Delete Original and Compress Another. Developer Zayed Ali.",
         "v1.14.76: File Manager back button is always visible beside the folder path. Developer Zayed Ali.",

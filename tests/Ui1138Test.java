@@ -17,9 +17,9 @@ public class Ui1138Test {
     check(sc.contains("Logic.outputLabelMatches(chosen"),"real counts");
     check(sc.contains("\"outputSortRow\"")&&sc.contains("sortRow.setOnTouchListener"),"sort row separate finger swipe");
     check(sc.contains("a.palette.cardBorder")&&sc.contains("a.palette.chip"),"both themes palette");
-    check(read("app/build.gradle").contains("versionCode 158"),"vc78");
-    check(read("app/src/main/AndroidManifest.xml").contains("1.14.78"),"manifest");
-    check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 159"),"vc78");
+    check(read("app/src/main/AndroidManifest.xml").contains("1.14.79"),"manifest");
+    check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1138Test: "+n+" passed");
   }
 }

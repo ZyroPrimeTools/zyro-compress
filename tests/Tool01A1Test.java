@@ -192,6 +192,32 @@ public class Tool01A1Test {
       "already smaller note");
     check(screen.contains("Less Space")
       &&screen.contains("Higher Quality"),"slider full labels");
+    // Round2 owner: already under target keeps quality
+    for(long tgt:new long[]{25_000_000L,50_000_000L,100_000_000L}){
+      Logic.A1Plan under=Logic.a1Plan(1920,1080,30,551_000,
+        21_700_000L,300_000,0,false,Logic.A1_PRESET_MEDIUM,
+        tgt,1,false,1,2,0,false);
+      check(under.outWidth==1920&&under.outHeight==1080,
+        "under target keeps 1080 "+tgt+" "+under.outWidth);
+      check(!Logic.a1TargetWarning(under,30),
+        "under target no warning "+tgt);
+      check(under.estimateBytes<=21_700_000L,
+        "under target estimate sane "+tgt);
+    }
+    long prev=-1;
+    for(int sl=0;sl<3;sl++){
+      Logic.A1Plan mp=Logic.a1Plan(1920,1080,30,551_000,
+        21_700_000L,300_000,0,false,Logic.A1_PRESET_MEDIUM,
+        25_000_000L,sl,false,1,2,0,false);
+      check(mp.estimateBytes>=prev,"slider monotonic "+sl);
+      check(mp.estimateBytes<=25_000_000L,"slider under target");
+      prev=mp.estimateBytes;
+    }
+    check(Logic.exactCorrectionDirection(10_000_000L,25_000_000L,1,1)==0,
+      "upward correction bounded one");
+    check(screen.contains("Improving quality"),"overall retry label");
+    check(screen.contains("0xFFD8DCE8"),"disabled grey obvious");
+    check(!screen.contains("thumbBox.setLayoutParams(new LinearLayout.LayoutParams(\n            Ui.dp(a, 72)"),"no heavy thumb card");
     System.out.println("Tool01A1Test PASS "+n);
   }
 }

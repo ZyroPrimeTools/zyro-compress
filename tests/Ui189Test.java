@@ -9,8 +9,8 @@ public final class Ui189Test {
   check(!s.contains("homeLegacy")&&!s.contains("homeQuickActionsCard")&&!s.contains("homeSocialPlatforms"),"dead legacy home gone");
   check(s.contains("\"Video Converter\"")&&s.contains("\"VIDEO\"")&&s.contains("\"AUDIO\"")&&s.contains("\"MORE\""),"current home inventory");
   check(!s.contains("\"QUICK ACTIONS\"")&&!s.contains("\"SOCIAL PLATFORMS\""),"no legacy duplicate sections");
-  check(read("app/build.gradle").contains("versionCode 158"),"vc66");
-  check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.3"),"changelog");
+  check(read("app/build.gradle").contains("versionCode 159"),"vc66");
+  check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.3"),"changelog");
   System.out.println("Ui189Test: "+passed+" passed");
  }
 }

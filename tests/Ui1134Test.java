@@ -26,9 +26,9 @@ public class Ui1134Test {
     check(!fm.contains("managerChipScroll"),"old type chip row removed");
     check(!fm.contains("pill.addView(countText)"),"count not in breadcrumb pill");
     check(!fm.contains("countText"),"detached count sink gone");
-    check(read("app/build.gradle").contains("versionCode 158"),"vc74");
-    check(mf.contains("versionCode=\"158\"")&&mf.contains("1.14.78"),"manifest");
-    check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 159"),"vc74");
+    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest");
+    check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1134Test: "+n+" passed");
   }
 }

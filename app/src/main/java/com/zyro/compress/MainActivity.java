@@ -3866,6 +3866,9 @@ public class MainActivity extends Activity {
                 File keptTemp = null;
                 boolean saveFailedKept = false;
                 // 99 until saved + measured; 100 only when done.
+                if (cancelRequested) {
+                    throw new Exception("Cancelled.");
+                }
                 jobStatus = "Saving";
                 jobProgress = 99;
                 notifyJobUi();
@@ -3948,6 +3951,14 @@ public class MainActivity extends Activity {
                                 + "it in Ringtone. ";
                         }
                     }
+                }
+                if (cancelRequested) {
+                    // Cancel during Saving is honoured at
+                    // once, never stuck at 99% then Done.
+                    if (savedUri != null) {
+                        MediaRepository.tryDelete(this, savedUri);
+                    }
+                    throw new Exception("Cancelled.");
                 }
                 Boolean pass = limitBytes == null ? null
                     : Logic.isPass(actual, limitBytes);

@@ -84,12 +84,12 @@ public class Ui1146Test {
     check(ui.contains("private static final PathInterpolator EMPHASIZED"),"interpolator cached");
     check(fm.contains("i.lowerName()"),"sort name cached");
     // Version + changelog.
-    check(read("app/build.gradle").contains("versionCode 158"),"gradle vc86");
-    check(read("app/build.gradle").contains("1.14.78"),"gradle 1.14.8");
+    check(read("app/build.gradle").contains("versionCode 159"),"gradle vc86");
+    check(read("app/build.gradle").contains("1.14.79"),"gradle 1.14.8");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"158\"")&&mf.contains("1.14.78"),"manifest version");
-    check(Logic.CHANGELOG_LINES[72].startsWith("v1.14.6"),"changelog first");
-    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.5"),"changelog second kept");
+    check(mf.contains("versionCode=\"159\"")&&mf.contains("1.14.79"),"manifest version");
+    check(Logic.CHANGELOG_LINES[73].startsWith("v1.14.6"),"changelog first");
+    check(Logic.CHANGELOG_LINES[74].startsWith("v1.14.5"),"changelog second kept");
     System.out.println("Ui1146Test: "+n+" passed");
   }
 }

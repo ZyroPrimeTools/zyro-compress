@@ -56,7 +56,7 @@ public final class Ui1111Test {
       "sample fallback keeps plan fps");
   check(main.contains("attempt.audioBitrate = Math.min("),
       "fallback never raises audio");
-  check(Logic.CHANGELOG_LINES[75].startsWith("v1.14.3"),"changelog first");
+  check(Logic.CHANGELOG_LINES[76].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui1111Test: "+passed+" passed");
  }
 }
