@@ -61,8 +61,8 @@ public final class Ui1117Test {
   for(String perm:perms)check(mf.contains(perm),"perm "+perm);
   for(String bad:new String[]{"ACCESSIBILITY","READ_SMS","SEND_SMS","RECORD_AUDIO","ACCESS_FINE_LOCATION","READ_CONTACTS","SYSTEM_ALERT_WINDOW","QUERY_ALL_PACKAGES"})
    check(!mf.contains(bad),"no "+bad);
-  check(read("app/build.gradle").contains("versionCode 163"),"gradle vc65");
-  check(Logic.CHANGELOG_LINES[80].startsWith("v1.14.3"),"changelog first");
+  check(read("app/build.gradle").contains("versionCode 164"),"gradle vc65");
+  check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui1117Test: "+passed+" passed");
  }
 }

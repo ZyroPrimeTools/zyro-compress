@@ -124,7 +124,7 @@ public class AudioTools196Test {
             "fallback never raises audio bitrate");
         check(ma.contains("Logic.audioCodecLabel(probed.audioCodec)"),
             "measured audio spec line");
-        check(Logic.CHANGELOG_LINES[80].startsWith("v1.14.3"),
+        check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),
             "changelog current");
 
         // Re-audit fixes: snap, status, audio error advice.

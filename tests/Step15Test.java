@@ -105,11 +105,11 @@ public class Step15Test {
     check(ui.contains(".setPitch(pitch)"),"ui pitch explicit");
     // Held version + feed untouched
     String gradle=read("app/build.gradle");
-    check(gradle.contains("versionCode 163")&&gradle.contains("1.14.83"),"held version");
+    check(gradle.contains("versionCode 164")&&gradle.contains("1.14.84"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
-    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"manifest held");
-    check(Logic.CHANGELOG_LINES[12].startsWith("v1.14.71:"),"changelog top");
-    check(Logic.CHANGELOG_LINES[12].endsWith("Developer Zayed Ali."),"changelog credit");
+    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"manifest held");
+    check(Logic.CHANGELOG_LINES[13].startsWith("v1.14.71:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[13].endsWith("Developer Zayed Ali."),"changelog credit");
     String feed=read("update.json");
     check(feed.contains("\"versionCode\": 163"),"feed v1.14.83 published");
     check(feed.contains("1.14.83"),"feed v1.14.83 v1.14.83");

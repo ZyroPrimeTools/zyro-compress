@@ -132,7 +132,7 @@ public class Tool01A1Test {
         "Original","Estimated","\"Presets\", \"Video\", \"Audio\"",
         "\"High\"","Optimized bitrate only","\"Medium\"",
         "\"Low\"","Target Size Presets","Advanced Options","H.264",
-        "Compatibility","H.265","Efficient","Resolution",
+        "Compat","H.265","Efficient","Resolution",
         "Framerate","Remove Audio","Audio Bitrate","Volume",
         "Start Compression","COMPRESSING VIDEO","Cancel",
         "Compression Complete!","Share","Saved",
@@ -313,8 +313,46 @@ public class Tool01A1Test {
       "remove audio row");
     check(screen.contains("new String[]{\"Original\", \"160\""),
       "audio chips v77 labels");
-    check(screen.contains("slider.setMax(200)"),
-      "slider thumb glides");
+    check(screen.contains("sliderMax = 10000"),
+      "target slider full control");
+    check(!screen.contains("Custom chip"),
+      "no separate custom button");
+    // Owner screenshot: 20.6 MB value, thumb far left.
+    // Thumb<->bytes are exact inverses over full range.
+    long sMin=Logic.a1TargetSliderMinBytes(21_700_000L,551_000);
+    check(sMin>0&&sMin<21_700_000L,"slider min feasible "+sMin);
+    for(long b:new long[]{sMin,5_000_000L,10_000_000L,
+        20_600_000L,21_700_000L}){
+      int pr=Logic.a1TargetProgressForBytes(b,1000,sMin,21_700_000L);
+      long back=Logic.a1TargetBytesForProgress(pr,1000,sMin,21_700_000L);
+      check(Math.abs(back-b)<=Math.max(2000,b/200),
+        "thumb matches MB "+b+" -> "+pr+" -> "+back);
+    }
+    int p206=Logic.a1TargetProgressForBytes(20_600_000L,1000,sMin,21_700_000L);
+    check(p206>800,"20.6MB thumb near right not left "+p206);
+    // Every video size: tiny, MB and multi-GB ranges adapt
+    // and thumb<->bytes stay inverse at fine resolution.
+    for(long src:new long[]{800_000L,18_400_000L,
+        250_000_000L,5_000_000_000L,20_000_000_000L}){
+      long mn=Logic.a1TargetSliderMinBytes(src,60_000);
+      check(mn>0&&mn<src,"adaptive min "+src+" -> "+mn);
+      for(long b:new long[]{mn,src/2,src}){
+        int pr=Logic.a1TargetProgressForBytes(b,10000,mn,src);
+        long back=Logic.a1TargetBytesForProgress(pr,10000,mn,src);
+        check(Math.abs(back-b)<=Math.max(2000,b/500),
+          "all-size thumb matches "+src+" "+b+" -> "+back);
+      }
+      Logic.A1Plan half=Logic.a1Plan(1920,1080,30,60_000,src,
+        13_000_000,128_000,true,Logic.A1_PRESET_CUSTOM,
+        src/2,1,false,0,0,0,false);
+      check(half.estimateBytes>0&&half.estimateBytes<=src/2,
+        "all-size estimate under target "+src);
+    }
+    check(Logic.a1TargetZone(0,1000)==0
+      &&Logic.a1TargetZone(500,1000)==1
+      &&Logic.a1TargetZone(1000,1000)==2,"slider zone labels");
+    check(screen.contains("s.customTargetBytes = bytes"),
+      "drag sets exact target");
     check(screen.contains("Target size not possible, tap for info"),
       "warning amber pill exact");
     check(screen.contains("Smallest sensible about"),
@@ -403,10 +441,20 @@ public class Tool01A1Test {
       "target chip two line name");
     check(!screen.contains("chip.setMinimumHeight(Ui.dp(a, 64))"),
       "target chip not tall card");
-    check(screen.contains("chipRow(a,\n            new String[]{\"Original\", \"1080p\""),
-      "resolution blue pill row");
-    check(screen.contains("new String[]{\"Original\", \"60\", \"30\"}"),
-      "framerate 60 30 labels");
+    check(screen.contains("\"1080p\","),
+      "resolution reference pill row");
+    check(screen.contains("\"60fps\", \"30fps\""),
+      "framerate reference labels");
+    check(screen.contains("styleReferenceTargetSeekBar(a, slider)"),
+      "reference thick target slider");
+    check(screen.contains("Ui.dp(a, 16)")&&screen.contains("Ui.dp(a, 44)"),
+      "thick bar vertical handle");
+    check(screen.contains("paintWarning.accept(live)"),
+      "warning pill live while dragging");
+    check(screen.contains("s.liveDetailText.setText(live.outWidth"),
+      "live dims fps while dragging");
+    check(screen.contains("\"H.264 (Compat)\""),
+      "encoding reference chips");
     check(!screen.contains("0, Ui.dp(a, 72), 1f"),
       "option cards not oversized");
     check(screen.contains("seg.setBackground(Ui.glass(a, a.palette, 999))"),

@@ -59,7 +59,7 @@ public final class Ui1113Test {
   check(ui.contains("CENTER_INSIDE"),"poster no crop distortion");
   check(ui.contains("setPlayerSize(int widthDp, int heightDp)"),"exact size");
   check(main.contains("obtainPlayer(Uri uri, int widthDp, int heightDp)"),"reuse sized player");
-  check(Logic.CHANGELOG_LINES[80].startsWith("v1.14.3"),"changelog first");
+  check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),"changelog first");
   System.out.println("Ui1113Test: "+passed+" passed");
  }
 }

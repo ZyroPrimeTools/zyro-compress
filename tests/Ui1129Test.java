@@ -22,8 +22,8 @@ public class Ui1129Test {
     check(s.contains("HorizontalScrollView")&&s.contains("finishedTool")&&s.contains("outputTools"),"finished tool chips scroll");
     check(s.contains("No finished task.")&&ui.contains("FilesEmptyArtView"),"finished empty folder music");
     check(s.contains("Ui.iconAction(a, a.palette,\n                        \"share\"")&&s.contains("\"trash\", \"Delete\""),"finished icon toolbar");
-    check(read("app/build.gradle").contains("versionCode 163"),"vc69");
-    check(Logic.CHANGELOG_LINES[80].startsWith("v1.14.3"),"changelog");
+    check(read("app/build.gradle").contains("versionCode 164"),"vc69");
+    check(Logic.CHANGELOG_LINES[81].startsWith("v1.14.3"),"changelog");
     System.out.println("Ui1129Test: "+n+" passed");
   }
 }

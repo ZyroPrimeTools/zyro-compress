@@ -111,7 +111,7 @@ public class Step28Test {
     check(mf.contains("android:mimeType=\"audio/*\"")
       &&mf.contains("android:mimeType=\"image/*\"")
       &&mf.contains("android:mimeType=\"video/*\""),"manifest mime trio");
-    check(mf.contains("versionCode=\"163\"")&&mf.contains("1.14.83"),"held version");
+    check(mf.contains("versionCode=\"164\"")&&mf.contains("1.14.84"),"held version");
     String upd=read("update.json");
     check(upd.contains("\"versionName\": \"1.14.83\""),"feed stays published");
     String ui=read("app/src/main/java/com/zyro/compress/Ui.java");
@@ -139,8 +139,8 @@ public class Step28Test {
     check(ma.contains("JobQueue<QueuedJob>"),"one job queue");
     check(ma.contains("HistoryStore.add(this"),"one history store");
     check(ma.contains("SaveVerify.saveImage"),"save verify image");
-    check(Logic.CHANGELOG_LINES[39].startsWith("v1.14.44"),"changelog held");
-    check(Logic.CHANGELOG_LINES[39].contains("Zayed Ali"),"credit");
+    check(Logic.CHANGELOG_LINES[40].startsWith("v1.14.44"),"changelog held");
+    check(Logic.CHANGELOG_LINES[40].contains("Zayed Ali"),"credit");
     System.out.println("Step28Test: "+n+" checks passed");
   }
 }

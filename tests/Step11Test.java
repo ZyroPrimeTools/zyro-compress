@@ -126,12 +126,12 @@ public class Step11Test {
     check(lgpl,"license lines lame lgpl");
     // Held version + published feed untouched
     String manifest=read("app/src/main/AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.14.83\""),"held version");
-    check(manifest.contains("android:versionCode=\"163\""),"held code");
+    check(manifest.contains("android:versionName=\"1.14.84\""),"held version");
+    check(manifest.contains("android:versionCode=\"164\""),"held code");
     String feed=read("update.json");
     check(feed.contains("1.14.83"),"feed v1.14.83 published");
-    check(Logic.CHANGELOG_LINES[25].startsWith("v1.14.58:"),"changelog top");
-    check(Logic.CHANGELOG_LINES[25].endsWith("Developer Zayed Ali."),"changelog credit");
+    check(Logic.CHANGELOG_LINES[26].startsWith("v1.14.58:"),"changelog top");
+    check(Logic.CHANGELOG_LINES[26].endsWith("Developer Zayed Ali."),"changelog credit");
     System.out.println("Step11Test PASS ("+n+" checks)");
   }
 }
