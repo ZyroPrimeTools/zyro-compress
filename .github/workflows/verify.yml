@@ -239,7 +239,7 @@ jobs:
             find artifact -name '*.apk' -print && adb install $(find artifact -name 'app-debug.apk' | head -1)
             adb shell am start -n com.zyro.compress/.MainActivity
             for i in $(seq 1 30); do if adb shell pidof com.zyro.compress >/dev/null 2>&1; then break; fi; sleep 1; done
-            adb shell pidof com.zyro.compress
+            adb shell pidof com.zyro.compress || { adb logcat -d | tail -n 300; exit 1; }
             adb logcat -d -t 2500 > emulator-logcat.txt
             grep -A4 "FATAL EXCEPTION" emulator-logcat.txt | grep -q "Process: com.zyro.compress" && tail -n 160 emulator-logcat.txt && exit 1 || true
 
