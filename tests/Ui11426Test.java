@@ -16,7 +16,7 @@ public class Ui11426Test {
     check(Logic.CHANGELOG_LINES[59].startsWith("v1.14.26"),"changelog first");
     check(Logic.CHANGELOG_LINES[59].contains("double title"),"changelog reopen");
     check(Logic.CHANGELOG_LINES[60].startsWith("v1.14.25"),"selection kept");
-    check(upd.contains("\"versionName\": \"1.14.84\""),"feed v1.14.84 held");
+    check(upd.contains("\"versionName\": \"1.14.85\""),"feed v1.14.85 held");
     // No task-snapshot preview over the live screen, any theme.
     for(String f:new String[]{"values","values-night","values-v31","values-night-v31"}){
       String th=read("app/src/main/res/"+f+"/themes.xml");

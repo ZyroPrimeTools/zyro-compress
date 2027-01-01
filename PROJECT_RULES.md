@@ -170,3 +170,4 @@ Views par translate hogi, framework change nahi. Tool 1 dev law:
 
 ## Progress 2027-01-02 Tool 1 A-Z video fix (held)
 Owner 4-min video: tickmark white circle blue tick everywhere Tool 1 (all 4), ghost flat opaque no-ripple/no-elevation, warning small Video-impossible only (not Audio), callback route family fix for stuck 99% Saving/92% failure, Cancel-after-done guard. Tests 159/159, Tool01A1Test 338, held v1.14.84/164 APK SHA 432d6b23… Device NOT TESTED, Release word needed. Audit TOOL01_AZ_FIX.md.
+- 2027-01-02: v1.14.85/versionCode 165 RELEASED Latest (owner said Release; Tool 1 A-Z fix tickmark/ghost/warning/stuck saving). Release APK 4,992,751 bytes SHA-256 5babd819f348b76eb649636fe6eafde375ac21b2d8f069248d5e0136cda08055, original cert 3a78375c v2+v3, zipalign 16KB, libzyrolame arm64+arm32, update.json feed v1.14.85. Device NOT TESTED, owner verdict pending, logo pick pending.

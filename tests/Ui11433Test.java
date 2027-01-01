@@ -16,7 +16,7 @@ public class Ui11433Test {
     check(Logic.CHANGELOG_LINES[52].startsWith("v1.14.33"),"changelog first");
     check(Logic.CHANGELOG_LINES[53].startsWith("v1.14.32"),"players kept");
     check(Logic.CHANGELOG_LINES[52].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.84\""),"feed v1.14.84 held");
+    check(upd.contains("\"versionName\": \"1.14.85\""),"feed v1.14.85 held");
     // clearance inside content, not ScrollView padding
     check(ma.contains("child.setPadding(child.getPaddingLeft()"),"clearance inside child");
     check(ma.contains("Ui.dp(this, 122)"),"122 clearance");

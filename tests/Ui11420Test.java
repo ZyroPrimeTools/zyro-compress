@@ -48,7 +48,7 @@ public class Ui11420Test {
     check(!fm.contains("browseChipScrollX"),"no manager chip slot back");
     check(fm.contains("breadcrumbScroll"),"manager scroll view is breadcrumb only");
     // Held: published feed untouched (released v1.14.20)
-    check(upd.contains("\"versionName\": \"1.14.84\""),"update.json released v1.14.84, released");
+    check(upd.contains("\"versionName\": \"1.14.85\""),"update.json released v1.14.85, released");
     System.out.println("Ui11420Test: "+n+" checks passed");
   }
 }

@@ -17,7 +17,7 @@ public class Ui11438Test {
     check(Logic.CHANGELOG_LINES[47].startsWith("v1.14.38"),"changelog first");
     check(Logic.CHANGELOG_LINES[48].startsWith("v1.14.37"),"artwork kept");
     check(Logic.CHANGELOG_LINES[47].contains("Zayed Ali"),"credit");
-    check(upd.contains("\"versionName\": \"1.14.84\""),"feed v1.14.84 held");
+    check(upd.contains("\"versionName\": \"1.14.85\""),"feed v1.14.85 held");
     // fit maths: owner S23 Plus ~411x891dp, cover + reserve fits
     int art=Logic.playerArtworkDp(411,891,1f);
     check(art<=320&&art>=260,"s23 art sane "+art);

@@ -113,7 +113,7 @@ public class Step08Test {
     check(gradle.contains("versionCode 165")&&gradle.contains("1.14.85"),"held version");
     String mf=read("app/src/main/AndroidManifest.xml");
     check(mf.contains("versionCode=\"165\"")&&mf.contains("1.14.85"),"manifest held");
-    check(read("update.json").contains("\"versionName\": \"1.14.84\""),"feed v1.14.84");
+    check(read("update.json").contains("\"versionName\": \"1.14.85\""),"feed v1.14.85");
     check(Logic.CHANGELOG_LINES[30].startsWith("v1.14.55:"),"changelog top");
     System.out.println("Step08Test: "+n+" passed");
   }
