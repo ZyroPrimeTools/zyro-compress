@@ -41,6 +41,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set up Android SDK for full-source compile check
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - name: Install Android API 36
+        run: sdkmanager "platforms;android-36"
+      - name: Build LAME MP3 native libraries (both ABIs, 16 KB aligned)
+        run: |
+          set -euo pipefail
+          sdkmanager "ndk;28.2.13676358"
+          curl -fsSL -o "$RUNNER_TEMP/lame-3.100.tar.gz" https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz
+          echo "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e  $RUNNER_TEMP/lame-3.100.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/lame-3.100.tar.gz" -C "$RUNNER_TEMP"
+          NDK="$ANDROID_HOME/ndk/28.2.13676358" LAME_SRC="$RUNNER_TEMP/lame-3.100" bash tools/build_lame.sh
+          test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+          test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
       - name: Check build scripts
         run: |
           bash -n build-apk.sh run-tests.sh
@@ -68,6 +84,16 @@ jobs:
           packages: ''
       - name: Install Android platform and build tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Build LAME MP3 native libraries (both ABIs, 16 KB aligned)
+        run: |
+          set -euo pipefail
+          sdkmanager "ndk;28.2.13676358"
+          curl -fsSL -o "$RUNNER_TEMP/lame-3.100.tar.gz" https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz
+          echo "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e  $RUNNER_TEMP/lame-3.100.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/lame-3.100.tar.gz" -C "$RUNNER_TEMP"
+          NDK="$ANDROID_HOME/ndk/28.2.13676358" LAME_SRC="$RUNNER_TEMP/lame-3.100" bash tools/build_lame.sh
+          test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+          test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -86,6 +112,8 @@ jobs:
           grep -q "sdkVersion:'24'" build/apk-badging.txt
           grep -q "targetSdkVersion:'36'" build/apk-badging.txt
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libzyrolame.so"
+          unzip -l "$APK" | grep -q "lib/armeabi-v7a/libzyrolame.so"
           sha256sum "$APK"
       - name: Enable KVM
         run: |
@@ -192,6 +220,16 @@ jobs:
           packages: ''
       - name: Install Android API 36 tools
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Build LAME MP3 native libraries (both ABIs, 16 KB aligned)
+        run: |
+          set -euo pipefail
+          sdkmanager "ndk;28.2.13676358"
+          curl -fsSL -o "$RUNNER_TEMP/lame-3.100.tar.gz" https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz
+          echo "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e  $RUNNER_TEMP/lame-3.100.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/lame-3.100.tar.gz" -C "$RUNNER_TEMP"
+          NDK="$ANDROID_HOME/ndk/28.2.13676358" LAME_SRC="$RUNNER_TEMP/lame-3.100" bash tools/build_lame.sh
+          test -s app/src/main/jniLibs/arm64-v8a/libzyrolame.so
+          test -s app/src/main/jniLibs/armeabi-v7a/libzyrolame.so
       - name: Fetch Media3 AAR dependencies
         run: python3 tools/fetch_deps.py
       - name: Generate temporary CI-only signing key
@@ -229,4 +267,6 @@ jobs:
           grep -q "package: name='com.zyro.compress' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" \
             "$RUNNER_TEMP/manual-build-badging.txt"
           grep -q "targetSdkVersion:'36'" "$RUNNER_TEMP/manual-build-badging.txt"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libzyrolame.so"
+          unzip -l "$APK" | grep -q "lib/armeabi-v7a/libzyrolame.so"
           sha256sum "$APK"
